@@ -194,6 +194,7 @@ internal sealed partial class DemoStore : IDisposable
             }
             LoadTeam();
             LoadAdviserRules();
+            LoadAttendance();
         }
         catch
         {

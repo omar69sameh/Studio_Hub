@@ -136,4 +136,44 @@ public class StudioHubDesktopUiTests
         var diffBox = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefDiffBox"))!.AsTextBox();
         Assert.Contains("Confirmed", diffBox.Text);
     }
+
+    [Fact]
+    public void CreativeAndAdmin_AttendanceAndStudioAgenda_WorkEndToEnd()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("creative@studiohub.example");
+
+        var main = session.WaitForWindow("Studio Hub");
+        var myDayNav = main.FindFirstDescendant(cf => cf.ByAutomationId("MyDayNav"))!;
+        Assert.False(myDayNav.Properties.IsOffscreen.ValueOrDefault);
+
+        var arrivalBtn = main.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton"))!.AsButton();
+        var departureBtn = main.FindFirstDescendant(cf => cf.ByAutomationId("DepartureButton"))!.AsButton();
+        var statusText = main.FindFirstDescendant(cf => cf.ByAutomationId("AttendanceStatusText"))!;
+
+        Assert.True(arrivalBtn.IsEnabled);
+        Assert.False(departureBtn.IsEnabled);
+
+        arrivalBtn.Invoke();
+        Retry.WhileFalse(() => departureBtn.IsEnabled, TimeSpan.FromSeconds(5));
+        Assert.Contains("In:", statusText.Name);
+
+        departureBtn.Invoke();
+        Retry.WhileTrue(() => departureBtn.IsEnabled, TimeSpan.FromSeconds(5));
+        Assert.Contains("Out:", statusText.Name);
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("admin@studiohub.example");
+
+        var adminMain = session.WaitForWindow("Studio Hub");
+        adminMain.FindFirstDescendant(cf => cf.ByAutomationId("MyDayNav"))!.AsRadioButton().IsChecked = true;
+
+        var pageTitle = adminMain.FindFirstDescendant(cf => cf.ByAutomationId("PageTitle"))!;
+        Retry.WhileFalse(() => pageTitle.Name == "Studio Agenda", TimeSpan.FromSeconds(5));
+        Assert.Equal("Studio Agenda", pageTitle.Name);
+
+        var personFilter = adminMain.FindFirstDescendant(cf => cf.ByAutomationId("AgendaPersonFilter"));
+        Assert.NotNull(personFilter);
+        Assert.False(personFilter!.Properties.IsOffscreen.ValueOrDefault);
+    }
 }

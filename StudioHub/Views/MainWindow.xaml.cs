@@ -38,8 +38,10 @@ public partial class MainWindow : Window
         CapacityNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Accountant);
         CreativeNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Creative or DemoRole.Reviewer);
         DesignerNav.Visibility = VisibleWhen(account.Role == DemoRole.Designer);
-        MyDayNav.Visibility = DesignerNav.Visibility;
+        MyDayNav.Visibility = Visibility.Visible;
+        MyDayNav.Content = account.Role is DemoRole.Admin or DemoRole.Accountant ? "Studio Agenda" : "My Day";
         AccountingNav.Visibility = VisibleWhen(account.Role == DemoRole.Accountant);
+        RefreshAttendanceStatus();
 
         if (account.Role is DemoRole.Admin or DemoRole.Designer)
             OllamaChat.WarmupInBackground();
@@ -110,7 +112,9 @@ public partial class MainWindow : Window
             var nav when nav == ProjectsNav => ("Projects", "Select a project, then choose a tab below it."),
             var nav when nav == CreativeNav => ("Creative handoffs", "Read briefs, submit direction, and review handoff versions."),
             var nav when nav == DesignerNav => ("My assignments", "View your briefs and submit final files for review."),
-            var nav when nav == MyDayNav => ("My Day", "Open meetings, actions, check-ups, and deadlines."),
+            var nav when nav == MyDayNav => account.Role is DemoRole.Admin or DemoRole.Accountant
+                ? ("Studio Agenda", "Filter studio deadlines, handoffs, check-ups, reviews, meetings, and actions.")
+                : ("My Day", "Open meetings, actions, check-ups, and deadlines."),
             var nav when nav == MeetingsNav => ("Meetings", "Review project meetings, minutes, and follow-up actions."),
             var nav when nav == NotificationsNav => ("Notifications", "Open project assignments, submissions, and review decisions."),
             var nav when nav == TeamNav => ("Team", "Manage profiles and leave."),

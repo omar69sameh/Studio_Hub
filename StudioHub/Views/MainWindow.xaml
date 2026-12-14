@@ -65,7 +65,12 @@
             </StackPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="27,0,19,23">
                 <TextBlock x:Name="SessionName" Foreground="#F3F9F3" FontWeight="SemiBold"/>
-                <TextBlock x:Name="SessionRole" Foreground="#C5D8C9" FontSize="13" Margin="0,3,0,11"/>
+                <TextBlock x:Name="SessionRole" Foreground="#C5D8C9" FontSize="13" Margin="0,3,0,8"/>
+                <WrapPanel Margin="0,0,0,6">
+                    <Button x:Name="ArrivalButton" Content="_Arrival" Click="RecordArrival" Padding="9,4" MinHeight="28" Margin="0,0,6,0"/>
+                    <Button x:Name="DepartureButton" Content="_Departure" Click="RecordDeparture" Padding="9,4" MinHeight="28"/>
+                </WrapPanel>
+                <TextBlock x:Name="AttendanceStatusText" Foreground="#C5D8C9" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
                 <Button x:Name="SignOutButton" Content="Sign _out" HorizontalAlignment="Left" Click="SignOut"/>
             </StackPanel>
         </DockPanel>
@@ -563,14 +568,36 @@
                     <Border x:Name="MyDayPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="MyDayDate" Style="{StaticResource SectionTitle}"/>
+                            <WrapPanel x:Name="AgendaFiltersPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,10,6" Width="140">
+                                    <Label Content="_Person" Target="{Binding ElementName=AgendaPersonFilter}"/>
+                                    <ComboBox x:Name="AgendaPersonFilter" SelectionChanged="AgendaFilterChanged"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,10,6" Width="170">
+                                    <Label Content="Pro_ject" Target="{Binding ElementName=AgendaProjectFilter}"/>
+                                    <ComboBox x:Name="AgendaProjectFilter" SelectionChanged="AgendaFilterChanged"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,10,6" Width="140">
+                                    <Label Content="_Agency" Target="{Binding ElementName=AgendaAgencyFilter}"/>
+                                    <ComboBox x:Name="AgendaAgencyFilter" SelectionChanged="AgendaFilterChanged"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,10,6" Width="140">
+                                    <Label Content="Ac_tivity" Target="{Binding ElementName=AgendaActivityFilter}"/>
+                                    <ComboBox x:Name="AgendaActivityFilter" SelectionChanged="AgendaFilterChanged"/>
+                                </StackPanel>
+                                <Button x:Name="ClearAgendaFiltersButton" Content="_Clear filters" Click="ClearAgendaFilters"
+                                        VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                            </WrapPanel>
                             <TextBlock x:Name="MyDayEmpty" Text="No open meetings, actions, check-ups, or deadlines." Style="{StaticResource MutedText}"/>
                             <DataGrid x:Name="MyDayGrid" MaxHeight="455" SelectionChanged="MyDaySelectionChanged"
                                       MouseDoubleClick="OpenMyDayRow">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="When" Binding="{Binding When}" Width="110"/>
-                                    <DataGridTextColumn Header="Project" Binding="{Binding ProjectTitle}" Width="*" MinWidth="155"/>
-                                    <DataGridTextColumn Header="Task" Binding="{Binding Task}" Width="2*" MinWidth="165"/>
-                                    <DataGridTextColumn Header="Due" Binding="{Binding DueLabel}" Width="160"/>
+                                    <DataGridTextColumn Header="When" Binding="{Binding When}" Width="105"/>
+                                    <DataGridTextColumn Header="Activity" Binding="{Binding Activity}" Width="125"/>
+                                    <DataGridTextColumn Header="Person" Binding="{Binding PersonName}" Width="110"/>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding ProjectTitle}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="Task" Binding="{Binding Task}" Width="2*" MinWidth="155"/>
+                                    <DataGridTextColumn Header="Due" Binding="{Binding DueLabel}" Width="155"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <Button x:Name="OpenMyDayButton" Content="_Open project" Click="OpenMyDayProject"
@@ -927,7 +954,9 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <Button x:Name="NewTeamProfileButton" Content="_Add team member" Click="NewTeamProfile"
-                                        Style="{StaticResource Primary}" Margin="0,0,0,12"/>
+                                        Style="{StaticResource Primary}" Margin="0,0,0,8"/>
+                                <Button x:Name="AdminAttendanceCsvButton" Content="Attendance _Excel (CSV)…" Click="ExportAttendanceCsv"
+                                        Margin="0,0,0,12"/>
                                 <ListBox x:Name="TeamProfilesBox" DisplayMemberPath="Label" SelectionChanged="TeamProfileChanged"
                                          AutomationProperties.Name="Team members" MaxHeight="400"/>
                             </StackPanel>
@@ -1199,8 +1228,12 @@
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </StackPanel>
-                                <Button DockPanel.Dock="Right" Content="_Download CSV…" Click="ExportAccountingCsv"
-                                        VerticalAlignment="Bottom" Style="{StaticResource Primary}"/>
+                                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
+                                    <Button x:Name="AccountantAttendanceCsvButton" Content="Attendance _Excel (CSV)…" Click="ExportAttendanceCsv"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="_Download CSV…" Click="ExportAccountingCsv"
+                                            Style="{StaticResource Primary}"/>
+                                </WrapPanel>
                             </DockPanel>
                             <TextBlock x:Name="AccountingTotals" Style="{StaticResource SectionTitle}"/>
                             <DataGrid x:Name="AccountingGrid" MaxHeight="285" SelectionChanged="AccountingProjectChanged"
