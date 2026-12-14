@@ -15,6 +15,25 @@ A Windows WPF desktop application for creative studio project intake, assignment
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or newer .NET SDK with `net8.0-windows` support)
 - *(Optional)* [Ollama](https://ollama.com/) running locally with `qwen3.5:4b` for AI brief summarization and brief chat
 
+## Local AI Model (Ollama)
+
+Studio Hub uses a local [Ollama](https://ollama.com/) model (`qwen3.5:4b`, ~3–5 GB) via `http://127.0.0.1:11434/` for optional AI features.
+
+### Setup
+
+Install Ollama and pull the exact **`qwen3.5:4b`** tag (be sure to include `:4b` so Ollama does not pull a much larger default model):
+
+```powershell
+ollama pull qwen3.5:4b
+```
+
+### What the Model Does
+
+- **Draft brief summary** (Intake & Projects): Reads attached brief PDFs (including rendered pages for scanned text and visual references), DOCX, plain text, and images (`PNG`, `JPEG`, `WebP`, `BMP`) to generate a structured summary, detect deliverables/requirements, flag missing details or conflicts, and suggest a deadline.
+- **Ask about this brief** (My assignments): Powers a session-scoped Q&A chat for designers using only that project's saved brief sources.
+
+> All other features—brief intake, manual assignment, creative routing & handoffs, final reviews, check-ups, client feedback, and accounting—work normally without Ollama.
+
 ## Getting Started
 
 ### Run the Application
