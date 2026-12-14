@@ -1,0 +1,470 @@
+using System.Net.Http;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace StudioHub;
+
+public partial class MainWindow
+{
+    private sealed class ProjectSummaryDraft(Project project)
+    {
+        internal string ProjectId { get; } = project.Id;
+        internal string Text { get; set; } = project.BriefSummary ?? "";
+        internal DateOnly? SuggestedDeadline { get; set; } = project.SuggestedDeadline;
+        internal BriefAnalysis? Analysis { get; set; } = project.Analysis;
+        internal string Status { get; set; } = "";
+    }
+
+    private readonly Dictionary<string, ProjectSummaryDraft> projectSummaryDrafts = [];
+    private sealed class AutomaticSummaryJob
+    {
+        internal CancellationTokenSource Cancellation { get; } = new();
+        internal string? ProjectId { get; set; }
+    }
+
+    private readonly Dictionary<string, AutomaticSummaryJob> savedSummaryJobs = [];
+    private AutomaticSummaryJob? intakeSummaryJob;
+    private bool intakeAutoSummary;
+    private CancellationTokenSource? briefSummaryRequest;
+    private string? summaryRequestProjectId;
+    private ProjectSummaryDraft? currentProjectSummary;
+    private DateOnly? intakeSuggestedDeadline;
+    private BriefAnalysis? intakeAnalysis;
+
+    private void DraftBriefSummary(object sender, RoutedEventArgs e) => StartIntakeSummary();
+
+    private void StartIntakeSummary()
+    {
+        intakeSummaryJob?.Cancellation.Cancel();
+        var job = new AutomaticSummaryJob();
+        intakeSummaryJob = job;
+        DraftSummaryButton.IsEnabled = false;
+        BriefSummaryEditor.IsEnabled = false;
+        CancelSummaryButton.Visibility = Visibility.Visible;
+        BriefSummaryStatus.Text = "Preparing the brief summary… You can save the project while it runs.";
+        _ = RunAutomaticSummary(job, BriefText.Text, intakeAttachments.ToArray(), debounce: true);
+    }
+
+    private void ResumeSavedBriefSummaries()
+    {
+        foreach (var project in store.Projects.Where(project => project.BriefSummaryPending))
+        {
+            var job = new AutomaticSummaryJob { ProjectId = project.Id };
+            savedSummaryJobs.Add(project.Id, job);
+            _ = RunAutomaticSummary(job, project.Brief, project.Attachments, debounce: false);
+        }
+        UpdateProjectNextAction(ProjectsGrid.SelectedItem as Project);
+    }
+
+    private void MoveSummaryToProject(string projectId)
+    {
+        if (intakeSummaryJob is not { } job || job.Cancellation.IsCancellationRequested)
+            return;
+        job.ProjectId = projectId;
+        savedSummaryJobs.Add(projectId, job);
+        intakeSummaryJob = null;
+    }
+
+    private async Task RunAutomaticSummary(AutomaticSummaryJob job, string brief,
+        IReadOnlyList<BriefAttachment> attachments, bool debounce)
+    {
+        using var request = job.Cancellation;
+        try
+        {
+            if (debounce)
+                await Task.Delay(550, request.Token);
+            await ReadBriefDraft(brief, attachments, request.Token, Report, draft =>
+            {
+                if (job.ProjectId is string projectId)
+                {
+                    var project = store.Projects.FirstOrDefault(item => item.Id == projectId);
+                    if (project is not { BriefSummaryPending: true })
+                        return;
+                    try
+                    {
+                        store.SaveBriefAnalysis(projectId, draft, publishSummary: true);
+                    }
+                    catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+                    {
+                        Report($"Summary could not be saved. {error.Message}");
+                        return;
+                    }
+                    UpdateSavedAutomaticSummary(projectId, draft);
+                    return;
+                }
+
+                intakeSuggestedDeadline = draft.SuggestedDeadline;
+                intakeAnalysis = draft.Analysis;
+                SetAnalysisButton(IntakeAnalysisButton, intakeAnalysis);
+                if (!string.IsNullOrWhiteSpace(draft.Text))
+                {
+                    BriefSummaryBox.Text = draft.Text;
+                    BriefSummaryEditor.Visibility = Visibility.Visible;
+                }
+                DraftSummaryButton.Content = "_Regenerate summary";
+                BriefSummaryStatus.Text = DraftStatus(draft, string.IsNullOrWhiteSpace(draft.Text)
+                    ? "You can still save the project." : "Review the draft below or save the project.");
+                if (intakeSuggestedDeadline is DateOnly date)
+                    BriefSummaryStatus.Text += $" Suggested deadline: {Project.FormatDate(date)}.";
+            });
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (job.ProjectId is string projectId && savedSummaryJobs.GetValueOrDefault(projectId) == job)
+            {
+                savedSummaryJobs.Remove(projectId);
+                UpdateProjectNextAction(ProjectsGrid.SelectedItem as Project);
+            }
+            if (intakeSummaryJob == job)
+            {
+                intakeSummaryJob = null;
+                DraftSummaryButton.IsEnabled = true;
+                BriefSummaryEditor.IsEnabled = true;
+                CancelSummaryButton.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        void Report(string message)
+        {
+            if (job.ProjectId is string id)
+            {
+                if (savedSummaryJobs.GetValueOrDefault(id) == job && currentProjectSummary?.ProjectId == id)
+                    SetProjectSummaryStatus(message);
+            }
+            else if (intakeSummaryJob == job)
+                BriefSummaryStatus.Text = message;
+        }
+    }
+
+    private void UpdateSavedAutomaticSummary(string projectId, BriefDraft draft)
+    {
+        var saved = store.Projects.First(item => item.Id == projectId);
+        if (projectSummaryDrafts.TryGetValue(projectId, out var editing))
+        {
+            if (string.IsNullOrWhiteSpace(editing.Text))
+                editing.Text = saved.BriefSummary ?? "";
+            editing.SuggestedDeadline = saved.SuggestedDeadline;
+            editing.Analysis = saved.Analysis;
+            if (editing == currentProjectSummary)
+            {
+                ProjectSummary.Text = editing.Text;
+                ShowProjectDeadline(editing.SuggestedDeadline);
+            }
+        }
+        if ((ProjectsGrid.SelectedItem as Project)?.Id == projectId)
+        {
+            SetAnalysisButton(ProjectAnalysisButton, saved.Analysis);
+            SetProjectSummaryStatus(DraftStatus(draft, saved.BriefIsShared ? "Source report saved." : "Source report saved. Review the draft summary."));
+        }
+        if ((AssignmentProject.SelectedItem as Project)?.Id == projectId)
+        {
+            ShowAssignmentAnalysis(saved);
+            if (saved.Due is null && (DeadlineBox.Date is null || unconfirmedDeadline.HasValue))
+            {
+                if (saved.SuggestedDeadline is DateOnly date)
+                    SetAssignmentDeadline(null, date);
+                else if (unconfirmedDeadline.HasValue && saved.Analysis?.Conflicts.Length > 0)
+                {
+                    SetAssignmentDeadline(null, null);
+                    DeadlineHint.Text = "The analysis found conflicting dates. Check the sources and choose a date.";
+                    DeadlineHint.Visibility = Visibility.Visible;
+                }
+            }
+        }
+    }
+
+    private async void GenerateProjectSummary(object sender, RoutedEventArgs e)
+    {
+        if (ProjectsGrid.SelectedItem is not Project selection
+            || store.Projects.FirstOrDefault(project => project.Id == selection.Id) is not Project project)
+            return;
+        var editing = currentProjectSummary;
+        if (briefSummaryRequest is not null)
+            return;
+        if (savedSummaryJobs.TryGetValue(project.Id, out var automatic))
+            automatic.Cancellation.Cancel();
+        using var request = new CancellationTokenSource();
+        briefSummaryRequest = request;
+        summaryRequestProjectId = project.Id;
+        SetProjectDraftBusy(true);
+        try
+        {
+            await ReadBriefDraft(project.Brief, project.Attachments, request.Token, SetProjectSummaryStatus, draft =>
+            {
+                if (editing is null || store.Projects.Any(item => item.Id == project.Id && item.BriefIsShared))
+                {
+                    TryAction(() =>
+                    {
+                        store.SaveBriefAnalysis(project.Id, draft, publishSummary: false);
+                        UpdateSavedAutomaticSummary(project.Id, draft);
+                        return "";
+                    });
+                    return;
+                }
+                if (draft.Analysis.Status != "Brief analysis unavailable" || editing.Analysis is null)
+                {
+                    editing.Analysis = draft.Analysis.KeepConfirmedDates(editing.Analysis);
+                    editing.SuggestedDeadline = draft.SuggestedDeadline;
+                }
+                if (!string.IsNullOrWhiteSpace(draft.Text))
+                    ProjectSummary.Text = draft.Text;
+                ShowProjectDeadline(editing.SuggestedDeadline);
+                SetAnalysisButton(ProjectAnalysisButton, editing.Analysis);
+                SetProjectSummaryStatus(DraftStatus(draft, "Review the analysis, then save if you want to keep this draft."));
+            });
+        }
+        finally
+        {
+            briefSummaryRequest = null;
+            summaryRequestProjectId = null;
+            SetProjectDraftBusy(false);
+        }
+    }
+
+    private static async Task ReadBriefDraft(string brief, IReadOnlyList<BriefAttachment> attachments,
+        CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult)
+    {
+        Report("Reading brief sources on this PC…");
+        try
+        {
+            var progress = new Progress<string>(Report);
+            var draft = await Task.Run(() => OllamaBriefSummary.DraftAsync(brief, attachments, progress, cancellation), cancellation);
+            if (!cancellation.IsCancellationRequested)
+                showResult(draft);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (OperationCanceledException)
+        {
+            Report("Ollama took too long to respond. Try analyzing a smaller batch of pages or images.");
+        }
+        catch (HttpRequestException)
+        {
+            Report("Could not reach Ollama. Open Ollama on this PC and try again.");
+        }
+        catch (JsonException)
+        {
+            Report("Ollama returned a draft Studio Hub could not read. Try generating it again.");
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+        {
+            Report(error.Message);
+        }
+        void Report(string message)
+        {
+            if (!cancellation.IsCancellationRequested)
+                report(message);
+        }
+    }
+
+    private static string DraftStatus(BriefDraft draft, string message) =>
+        $"{draft.Analysis.CoverageLabel}. {message}"
+        + (draft.Warnings.Count == 0 ? "" : $" {draft.Warnings[0]}");
+
+    private void SetProjectDraftBusy(bool busy)
+    {
+        var project = store.Projects.FirstOrDefault(project => project.Id == (ProjectsGrid.SelectedItem as Project)?.Id);
+        bool canEdit = project is { BriefIsShared: false };
+        GenerateProjectSummaryButton.Visibility = VisibleWhen(project is not null);
+        SaveProjectSummaryButton.Visibility = VisibleWhen(canEdit);
+        GenerateProjectSummaryButton.IsEnabled = project is not null && !busy;
+        SaveProjectSummaryButton.IsEnabled = canEdit && !busy;
+        ProjectSummary.IsReadOnly = !canEdit;
+        ProjectSummary.IsEnabled = !busy;
+        CancelProjectSummaryButton.Visibility = VisibleWhen(project is not null && busy);
+    }
+
+    private void CancelBriefSummary(object sender, RoutedEventArgs e)
+    {
+        StopIntakeSummary();
+        BriefSummaryStatus.Text = "Summary paused. You can draft it again here.";
+    }
+
+    private void CancelProjectSummary(object sender, RoutedEventArgs e)
+    {
+        briefSummaryRequest?.Cancel();
+        SetProjectSummaryStatus("Draft cancelled.");
+    }
+
+    private void SelectProjectSummary(Project? project)
+    {
+        var saved = store.Projects.FirstOrDefault(item => item.Id == project?.Id);
+        if (briefSummaryRequest is not null && summaryRequestProjectId != project?.Id)
+        {
+            briefSummaryRequest?.Cancel();
+            SetProjectSummaryStatus("Draft cancelled when changing projects.");
+        }
+
+        currentProjectSummary = null;
+        if (saved is { BriefIsShared: true })
+        {
+            projectSummaryDrafts.Remove(saved.Id);
+            ProjectSummary.Text = saved.BriefSummary ?? "";
+            ProjectSummaryStatus.Text = saved.BriefSummaryPending
+                ? "Analysis is running. The shared brief is read-only."
+                : "The shared brief is read-only. Use Project updates to send changes to the team.";
+            ShowProjectDeadline(saved.SuggestedDeadline);
+            SetAnalysisButton(ProjectAnalysisButton, saved.Analysis);
+            SetProjectDraftBusy(false);
+            return;
+        }
+        if (saved is not null)
+        {
+            if (!projectSummaryDrafts.TryGetValue(saved.Id, out var draft))
+            {
+                draft = new ProjectSummaryDraft(saved);
+                if (saved.BriefSummaryPending)
+                    draft.Status = savedSummaryJobs.ContainsKey(saved.Id)
+                        ? "Preparing the brief summary…" : "Automatic summary pending.";
+                projectSummaryDrafts.Add(saved.Id, draft);
+            }
+            currentProjectSummary = draft;
+        }
+
+        ProjectSummary.Text = currentProjectSummary?.Text ?? "";
+        ProjectSummaryStatus.Text = currentProjectSummary?.Status ?? "";
+        SetAnalysisButton(ProjectAnalysisButton, currentProjectSummary?.Analysis);
+        ShowProjectDeadline(currentProjectSummary?.SuggestedDeadline);
+        SetProjectDraftBusy(briefSummaryRequest is not null);
+    }
+
+    private void ShowProjectDeadline(DateOnly? date)
+    {
+        ProjectSuggestedDeadline.Text = date is null ? "" : $"Suggested deadline from brief: {Project.FormatDate(date)}";
+        ProjectSuggestedDeadline.Visibility = VisibleWhen(date is not null);
+    }
+
+    private void SetProjectSummaryStatus(string message)
+    {
+        if (currentProjectSummary is not null)
+            currentProjectSummary.Status = message;
+        ProjectSummaryStatus.Text = message;
+    }
+
+    private void ProjectSummaryChanged(object sender, TextChangedEventArgs e)
+    {
+        if (currentProjectSummary is not null)
+            currentProjectSummary.Text = ProjectSummary.Text;
+    }
+
+    private void SaveProjectSummary(object sender, RoutedEventArgs e) => TryAction(() =>
+    {
+        var editing = currentProjectSummary ?? throw new ArgumentException("Select a project.");
+        store.SaveBriefSummary(editing.ProjectId, editing.Text, editing.SuggestedDeadline, editing.Analysis);
+        projectSummaryDrafts.Remove(editing.ProjectId);
+        RefreshAssignmentProjects(editing.ProjectId);
+        SetProjectSummaryStatus("Summary saved. The team will see it when the brief is shared.");
+        return "";
+    });
+
+    private void BriefTextChanged(object sender, TextChangedEventArgs e) => BriefSourcesChanged(attachmentsChanged: false);
+
+    private void BriefSourcesChanged(bool attachmentsChanged)
+    {
+        if (BriefSummaryStatus is null)
+            return;
+        if (attachmentsChanged)
+            intakeAutoSummary = intakeAttachments.Count > 0;
+        ResetBriefSummary();
+        if (intakeAutoSummary)
+            StartIntakeSummary();
+    }
+
+    private void StopIntakeSummary()
+    {
+        intakeSummaryJob?.Cancellation.Cancel();
+        intakeSummaryJob = null;
+        DraftSummaryButton.IsEnabled = true;
+        BriefSummaryEditor.IsEnabled = true;
+        CancelSummaryButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void StopBriefSummaryJobs()
+    {
+        briefSummaryRequest?.Cancel();
+        intakeSummaryJob?.Cancellation.Cancel();
+        foreach (var job in savedSummaryJobs.Values.ToArray())
+        {
+            job.Cancellation.Cancel();
+        }
+    }
+
+    private void ClearBriefSummary(object sender, RoutedEventArgs e) => ResetBriefSummary();
+
+    private void ResetBriefSummary()
+    {
+        StopIntakeSummary();
+        intakeSuggestedDeadline = null;
+        intakeAnalysis = null;
+        SetAnalysisButton(IntakeAnalysisButton, null);
+        BriefSummaryBox.Clear();
+        BriefSummaryEditor.Visibility = Visibility.Collapsed;
+        BriefSummaryStatus.Text = "The summary starts automatically when you attach the brief.";
+        DraftSummaryButton.Content = "_Draft brief summary";
+    }
+
+    private void OpenIntakeAnalysis(object sender, RoutedEventArgs e)
+    {
+        if (intakeAnalysis is { } analysis)
+            new BriefAnalysisWindow(analysis, BriefText.Text, intakeAttachments.ToArray(), (_, updated) => intakeAnalysis = updated)
+                { Owner = this }.ShowDialog();
+    }
+
+    private void OpenProjectAnalysis(object sender, RoutedEventArgs e)
+    {
+        if (ProjectsGrid.SelectedItem is not Project selected)
+            return;
+        var saved = store.Projects.First(item => item.Id == selected.Id);
+        if (currentProjectSummary?.Analysis is BriefAnalysis draft && !ReferenceEquals(draft, saved.Analysis))
+        {
+            var editing = currentProjectSummary;
+            new BriefAnalysisWindow(draft, saved.Brief, saved.Attachments, (_, updated) => editing.Analysis = updated)
+                { Owner = this }.ShowDialog();
+            return;
+        }
+        OpenSavedAnalysis(saved);
+    }
+
+    private void OpenAssignmentAnalysis(object sender, RoutedEventArgs e) =>
+        OpenSavedAnalysis(AssignmentProject.SelectedItem as Project);
+
+    private void OpenDesignerAnalysis(object sender, RoutedEventArgs e) =>
+        OpenSavedAnalysis((DesignerGrid.SelectedItem as DesignerRow)?.Project);
+
+    private void OpenCreativeAnalysis(object sender, RoutedEventArgs e) =>
+        OpenSavedAnalysis(CreativeProjectBox.SelectedItem as Project);
+
+    private void OpenSavedAnalysis(Project? selected)
+    {
+        var project = store.Projects.FirstOrDefault(item => item.Id == selected?.Id);
+        if (project?.Analysis is not BriefAnalysis analysis)
+            return;
+        new BriefAnalysisWindow(analysis, project.Brief, project.Attachments,
+            account.Role == DemoRole.Admin ? (previous, updated) =>
+            {
+                store.ConfirmBriefAnalysisDates(project.Id, previous, updated);
+                if (projectSummaryDrafts.TryGetValue(project.Id, out var draft) && ReferenceEquals(draft.Analysis, previous))
+                    draft.Analysis = updated;
+            } : null) { Owner = this }.ShowDialog();
+    }
+
+    private static void SetAnalysisButton(Button button, BriefAnalysis? analysis)
+    {
+        button.Visibility = VisibleWhen(analysis is not null);
+        button.Content = analysis is not null ? $"{analysis.CoverageLabel} · Open sources…" : "";
+    }
+
+    private void ShowAssignmentAnalysis(Project? project)
+    {
+        AssignmentContext.Text = project is null ? "" :
+            $"{project.Status}  ·  {project.RouteLabel}  ·  {project.Region}  ·  Received {project.ReceivedLabel}";
+        if (project is { BriefSummaryPending: true })
+            AssignmentContext.Text += "\nBrief analysis is running. You can assign the project now.";
+        SetAnalysisButton(AssignmentAnalysisButton, project?.Analysis);
+    }
+}

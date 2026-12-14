@@ -1,0 +1,87 @@
+using System.Diagnostics;
+using System.IO;
+using FlaUI.Core;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Tools;
+using FlaUI.UIA3;
+
+namespace StudioHub.UiTests;
+
+public sealed class StudioHubAppSession : IDisposable
+{
+    private readonly string tempDir;
+    public Application App { get; }
+    public UIA3Automation Automation { get; }
+
+    public StudioHubAppSession()
+    {
+        tempDir = Path.Combine(Path.GetTempPath(), $"studiohub-ui-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string dataFile = Path.Combine(tempDir, "projects.json");
+
+        string exePath = Path.Combine(AppContext.BaseDirectory, "StudioHub.exe");
+        if (!File.Exists(exePath))
+            throw new FileNotFoundException($"Could not locate StudioHub.exe at {exePath}");
+
+        var startInfo = new ProcessStartInfo(exePath)
+        {
+            WorkingDirectory = AppContext.BaseDirectory,
+            UseShellExecute = false
+        };
+        startInfo.Environment["STUDIO_HUB_DEMO_DATA"] = dataFile;
+
+        App = Application.Launch(startInfo);
+        Automation = new UIA3Automation();
+    }
+
+    public Window WaitForWindow(string titlePrefix, int timeoutSeconds = 15)
+    {
+        var result = Retry.WhileNull(
+            () => App.GetAllTopLevelWindows(Automation)
+                .FirstOrDefault(w => w.Title.StartsWith(titlePrefix, StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(timeoutSeconds),
+            TimeSpan.FromMilliseconds(100));
+
+        return result.Result ?? throw new TimeoutException($"Window starting with '{titlePrefix}' did not appear.");
+    }
+
+    public void SignIn(string email)
+    {
+        var login = WaitForWindow("Studio Hub — Sign in");
+        var emailBox = login.FindFirstDescendant(cf => cf.ByAutomationId("EmailBox"))!.AsTextBox();
+        emailBox.Text = email;
+        var signInButton = login.FindFirstDescendant(cf => cf.ByAutomationId("SignInButton"))!.AsButton();
+        signInButton.Invoke();
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (!App.HasExited)
+                App.Close();
+        }
+        catch
+        {
+            // Ignore close errors during teardown
+        }
+
+        try
+        {
+            if (!App.HasExited)
+                App.Kill();
+        }
+        catch
+        {
+            // Ignore kill errors during teardown
+        }
+
+        Automation.Dispose();
+        App.Dispose();
+
+        if (Directory.Exists(tempDir))
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+}

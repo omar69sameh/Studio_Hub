@@ -1,0 +1,553 @@
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace StudioHub;
+
+public sealed record BriefAttachment(string Name, byte[] Content);
+
+[JsonConverter(typeof(JsonStringEnumConverter<ReviewDecision>))]
+public enum ReviewDecision
+{
+    Approved,
+    ChangesRequested
+}
+
+public sealed record ReviewNoticeState(DateTimeOffset CreatedAt, bool IsRead = false);
+
+[JsonConverter(typeof(JsonStringEnumConverter<ProjectNoticeKind>))]
+public enum ProjectNoticeKind
+{
+    Assigned, DeadlineChanged, CheckupReminder, CheckupSubmitted, CheckupReviewed,
+    CheckpointScheduled, CheckpointChanged, CheckpointDue, CheckpointOverdue, ClientFeedbackRequested,
+    CreativeAssigned, CreativeScheduleChanged, CreativeSubmitted, CreativeReviewed, CreativeHandoffReleased, ProjectUpdatePosted, Meeting,
+    FeesReady
+}
+
+public sealed record ProjectNotice(Guid Id, ProjectNoticeKind Kind, string? Designer, string Message,
+    DateTimeOffset CreatedAt, bool IsRead = false, int? Version = null, string? Comments = null,
+    Guid? CheckpointId = null, DateOnly? CheckpointDue = null, Guid? ClientFeedbackId = null,
+    string? RecipientPersonId = null, string? RecipientRole = null, Guid? ProjectUpdateId = null,
+    Guid? MeetingId = null, Guid? MeetingActionId = null);
+
+public sealed record FinalSubmission(int Version, string Designer, DateOnly SubmittedOn, BriefAttachment[] Files,
+    DateOnly? ReviewedOn = null, ReviewDecision? Decision = null, string? ReviewComment = null,
+    ReviewNoticeState? AdminNotice = null, ReviewNoticeState? DesignerNotice = null)
+{
+    public string Status => Decision switch
+    {
+        ReviewDecision.Approved => "Approved",
+        ReviewDecision.ChangesRequested => "Changes requested",
+        _ => ReviewedOn.HasValue ? "Reviewed" : "Pending review"
+    };
+    public string Label => $"Version {Version}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}";
+}
+
+public sealed record Project(
+    string Id,
+    string Title,
+    string Client,
+    string Region,
+    string Brief,
+    string MissingDetails,
+    DateOnly Received,
+    BriefAttachment[] Attachments,
+    string? Lead = null,
+    string[]? Contributors = null,
+    DateOnly? Due = null,
+    string? AssignmentReason = null,
+    DateOnly? InitialDeadline = null,
+    DateOnly? AssignedOn = null,
+    DateOnly? DeliveredOn = null,
+    decimal? Fee = null,
+    string? FeeCurrency = null,
+    bool? IsFreelance = null,
+    decimal? PaidAmount = null,
+    FinalSubmission[]? FinalSubmissions = null,
+    ProjectNotice[]? Notices = null,
+    ProjectCheckup[]? Checkups = null,
+    string? BriefSummary = null,
+    DateOnly? SuggestedDeadline = null,
+    ScheduledCheckup[]? Checkpoints = null,
+    ClientFeedbackRound[]? ClientFeedback = null,
+    CreativeRouting? Routing = null,
+    CreativeDirection[]? CreativeDirections = null,
+    CreativeHandoff[]? CreativeHandoffs = null,
+    RoutingChange[]? RoutingHistory = null,
+    DesignAssignmentChange[]? DesignAssignmentHistory = null,
+    bool BriefSummaryPending = false,
+    ProjectUpdate[]? Updates = null,
+    AssignmentPlan[]? AssignmentPlans = null,
+    LegacyDesignTeam? PriorDesignTeam = null,
+    AssignmentAdvice[]? AdviserHistory = null,
+    BriefAnalysis? Analysis = null, StudioMeeting[]? Meetings = null)
+{
+    public string Status => DeliveredOn is not null ? "Delivered"
+        : EffectiveRoute == ProductionRoute.CreativeFirst && !DesignReleased ? "Creative"
+        : Lead is null ? "Received" : "Assigned";
+    public string ClientLabel => string.IsNullOrWhiteSpace(Client) ? "—" : Client;
+    public string LeadLabel => Lead ?? "Unassigned";
+    public string DueLabel => FormatDate(Due);
+    public string InitialDeadlineLabel => FormatDate(InitialDeadline ?? Due);
+    public DateOnly? SubmittedOn => FinalSubmissions?.LastOrDefault()?.SubmittedOn;
+    public string SubmittedOnLabel => FormatDate(SubmittedOn);
+    public string DeliveredOnLabel => FormatDate(DeliveredOn);
+    public string ReceivedLabel => FormatDate(Received);
+    public decimal? RemainingAmount => Fee - (PaidAmount ?? 0m);
+    public string FeeLabel => FormatMoney(Fee);
+    public string PaidLabel => FormatMoney(Fee is null ? null : PaidAmount ?? 0m);
+    public string RemainingLabel => FormatMoney(RemainingAmount);
+    public string FreelanceLabel => IsFreelance switch { true => "Yes", false => "No", null => "—" };
+    public string TeamLabel => Contributors is { Length: > 0 } ? string.Join(", ", Contributors) : "—";
+    public string FinalReviewLabel => FinalSubmissions?.LastOrDefault()?.Status ?? "—";
+
+    public bool IsAssignedTo(string designer) =>
+        Lead == designer || Contributors?.Contains(designer) == true;
+
+    public ProductionRoute EffectiveRoute => Routing?.Route ?? (Lead is null ? ProductionRoute.Undecided : ProductionRoute.DirectToDesigner);
+    public string RouteLabel => EffectiveRoute switch
+    {
+        ProductionRoute.CreativeFirst => "Creative first",
+        ProductionRoute.DirectToDesigner => "Direct to designer",
+        _ => "Undecided"
+    };
+    public CreativeHandoff? ApprovedHandoff => CreativeHandoffs?.MaxBy(item => item.Version);
+    public CreativeDirection? ApprovedCreativeDirection => EffectiveRoute == ProductionRoute.CreativeFirst && ApprovedHandoff is CreativeHandoff handoff
+        ? CreativeDirections?.FirstOrDefault(item => item.Id == handoff.DirectionId) : null;
+    public bool DesignReleased => DeliveredOn.HasValue || EffectiveRoute != ProductionRoute.CreativeFirst || ApprovedHandoff is not null;
+    public bool IsDesignAvailableTo(string designer) => DesignReleased && IsAssignedTo(designer);
+    [JsonIgnore]
+    public bool BriefIsShared => Lead is not null || AssignedOn is not null || DeliveredOn is not null
+        || DesignAssignmentHistory is { Length: > 0 } || CreativeDirections is { Length: > 0 }
+        || HasCreativeRecipients(Routing) || RoutingHistory?.Any(change => HasCreativeRecipients(change.To)) == true;
+
+    private static bool HasCreativeRecipients(CreativeRouting? routing) =>
+        routing is { Route: ProductionRoute.CreativeFirst }
+        && (routing.LeadId is not null || routing.ContributorIds.Length > 0 || routing.ReviewerIds.Length > 0);
+
+    public string RoleFor(string designer) => Lead == designer ? "Lead" : "Contributor";
+    public override string ToString() => $"{Id}  ·  {Title}";
+    internal static string FormatDate(DateOnly? date) => date?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) ?? "—";
+    private string FormatMoney(decimal? amount) => amount is decimal value
+        ? $"{FeeCurrency} {value.ToString("#,0.00", CultureInfo.InvariantCulture)}" : "—";
+}
+
+public sealed record CurrencyTotals(string Currency, decimal Fees, decimal Paid)
+{
+    public decimal Remaining => Fees - Paid;
+
+    internal static IEnumerable<CurrencyTotals> Calculate(IEnumerable<Project> projects) =>
+        projects.Where(project => project.Fee.HasValue)
+            .GroupBy(project => project.FeeCurrency ?? "—")
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new CurrencyTotals(group.Key, group.Sum(project => project.Fee.GetValueOrDefault()),
+                group.Sum(project => project.PaidAmount.GetValueOrDefault())));
+}
+
+internal sealed partial class DemoStore : IDisposable
+{
+    internal static readonly string[] Designers = ["Mariam", "Omar", "Nour"];
+    internal static readonly string[] Regions = ["Egypt", "KSA", "Qatar", "UAE", "Other"];
+    internal const int AttachmentLimit = 10 * 1024 * 1024;
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, IgnoreReadOnlyProperties = true };
+    private static readonly TimeZoneInfo Cairo = TimeZoneInfo.FindSystemTimeZoneById("Egypt Standard Time");
+    private readonly string filePath;
+    private readonly FileStream lockFile;
+
+    internal static string DefaultPath => Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is { Length: > 0 } overridePath
+        ? Path.GetFullPath(overridePath)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StudioHubDemo", "projects.json");
+
+    internal IReadOnlyList<Project> Projects { get; private set; }
+
+    internal DemoStore(string filePath)
+    {
+        this.filePath = filePath;
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+        lockFile = File.Open(filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            if (File.Exists(filePath))
+            {
+                using var data = File.OpenRead(filePath);
+                Projects = JsonSerializer.Deserialize<List<Project>>(data, JsonOptions)
+                    ?? throw new InvalidDataException("The demo data file is empty.");
+            }
+            else
+            {
+                Projects = SampleProjects();
+            }
+            LoadTeam();
+            LoadAdviserRules();
+        }
+        catch
+        {
+            lockFile.Dispose();
+            throw;
+        }
+    }
+
+    internal Project Create(string title, string client, string region, bool? isFreelance, string brief, string missingDetails,
+        IReadOnlyList<BriefAttachment> attachments, string? summary, DateOnly? suggestedDeadline, bool summaryPending = false,
+        BriefAnalysis? analysis = null)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Enter a project name.");
+        if (string.IsNullOrWhiteSpace(client))
+            throw new ArgumentException("Enter the client or agency name.");
+        if (isFreelance is null)
+            throw new ArgumentException("Choose Yes or No for freelance.");
+        if (string.IsNullOrWhiteSpace(brief) && attachments.Count == 0)
+            throw new ArgumentException("Paste brief text or attach an original file.");
+        if (!Regions.Contains(region))
+            throw new ArgumentException("Select a region.");
+        if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+            throw new ArgumentException("The demo supports up to 10 MB of originals per project.");
+
+        int nextNumber = Projects.Select(project => int.Parse(project.Id.AsSpan(3), CultureInfo.InvariantCulture))
+            .DefaultIfEmpty(0).Max() + 1;
+        var project = new Project($"SH-{nextNumber:000}", title.Trim(), client.Trim(), region, brief.Trim(),
+            missingDetails.Trim(), CairoToday(), attachments.ToArray(), IsFreelance: isFreelance,
+            BriefSummary: string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(), SuggestedDeadline: suggestedDeadline,
+            BriefSummaryPending: summaryPending, Analysis: analysis);
+        Save([project, .. Projects]);
+        return project;
+    }
+
+    internal void SaveBriefSummary(string projectId, string summary, DateOnly? suggestedDeadline, BriefAnalysis? analysis = null)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        if (project.BriefIsShared)
+            throw new ArgumentException("The shared brief is read-only. Post a project update for the team.");
+        Replace(project with
+        {
+            BriefSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(),
+            SuggestedDeadline = suggestedDeadline,
+            BriefSummaryPending = project.BriefSummaryPending && analysis is null,
+            Analysis = analysis?.KeepConfirmedDates(project.Analysis) ?? project.Analysis
+        });
+    }
+
+    internal void SaveBriefAnalysis(string projectId, BriefDraft draft, bool publishSummary)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
+        bool usable = draft.Analysis.Status != "Brief analysis unavailable";
+        Replace(project with
+        {
+            Analysis = usable || project.Analysis is null ? draft.Analysis.KeepConfirmedDates(project.Analysis) : project.Analysis,
+            BriefSummary = publishSummary && !project.BriefIsShared && !string.IsNullOrWhiteSpace(draft.Text)
+                && string.IsNullOrWhiteSpace(project.BriefSummary) ? draft.Text : project.BriefSummary,
+            SuggestedDeadline = usable ? draft.SuggestedDeadline : project.SuggestedDeadline,
+            BriefSummaryPending = false
+        });
+    }
+
+    internal void ConfirmBriefAnalysisDates(string projectId, BriefAnalysis previous, BriefAnalysis updated)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
+        if (!ReferenceEquals(previous, project.Analysis))
+            throw new ArgumentException("The analysis has changed. Reopen it to review the latest dates.");
+        Replace(project with { Analysis = updated });
+    }
+
+    internal Project Assign(string projectId, string? lead, IEnumerable<string> contributors,
+        DateOnly? due, Guid? adviceId = null, string? note = null)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        if (lead is null || lead != project.Lead && !IsActiveDesigner(lead))
+            throw new ArgumentException("Select a lead designer.");
+        if (due is null)
+            throw new ArgumentException("Set a deadline.");
+
+        var team = contributors.Distinct().ToArray();
+        if (team.Any(person => person == lead || project.Contributors?.Contains(person) != true && !IsActiveDesigner(person)))
+            throw new ArgumentException("Choose contributors other than the lead.");
+
+        var updated = project with
+        {
+            Lead = lead,
+            Contributors = team,
+            Due = due,
+            InitialDeadline = project.InitialDeadline ?? project.Due ?? due,
+            AssignedOn = project.Lead == lead ? project.AssignedOn : CairoToday(),
+            PriorDesignTeam = project.PriorDesignTeam ?? (project.Lead is not null && project.DesignAssignmentHistory is not { Length: > 0 }
+                ? new LegacyDesignTeam(project.Lead, project.Contributors ?? [], project.AssignedOn, project.Due) : null)
+        };
+        var notices = new List<ProjectNotice>();
+        var now = DateTimeOffset.UtcNow;
+        if (project.EffectiveRoute == ProductionRoute.Undecided)
+        {
+            var routing = (project.Routing ?? new CreativeRouting(ProductionRoute.Undecided, null, [], null, []))
+                with { Route = ProductionRoute.DirectToDesigner };
+            updated = updated with { Routing = routing, RoutingHistory =
+                [.. project.RoutingHistory ?? [], new RoutingChange(now, DemoAccount.AdminId, ProductionRoute.Undecided, routing)] };
+        }
+        if (project.Lead != lead || project.Due != due || !(project.Contributors ?? []).SequenceEqual(team))
+            updated = updated with { DesignAssignmentHistory = [.. project.DesignAssignmentHistory ?? [],
+                new DesignAssignmentChange(now, DemoAccount.AdminId, DesignPersonId(lead),
+                    team.Select(DesignPersonId).ToArray(), due.Value)] };
+
+        foreach (var designer in updated.DesignReleased ? team.Prepend(lead) : [])
+        {
+            if (!project.IsAssignedTo(designer))
+                notices.Add(new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.Assigned, designer,
+                    $"You were assigned as {updated.RoleFor(designer).ToLowerInvariant()}. Deadline: {updated.DueLabel}.", now));
+            else if (project.Due != due)
+                notices.Add(new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.DeadlineChanged, designer,
+                    $"Deadline changed from {project.DueLabel} to {updated.DueLabel}.", now));
+        }
+        if (notices.Count > 0)
+            updated = updated with { Notices = [.. project.Notices ?? [], .. notices] };
+        if (updated.EffectiveRoute == ProductionRoute.DirectToDesigner)
+            updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Routing, now, DemoAccount.AdminId, null, [], null, null);
+        updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Design, now,
+            DemoAccount.AdminId, DesignPersonId(lead), team.Select(DesignPersonId).ToArray(), due, note);
+        Replace(updated);
+        return updated;
+    }
+
+    internal Project UpdateAccounting(string projectId, decimal? fee, string currency, decimal? paidAmount)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        currency = currency.Trim().ToUpperInvariant();
+        if (currency.Length == 0)
+            currency = RegionalCurrency(project.Region) ?? "";
+        if (fee is < 0 || (fee is decimal amount && decimal.Round(amount, 2) != amount))
+            throw new ArgumentException("Enter a non-negative total fee with up to two decimal places.");
+        if (paidAmount is < 0 || (paidAmount is decimal paid && decimal.Round(paid, 2) != paid))
+            throw new ArgumentException("Enter a non-negative paid amount with up to two decimal places.");
+        if (paidAmount is not null && fee is null)
+            throw new ArgumentException("Enter the total fee before entering the paid amount.");
+        if (fee is not null && (currency.Length != 3 || currency.Any(ch => ch is < 'A' or > 'Z')))
+            throw new ArgumentException("Enter a three-letter currency code for the fee, such as EGP.");
+        var updated = project with { Fee = fee, FeeCurrency = fee is null ? null : currency, PaidAmount = paidAmount };
+        Replace(updated);
+        return updated;
+    }
+
+    internal FinalSubmission SubmitFinal(string projectId, string designer, IReadOnlyList<BriefAttachment> files)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId && item.IsDesignAvailableTo(designer))
+            ?? throw new ArgumentException("Select a project assigned to you.");
+        if (files.Count == 0)
+            throw new ArgumentException("Add final files or a folder before submitting.");
+        if (files.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+            throw new ArgumentException("The demo supports up to 10 MB per submission.");
+
+        var versions = project.FinalSubmissions ?? [];
+        if (versions.LastOrDefault()?.Decision == ReviewDecision.Approved)
+            throw new ArgumentException("The final submission for this project has already been approved.");
+        int version = (versions.LastOrDefault()?.Version ?? 0) + 1;
+        var submittedAt = DateTimeOffset.UtcNow;
+        var submission = new FinalSubmission(version, designer, DateOnly.FromDateTime(InCairo(submittedAt).DateTime),
+            files.ToArray(), AdminNotice: new ReviewNoticeState(submittedAt));
+        Replace(project with { FinalSubmissions = [.. versions, submission] });
+        return submission;
+    }
+
+    internal void DecideFinal(string projectId, int version, ReviewDecision decision, string comments)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        if (!project.DesignReleased)
+            throw new ArgumentException("Approve the creative handoff before deciding on the final design.");
+        var versions = project.FinalSubmissions ?? [];
+        if (versions.LastOrDefault() is not FinalSubmission submission || submission.Version != version || submission.Decision is not null)
+            throw new ArgumentException("Choose the latest submission that is awaiting a decision.");
+        comments = comments.Trim();
+        if (decision == ReviewDecision.ChangesRequested && string.IsNullOrWhiteSpace(comments))
+            throw new ArgumentException("Enter comments before sending the submission back.");
+
+        var decidedAt = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(InCairo(decidedAt).DateTime);
+        var reviewed = submission with
+        {
+            ReviewedOn = today, Decision = decision, ReviewComment = comments.Length > 0 ? comments : null,
+            DesignerNotice = new ReviewNoticeState(decidedAt)
+        };
+        var reviewedVersions = versions.ToArray();
+        reviewedVersions[^1] = reviewed;
+        var updated = project with { FinalSubmissions = reviewedVersions };
+        if (decision == ReviewDecision.Approved)
+        {
+            updated = updated with { DeliveredOn = today, InitialDeadline = project.InitialDeadline ?? project.Due };
+            if (project.DeliveredOn is null)
+            {
+                string message = project.RemainingAmount == 0
+                    ? "Final delivery approved. This project is paid in full."
+                    : "Final delivery approved. Review the balance and start fee collection.";
+                updated = updated with { Notices = [.. project.Notices ?? [], new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.FeesReady,
+                    null, message, decidedAt, Version: version)] };
+            }
+        }
+        Replace(updated);
+    }
+
+    internal IReadOnlyList<ReviewNotification> NotificationsFor(DemoAccount account)
+    {
+        var notifications = new List<ReviewNotification>();
+        foreach (var project in Projects)
+        {
+            foreach (var notice in project.Notices ?? [])
+            {
+                if (!CanSeeNotice(account, project, notice))
+                    continue;
+                notifications.Add(new ReviewNotification(project.Id, project.Title, notice.Version, notice.CreatedAt,
+                    notice.IsRead, notice.Message, notice.Comments, notice.Id, notice.Kind, notice.CheckpointId, notice.ClientFeedbackId,
+                    notice.ProjectUpdateId, MeetingId: notice.MeetingId, MeetingActionId: notice.MeetingActionId));
+            }
+            foreach (var submission in account.Role == DemoRole.Designer && !project.DesignReleased ? [] : project.FinalSubmissions ?? [])
+            {
+                var notice = NoticeFor(account, submission);
+                if (notice is null)
+                    continue;
+
+                string message = account.Role == DemoRole.Admin
+                    ? $"{submission.Designer} submitted version {submission.Version}."
+                    : $"Version {submission.Version} was {(submission.Decision == ReviewDecision.Approved ? "approved" : "sent back")}.";
+                notifications.Add(new ReviewNotification(project.Id, project.Title, submission.Version, notice.CreatedAt,
+                    notice.IsRead, message, account.Role == DemoRole.Designer ? submission.ReviewComment : null));
+            }
+        }
+        return notifications.Concat(LeaveNotices(account)).OrderByDescending(notice => notice.CreatedAt).ToArray();
+    }
+
+    private static bool CanSeeNotice(DemoAccount account, Project project, ProjectNotice notice)
+    {
+        if (notice.Kind == ProjectNoticeKind.FeesReady)
+            return account.Role == DemoRole.Accountant && project.DeliveredOn is not null;
+        if (notice.MeetingId is Guid meetingId)
+            return notice.RecipientPersonId == account.PersonId
+                && project.Meetings?.Any(meeting => meeting.Id == meetingId && CanOpenMeeting(meeting, account)) == true;
+        if (notice.RecipientPersonId is not null)
+        {
+            return account.PersonId == notice.RecipientPersonId && account.Role.ToString() == notice.RecipientRole
+                && (account.Role == DemoRole.Admin || account.Role == DemoRole.Designer && project.IsDesignAvailableTo(account.Name)
+                    || CanOpenCreative(project, account));
+        }
+        return account.Role switch
+        {
+            DemoRole.Admin => notice.Designer is null,
+            DemoRole.Designer when account.Name == notice.Designer && project.DesignReleased => notice.Kind switch
+            {
+                ProjectNoticeKind.CheckupReminder => false,
+                ProjectNoticeKind.CheckpointDue or ProjectNoticeKind.CheckpointOverdue =>
+                    project.Checkpoints?.Any(checkpoint => checkpoint.Id == notice.CheckpointId
+                        && checkpoint.Due == notice.CheckpointDue && CheckpointOpen(project, checkpoint, account.Name)) == true,
+                _ => true
+            },
+            _ => false
+        };
+    }
+
+    internal void MarkNotificationRead(DemoAccount account, ReviewNotification notification)
+    {
+        if (notification.LeaveRequestId is Guid requestId)
+        {
+            MarkLeaveNoticeRead(account, requestId);
+            return;
+        }
+        var project = Projects.FirstOrDefault(item => item.Id == notification.ProjectId);
+        if (project is null)
+            return;
+        if (notification.NoticeId is Guid id)
+        {
+            var notices = project.Notices ?? [];
+            if (notices.Any(notice => notice.Id == id && !notice.IsRead && CanSeeNotice(account, project, notice)))
+                Replace(project with { Notices = notices.Select(notice => notice.Id == id ? notice with { IsRead = true } : notice).ToArray() });
+            return;
+        }
+        var versions = project?.FinalSubmissions;
+        var submission = versions?.FirstOrDefault(item => item.Version == notification.Version);
+        if (project is null || versions is null || submission is null || NoticeFor(account, submission) is not { IsRead: false } notice)
+            return;
+
+        var read = notice with { IsRead = true };
+        var updated = account.Role == DemoRole.Admin ? submission with { AdminNotice = read } : submission with { DesignerNotice = read };
+        Replace(project with { FinalSubmissions = versions.Select(item => item.Version == submission.Version ? updated : item).ToArray() });
+    }
+
+    private static ReviewNoticeState? NoticeFor(DemoAccount account, FinalSubmission submission) => account.Role switch
+    {
+        DemoRole.Admin => submission.AdminNotice,
+        DemoRole.Designer when account.Name == submission.Designer => submission.DesignerNotice,
+        _ => null
+    };
+
+    internal static string? RegionalCurrency(string region) => region switch
+    {
+        "Egypt" => "EGP",
+        "KSA" => "SAR",
+        "Qatar" => "QAR",
+        "UAE" => "AED",
+        _ => null
+    };
+
+    private void Replace(Project project)
+    {
+        Save(Projects.Select(item => item.Id == project.Id ? project : item).ToArray());
+    }
+
+    private void Save(IReadOnlyList<Project> projects)
+    {
+        WriteData(filePath, projects);
+        Projects = projects;
+    }
+
+    private static void WriteData<T>(string path, T value)
+    {
+        string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var data = File.Create(tempPath))
+                JsonSerializer.Serialize(data, value, JsonOptions);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+    }
+
+    private static Project[] SampleProjects()
+    {
+        var today = CairoToday();
+        return
+        [
+            new("SH-003", "Marina showroom launch", "Northline", "UAE",
+                "Prepare two reception concepts and a mood board for the showroom launch.",
+                "Floor plan and client review date", today.AddDays(-1), []),
+            new("SH-002", "Cairo retail pop-up", "Fieldwork", "Egypt",
+                "Develop an entrance concept, two still renders, and a presentation for a short-term retail installation.",
+                "Final signage copy", today.AddDays(-3),
+                [new("Original brief.txt", System.Text.Encoding.UTF8.GetBytes(
+                    "Fieldwork — Cairo retail pop-up\r\nDeliver two entrance renders and a presentation. Signage copy will follow."))],
+                "Mariam", ["Omar"], today.AddDays(4), "Mariam leads spatial design and Omar handles visualization.",
+                AssignedOn: today.AddDays(-2), Fee: 18000m, FeeCurrency: "EGP", PaidAmount: 6000m),
+            new("SH-001", "Riyadh exhibition kiosk", "Forma", "KSA",
+                "Design a modular booth and produce a dimensioned arrangement and two perspective renders.",
+                "", today.AddDays(-5), [], "Nour", [], today.AddDays(7), "Nour leads exhibition design.",
+                AssignedOn: today.AddDays(-4), DeliveredOn: today.AddDays(-1), Fee: 7500m, FeeCurrency: "SAR", PaidAmount: 7500m)
+        ];
+    }
+
+    internal static DateTimeOffset InCairo(DateTimeOffset date) => TimeZoneInfo.ConvertTime(date, Cairo);
+
+    internal static DateOnly CairoToday() => DateOnly.FromDateTime(InCairo(DateTimeOffset.UtcNow).DateTime);
+
+    public void Dispose() => lockFile.Dispose();
+}
+
+public sealed record ReviewNotification(string ProjectId, string ProjectTitle, int? Version, DateTimeOffset CreatedAt,
+    bool IsRead, string Message, string? Comments, Guid? NoticeId = null, ProjectNoticeKind? Kind = null,
+    Guid? CheckpointId = null, Guid? ClientFeedbackId = null, Guid? ProjectUpdateId = null, Guid? LeaveRequestId = null,
+    Guid? MeetingId = null, Guid? MeetingActionId = null)
+{
+    public string StatusLabel => IsRead ? "Read" : "New";
+    public string TimeLabel => DemoStore.InCairo(CreatedAt).ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+}

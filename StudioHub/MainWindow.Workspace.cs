@@ -1,0 +1,160 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace StudioHub;
+
+public partial class MainWindow
+{
+    private enum ProjectAction { None, ReviewFinal, ReviewCheckup, ReviewCreative, ReviewSchedule, AssignCreative, AssignDesign, OpenSummary }
+
+    private void OpenNewProject(object sender, RoutedEventArgs e)
+    {
+        IntakeNav.IsChecked = true;
+        IntakeStep.IsChecked = true;
+        PageScroll.ScrollToTop();
+    }
+
+    private void IntakeStepChanged(object sender, RoutedEventArgs e)
+    {
+        if (IntakePage is null || AssignmentPage is null)
+            return;
+        IntakePage.Visibility = VisibleWhen(sender == IntakeStep);
+        AssignmentPage.Visibility = VisibleWhen(sender == AssignmentStep);
+        PageScroll.ScrollToTop();
+        if (sender == AssignmentStep)
+        {
+            LoadAdviserProject((AssignmentProject.SelectedItem as Project)?.Id);
+            _ = PrefillDeadlineAsync();
+        }
+        else
+            ClearAssignmentAnalysis();
+    }
+
+    private static ProjectAction NextAction(Project project)
+    {
+        if (project.FinalSubmissions?.LastOrDefault() is { Decision: null })
+            return ProjectAction.ReviewFinal;
+        if (project.Checkups?.Any(checkup => checkup.Decision is null) == true)
+            return ProjectAction.ReviewCheckup;
+        if (project.EffectiveRoute == ProductionRoute.CreativeFirst && project.CreativeDirections?.LastOrDefault() is { Decision: null })
+            return ProjectAction.ReviewCreative;
+        if (project.Routing?.ScheduleReviewRequired == true)
+            return ProjectAction.ReviewSchedule;
+        if (project is { EffectiveRoute: ProductionRoute.CreativeFirst, Routing.LeadId: null, DeliveredOn: null })
+            return ProjectAction.AssignCreative;
+        if (project is { Lead: null, DesignReleased: true })
+            return ProjectAction.AssignDesign;
+        return project.BriefSummaryPending && !project.BriefIsShared ? ProjectAction.OpenSummary : ProjectAction.None;
+    }
+
+    private void UpdateProjectNextAction(Project? selected)
+    {
+        var project = store.Projects.FirstOrDefault(item => item.Id == selected?.Id);
+        ProjectNextActionPanel.Visibility = VisibleWhen(project is not null);
+        if (project is null)
+            return;
+
+        var action = NextAction(project);
+        SelectedProjectTitle.Text = $"{project.Id} · {project.Title}";
+        EditDeadlineButton.Visibility = VisibleWhen(action is not (ProjectAction.AssignCreative or ProjectAction.AssignDesign));
+        ProjectNextStatus.Text = action switch
+        {
+            ProjectAction.ReviewFinal => "Final files are ready for review.",
+            ProjectAction.ReviewCheckup => "A check-up or client revision is ready for review.",
+            ProjectAction.ReviewCreative => "Creative direction is ready for review.",
+            ProjectAction.ReviewSchedule => "The production route changed. Review the schedule.",
+            ProjectAction.AssignCreative => "This project needs a creative lead.",
+            ProjectAction.AssignDesign => savedSummaryJobs.ContainsKey(project.Id)
+                ? "Ready to assign. The brief summary is being prepared." : "This project needs a design lead.",
+            ProjectAction.OpenSummary when savedSummaryJobs.ContainsKey(project.Id) => "Preparing the brief summary…",
+            ProjectAction.OpenSummary => "The automatic summary is still pending. Open the brief summary to retry.",
+            _ when project.EffectiveRoute == ProductionRoute.CreativeFirst && !project.DesignReleased =>
+                $"Waiting for creative direction from {store.PersonName(project.Routing?.LeadId)}.",
+            _ => $"{project.Status} · Lead {project.LeadLabel} · Deadline {project.DueLabel}"
+        };
+        ProjectNextActionButton.Content = action switch
+        {
+            ProjectAction.ReviewFinal => "_Review final files",
+            ProjectAction.ReviewCheckup => "_Review check-up or revision",
+            ProjectAction.ReviewCreative => "_Review creative handoff",
+            ProjectAction.ReviewSchedule => "_Review schedule",
+            ProjectAction.AssignCreative => "_Assign creative lead",
+            ProjectAction.AssignDesign => "_Assign a designer",
+            ProjectAction.OpenSummary => "Open brief _summary",
+            _ => null
+        };
+        ProjectNextActionButton.Visibility = VisibleWhen(action != ProjectAction.None);
+    }
+
+    private void OpenProjectNextAction(object sender, RoutedEventArgs e)
+    {
+        if (ProjectsGrid.SelectedItem is not Project selected)
+            return;
+        var project = store.Projects.First(item => item.Id == selected.Id);
+        switch (NextAction(project))
+        {
+            case ProjectAction.ReviewFinal:
+                AdminVersionBox.SelectedIndex = 0;
+                OpenAdminProjectTab(AdminFinalSection);
+                break;
+            case ProjectAction.ReviewCheckup:
+                AdminCheckupBox.SelectedItem = AdminCheckupBox.Items.OfType<ProjectCheckup>().FirstOrDefault(item => item.Decision is null);
+                OpenAdminProjectTab(AdminCheckupSection);
+                break;
+            case ProjectAction.ReviewCreative:
+                CreativeNav.IsChecked = true;
+                LoadCreativeWorkspace(project.Id);
+                Dispatcher.BeginInvoke(new Action(() => CreativeVersionDetails.BringIntoView()));
+                break;
+            case ProjectAction.ReviewSchedule:
+            case ProjectAction.AssignCreative:
+                ShowAssignment(selected);
+                OpenProjectSection(CreativeRoutingPanel);
+                break;
+            case ProjectAction.AssignDesign:
+                ShowAssignment(selected);
+                break;
+            case ProjectAction.OpenSummary:
+                OpenAdminProjectTab(ProjectSummaryPanel);
+                break;
+        }
+    }
+
+    private void OpenAdminProjectTab(TabItem tab)
+    {
+        tab.IsSelected = true;
+        Dispatcher.BeginInvoke(new Action(() => tab.BringIntoView()));
+    }
+
+    private void OpenProjectSection(Expander section)
+    {
+        section.IsExpanded = true;
+        Dispatcher.BeginInvoke(new Action(() => section.BringIntoView()));
+    }
+
+    private void OpenDesignerFinal(object sender, RoutedEventArgs e) => DesignerFinalPanel.BringIntoView();
+
+    private void OpenDesignerCheckup(object sender, RoutedEventArgs e) => DesignerCheckupPanel.BringIntoView();
+
+    private void OpenCreativeDraft(object sender, RoutedEventArgs e)
+    {
+        AttachDesignerBriefButton.Focus();
+        CreativeDraftEditor.BringIntoView();
+    }
+
+    private void OpenMyDayRow(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(MyDayGrid, e.OriginalSource as DependencyObject) is DataGridRow)
+            OpenMyDayProject(sender, e);
+    }
+
+    private void OpenAccountingRow(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(AccountingGrid, e.OriginalSource as DependencyObject) is DataGridRow)
+        {
+            FeeBox.Focus();
+            AccountingEditor.BringIntoView();
+        }
+    }
+}

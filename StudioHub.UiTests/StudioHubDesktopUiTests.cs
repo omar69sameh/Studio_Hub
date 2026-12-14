@@ -1,0 +1,110 @@
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Tools;
+using Xunit;
+
+namespace StudioHub.UiTests;
+
+public class StudioHubDesktopUiTests
+{
+    [Fact]
+    public void LoginWindow_InvalidAndUnknownEmails_ShowValidationErrors()
+    {
+        using var session = new StudioHubAppSession();
+        var login = session.WaitForWindow("Studio Hub — Sign in");
+
+        var emailBox = login.FindFirstDescendant(cf => cf.ByAutomationId("EmailBox"))!.AsTextBox();
+        var signInButton = login.FindFirstDescendant(cf => cf.ByAutomationId("SignInButton"))!.AsButton();
+        var statusText = login.FindFirstDescendant(cf => cf.ByAutomationId("LoginStatus"))!;
+
+        emailBox.Text = "not-an-email";
+        signInButton.Invoke();
+        Retry.WhileFalse(() => statusText.Name.Contains("valid email", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(5));
+        Assert.Contains("valid email", statusText.Name, StringComparison.OrdinalIgnoreCase);
+
+        emailBox.Text = "nobody@studiohub.example";
+        signInButton.Invoke();
+        Retry.WhileFalse(() => statusText.Name.Contains("sample email", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(5));
+        Assert.Contains("sample email", statusText.Name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AdminSignIn_NavigatesWorkspacesAndSignsOut()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+
+        var main = session.WaitForWindow("Studio Hub");
+        var sessionName = main.FindFirstDescendant(cf => cf.ByAutomationId("SessionName"))!;
+        var sessionRole = main.FindFirstDescendant(cf => cf.ByAutomationId("SessionRole"))!;
+        Assert.Equal("Ziad", sessionName.Name);
+        Assert.Equal("Admin", sessionRole.Name);
+
+        var pageTitle = main.FindFirstDescendant(cf => cf.ByAutomationId("PageTitle"))!;
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("UnassignedNav"))!.AsRadioButton().IsChecked = true;
+        Retry.WhileFalse(() => pageTitle.Name == "Unassigned Projects", TimeSpan.FromSeconds(5));
+        Assert.Equal("Unassigned Projects", pageTitle.Name);
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ProjectsNav"))!.AsRadioButton().IsChecked = true;
+        Retry.WhileFalse(() => pageTitle.Name == "Projects", TimeSpan.FromSeconds(5));
+        Assert.Equal("Projects", pageTitle.Name);
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        var loginAgain = session.WaitForWindow("Studio Hub — Sign in");
+        Assert.NotNull(loginAgain);
+    }
+
+    [Fact]
+    public void DesignerSignIn_ShowsDesignerWorkspaceAndHidesAdminViews()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("designer@studiohub.example");
+
+        var main = session.WaitForWindow("Studio Hub");
+        var sessionName = main.FindFirstDescendant(cf => cf.ByAutomationId("SessionName"))!;
+        var sessionRole = main.FindFirstDescendant(cf => cf.ByAutomationId("SessionRole"))!;
+        Assert.Equal("Mariam", sessionName.Name);
+        Assert.Equal("Designer", sessionRole.Name);
+
+        var designerNav = main.FindFirstDescendant(cf => cf.ByAutomationId("DesignerNav"));
+        var intakeNav = main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeNav"));
+
+        Assert.NotNull(designerNav);
+        Assert.False(designerNav!.Properties.IsOffscreen.ValueOrDefault);
+        Assert.True(intakeNav is null || intakeNav.Properties.IsOffscreen.ValueOrDefault);
+    }
+
+    [Fact]
+    public void AdminIntake_CreatesNewProject()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeNav"))!.AsRadioButton().IsChecked = true;
+
+        var pageTitle = main.FindFirstDescendant(cf => cf.ByAutomationId("PageTitle"))!;
+        Retry.WhileFalse(() => pageTitle.Name == "Intake & Assignment", TimeSpan.FromSeconds(5));
+
+        var titleBox = main.FindFirstDescendant(cf => cf.ByAutomationId("ProjectTitle"))!.AsTextBox();
+        var clientBox = main.FindFirstDescendant(cf => cf.ByAutomationId("ClientName"))!.AsTextBox();
+        var regionBox = main.FindFirstDescendant(cf => cf.ByAutomationId("RegionBox"))!.AsComboBox();
+        var freelanceBox = main.FindFirstDescendant(cf => cf.ByAutomationId("FreelanceBox"))!.AsComboBox();
+        var notesExpander = main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeNotesPanel"))!;
+
+        titleBox.Text = "FlaUI Automated Booth";
+        clientBox.Text = "Delta Agency";
+        regionBox.Select(0);
+        freelanceBox.Select(1);
+
+        notesExpander.Patterns.ExpandCollapse.Pattern.Expand();
+        var briefBox = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefText"))!.AsTextBox();
+        briefBox.Text = "Automated UI test brief for booth design.";
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("CreateProjectButton"))!.AsButton().Invoke();
+
+        // After saving a project, the form clears ProjectTitle
+        Retry.WhileFalse(() => string.IsNullOrEmpty(titleBox.Text), TimeSpan.FromSeconds(5));
+        Assert.Equal(string.Empty, titleBox.Text);
+    }
+}

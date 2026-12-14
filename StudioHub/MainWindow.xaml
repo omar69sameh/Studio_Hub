@@ -1,0 +1,1229 @@
+<Window x:Class="StudioHub.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:StudioHub"
+        Title="Studio Hub" Width="1230" Height="850" MinWidth="940" MinHeight="640"
+        WindowStartupLocation="CenterScreen" WindowState="Maximized" FontFamily="Segoe UI" FontSize="14"
+        Background="{StaticResource Paper}">
+    <Window.Resources>
+        <DataTemplate x:Key="ProjectUpdateFeedTemplate">
+            <StackPanel>
+                <Label Content="_Change history" Target="{Binding ElementName=ChangeSelector}"/>
+                <ComboBox x:Name="ChangeSelector" ItemsSource="{Binding Notes}" SelectedItem="{Binding Selected, Mode=OneTime}"
+                          DisplayMemberPath="Label" Margin="0,0,0,8"/>
+                <StackPanel DataContext="{Binding SelectedItem, ElementName=ChangeSelector}">
+                    <ScrollViewer MaxHeight="215" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <TextBlock Text="{Binding Details}" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Click="SaveProjectUpdateAttachment" HorizontalAlignment="Left" Margin="0,0,0,5"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='Save updated file {0}'}">
+                                    <TextBlock Text="{Binding Name, StringFormat='Save {0}…'}" TextWrapping="Wrap"/>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Grid Background="{StaticResource Paper}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="214"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <DockPanel Background="#182D23" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Top" Margin="18,26,18,0">
+                <TextBlock Text="Studio Hub" Foreground="#F3F9F3" FontSize="25" FontWeight="SemiBold"
+                           Margin="10,0,0,28"/>
+                <RadioButton x:Name="ProjectsNav" GroupName="Views" Content="Projects" Style="{StaticResource NavItem}"
+                             Checked="Navigate" Visibility="Collapsed"/>
+                <RadioButton x:Name="IntakeNav" GroupName="Views" Content="Intake &amp; Assignment" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+                <RadioButton x:Name="UnassignedNav" GroupName="Views" Content="Unassigned Projects" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+                <RadioButton x:Name="CreativeNav" GroupName="Views" Content="Creative handoffs" Style="{StaticResource NavItem}"
+                             Checked="Navigate" Visibility="Collapsed"/>
+                <RadioButton x:Name="TeamNav" GroupName="Views" Content="Team" Style="{StaticResource NavItem}"
+                             Checked="Navigate" Visibility="Collapsed"/>
+                <RadioButton x:Name="CapacityNav" GroupName="Views" Content="Capacity" Style="{StaticResource NavItem}"
+                             Checked="Navigate" Visibility="Collapsed"/>
+                <RadioButton x:Name="LeaveRequestsNav" GroupName="Views" Content="Days off" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+                <RadioButton x:Name="MeetingsNav" GroupName="Views" Content="Meetings" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+                <RadioButton x:Name="MyDayNav" GroupName="Views" Content="My Day" Style="{StaticResource NavItem}"
+                             Checked="Navigate" Visibility="Collapsed"/>
+                <RadioButton x:Name="DesignerNav" GroupName="Views" Content="My assignments" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+                <RadioButton x:Name="NotificationsNav" GroupName="Views" Content="Notifications" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+                <RadioButton x:Name="AccountingNav" GroupName="Views" Content="Accounting" Style="{StaticResource NavItem}"
+                             Checked="Navigate"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="27,0,19,23">
+                <TextBlock x:Name="SessionName" Foreground="#F3F9F3" FontWeight="SemiBold"/>
+                <TextBlock x:Name="SessionRole" Foreground="#C5D8C9" FontSize="13" Margin="0,3,0,11"/>
+                <Button x:Name="SignOutButton" Content="Sign _out" HorizontalAlignment="Left" Click="SignOut"/>
+            </StackPanel>
+        </DockPanel>
+        <Grid Grid.Column="1" Margin="28,23,28,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <StackPanel Margin="0,0,0,18">
+                <TextBlock x:Name="PageTitle" FontSize="32" FontWeight="SemiBold"/>
+                <TextBlock x:Name="PageDescription" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid Margin="0,0,7,0">
+                    <StackPanel x:Name="IntakeAssignmentPage" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <RadioButton x:Name="IntakeStep" GroupName="IntakeSteps" Content="New project"
+                                     IsChecked="True" Checked="IntakeStepChanged" Margin="0,0,22,0"/>
+                        <RadioButton x:Name="AssignmentStep" GroupName="IntakeSteps" Content="Assign a project"
+                                     Checked="IntakeStepChanged"/>
+                    </StackPanel>
+                    <Border x:Name="IntakePage" Style="{StaticResource Card}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Project brief" Style="{StaticResource SectionTitle}"/>
+                            <WrapPanel>
+                                <Button Content="Attach brief _files…" Click="AddOriginals" Margin="0,0,8,0"/>
+                                <Button Content="Attach a f_older…" Click="AddFolder" Margin="0,0,8,0"/>
+                                <Button x:Name="RemoveOriginal" Content="Remove selected" Click="RemoveSelectedOriginal"
+                                        Visibility="Collapsed" IsEnabled="False"/>
+                            </WrapPanel>
+                            <ListBox x:Name="IntakeFiles" DisplayMemberPath="Name" MaxHeight="80" Margin="0,9,0,0"
+                                     Visibility="Collapsed" SelectionChanged="IntakeFileChanged"/>
+                            <TextBlock x:Name="BriefSummaryStatus" Text="The summary starts automatically when you attach the brief."
+                                       Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" Margin="0,8,0,16"/>
+                            <Label Content="_Project name" Target="{Binding ElementName=ProjectTitle}"/>
+                            <TextBox x:Name="ProjectTitle" MaxLength="150" Margin="0,0,0,13"/>
+                            <Grid Margin="0,0,0,13">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <Label Content="_Client or agency" Target="{Binding ElementName=ClientName}"/>
+                                    <TextBox x:Name="ClientName" MaxLength="120"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <Label Content="_Region" Target="{Binding ElementName=RegionBox}"/>
+                                    <ComboBox x:Name="RegionBox"/>
+                                </StackPanel>
+                            </Grid>
+                            <Label Content="_Freelance project?" Target="{Binding ElementName=FreelanceBox}"/>
+                            <ComboBox x:Name="FreelanceBox" HorizontalAlignment="Left" Width="176" Margin="0,0,0,13">
+                                <ComboBoxItem Content="Yes"/>
+                                <ComboBoxItem Content="No"/>
+                            </ComboBox>
+                            <Expander x:Name="IntakeNotesPanel" Header="Paste brief text or add notes" Margin="0,0,0,10">
+                                <StackPanel Margin="0,8,0,0">
+                                    <Label Content="_Brief text" Target="{Binding ElementName=BriefText}"/>
+                                    <TextBox x:Name="BriefText" Height="107" AcceptsReturn="True" TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto" Margin="0,0,0,10" TextChanged="BriefTextChanged"/>
+                                    <Label Content="_Missing information (optional)" Target="{Binding ElementName=MissingText}"/>
+                                    <TextBox x:Name="MissingText" MaxLength="500"/>
+                                </StackPanel>
+                            </Expander>
+                            <Expander x:Name="IntakeSummaryPanel" Header="Brief summary">
+                                <StackPanel Margin="0,8,0,0">
+                                    <Button x:Name="IntakeAnalysisButton" Click="OpenIntakeAnalysis" Visibility="Collapsed"
+                                            HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                                    <StackPanel x:Name="BriefSummaryEditor" Visibility="Collapsed" Margin="0,0,0,9">
+                                        <Label Content="Review and edit the _summary" Target="{Binding ElementName=BriefSummaryBox}"/>
+                                        <TextBox x:Name="BriefSummaryBox" Height="320" FontSize="16" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 VerticalScrollBarVisibility="Auto"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <Button x:Name="DraftSummaryButton" Content="_Draft brief summary" Click="DraftBriefSummary" Margin="0,0,8,0"/>
+                                        <Button x:Name="CancelSummaryButton" Content="_Cancel draft" Click="CancelBriefSummary"
+                                                Visibility="Collapsed"/>
+                                        <Button Content="Clear s_ummary" Click="ClearBriefSummary"
+                                                Visibility="{Binding Visibility, ElementName=BriefSummaryEditor}"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Expander>
+                            <Button x:Name="CreateProjectButton" Content="_Save project" Style="{StaticResource Primary}" HorizontalAlignment="Left"
+                                    Click="CreateProject" Margin="0,17,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="AssignmentPage" Style="{StaticResource Card}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="AssignmentHeading" Text="Manual Assignment" Style="{StaticResource SectionTitle}"/>
+                            <Label Content="_Project" Target="{Binding ElementName=AssignmentProject}"/>
+                            <ComboBox x:Name="AssignmentProject" SelectionChanged="AssignmentProjectChanged" Margin="0,0,0,13"/>
+                            <TextBlock x:Name="AssignmentContext" Style="{StaticResource MutedText}" Margin="0,0,0,15"/>
+                            <Button x:Name="AssignmentAnalysisButton" Click="OpenAssignmentAnalysis" Visibility="Collapsed"
+                                    HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                            <Border Background="{StaticResource Paper}" CornerRadius="6" Padding="12" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Edit adviser _rules…" Click="EditAdviserRules" Margin="8,0,0,0"/>
+                                        <TextBlock Text="Assignment adviser" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <Expander Header="Concept status and complexity (optional)" Margin="0,9,0,9">
+                                        <UniformGrid Columns="2" Margin="0,6,0,0">
+                                            <StackPanel Margin="0,0,10,7">
+                                                <Label Content="_Concept status for this project" Target="{Binding ElementName=AdviserScope}"/>
+                                                <ComboBox x:Name="AdviserScope" DisplayMemberPath="Label" SelectedValuePath="Value"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,0,7">
+                                                <Label Content="Comple_xity" Target="{Binding ElementName=AdviserComplexity}"/>
+                                                <ComboBox x:Name="AdviserComplexity"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                    </Expander>
+                                    <WrapPanel>
+                                        <Button x:Name="SuggestLeadButton" Content="_Suggest route and team" Click="SuggestLead" Margin="0,0,8,0"/>
+                                        <Button x:Name="UseLeadSuggestionButton" Content="_Use suggestion" Click="UseLeadSuggestion"
+                                                Style="{StaticResource Primary}" Visibility="Collapsed" Margin="0,0,8,0"/>
+                                        <Button x:Name="DismissAdviceButton" Content="_Dismiss" Click="DismissAdvice" Visibility="Collapsed"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="LeadSuggestionStatus" Style="{StaticResource MutedText}" Margin="0,7,0,0"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                    <StackPanel x:Name="AdviserResult" Visibility="Collapsed" Margin="0,10,0,0">
+                                        <TextBlock Text="Production route" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="AdviserRouteText" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                                        <TextBlock Text="Team and capacity" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="AdviserTeamText" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                                        <TextBlock x:Name="AdviserMissingText" Style="{StaticResource MutedText}"/>
+                                        <Label Content="_Decision note (optional)" Target="{Binding ElementName=AdviserNoteBox}" Margin="0,10,0,0"/>
+                                        <TextBox x:Name="AdviserNoteBox" MaxLength="500" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Expander x:Name="CreativeRoutingPanel" Header="Production route and creative team" Margin="0,0,0,16">
+                                <StackPanel Margin="0,10,0,0">
+                                    <Label Content="_Production route" Target="{Binding ElementName=ProductionRouteBox}"/>
+                                    <ComboBox x:Name="ProductionRouteBox" DisplayMemberPath="Label" SelectionChanged="ProductionRouteChanged" Margin="0,0,0,9"/>
+                                    <StackPanel x:Name="CreativeRoutingFields">
+                                        <Label Content="_Creative lead" Target="{Binding ElementName=CreativeLeadBox}"/>
+                                        <ComboBox x:Name="CreativeLeadBox" DisplayMemberPath="Name" Margin="0,0,0,8"/>
+                                        <Label Content="Creative c_ontributors (optional)" Target="{Binding ElementName=CreativeContributorsBox}"/>
+                                        <ListBox x:Name="CreativeContributorsBox" DisplayMemberPath="Name" SelectionMode="Multiple" Margin="0,0,0,8"/>
+                                        <Label Content="Creative _deadline" Target="{Binding ElementName=CreativeDueBox}"/>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Button DockPanel.Dock="Right" Content="Clear date" Click="ClearCreativeDeadline"
+                                                    Margin="8,0,0,0"/>
+                                            <local:CalendarDatePicker x:Name="CreativeDueBox"/>
+                                        </DockPanel>
+                                        <Label Content="Additional handoff _reviewers (Ziad can always review)" Target="{Binding ElementName=CreativeReviewersBox}"/>
+                                        <ListBox x:Name="CreativeReviewersBox" DisplayMemberPath="Name" SelectionMode="Multiple" Margin="0,0,0,8"/>
+                                    </StackPanel>
+                                    <WrapPanel Margin="0,9,0,0">
+                                        <Button x:Name="SaveCreativeRouteButton" Content="Save _routing" Click="SaveCreativeRoute"
+                                                Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                        <Button x:Name="ConfirmCreativeScheduleButton" Content="Mark schedule _reviewed" Click="ConfirmCreativeSchedule" Visibility="Collapsed"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="CreativeRouteStatus" Style="{StaticResource MutedText}" Margin="0,9,0,0"/>
+                                </StackPanel>
+                            </Expander>
+                            <Grid Margin="0,0,0,13">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <Label Content="_Lead designer" Target="{Binding ElementName=LeadBox}"/>
+                                    <ComboBox x:Name="LeadBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="LeadChanged"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <Label Content="Design _deadline" Target="{Binding ElementName=DeadlineBox}"/>
+                                    <local:CalendarDatePicker x:Name="DeadlineBox" SelectedDateChanged="DesignDeadlineChanged"/>
+                                    <TextBlock x:Name="DeadlineHint" Style="{StaticResource MutedText}" Margin="0,5,0,0" Visibility="Collapsed"/>
+                                    <Button x:Name="ConfirmSuggestedDeadlineButton" Content="Use _suggested date" Click="ConfirmSuggestedDeadline"
+                                            Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                            <Expander x:Name="AssignmentContributors" Header="Contributors" Margin="0,0,0,10">
+                                <ListBox x:Name="ContributorBox" SelectionMode="Multiple" DisplayMemberPath="Name" MinHeight="76" Margin="0,7,0,0"
+                                         AutomationProperties.Name="Optional design contributors"/>
+                            </Expander>
+                            <Expander Header="Designer workloads" Margin="0,0,0,10">
+                            <DataGrid x:Name="DesignerWorkloadGrid" Margin="0,7,0,0">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Designer" Binding="{Binding Name}" Width="2*" MinWidth="125"/>
+                                    <DataGridTextColumn Header="Active projects" Binding="{Binding Active}" Width="*" MinWidth="105"/>
+                                    <DataGridTextColumn Header="Leading" Binding="{Binding Leading}" Width="*" MinWidth="80"/>
+                                    <DataGridTextColumn Header="Due in 7 days" Binding="{Binding DueSoon}" Width="*" MinWidth="105"/>
+                                    <DataGridTextColumn Header="Overdue" Binding="{Binding Overdue}" Width="*" MinWidth="80"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            </Expander>
+                            <Button Content="_Save assignment" Style="{StaticResource Primary}" HorizontalAlignment="Left"
+                                    Click="SaveAssignment" Margin="0,17,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    </StackPanel>
+                    <Border x:Name="UnassignedPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="UnassignedCount" Style="{StaticResource SectionTitle}"/>
+                            <DataGrid x:Name="UnassignedGrid" MaxHeight="425" SelectionChanged="UnassignedProjectChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="80"/>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding Title}" Width="2*" MinWidth="160"/>
+                                    <DataGridTextColumn Header="Client or agency" Binding="{Binding ClientLabel}" Width="*" MinWidth="120"/>
+                                    <DataGridTextColumn Header="Region" Binding="{Binding Region}" Width="85"/>
+                                    <DataGridTextColumn Header="Received" Binding="{Binding ReceivedLabel}" Width="115"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button x:Name="AssignUnassignedButton" Content="_Open in Manual Assignment" Click="OpenUnassignedProject"
+                                    Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,13,0,0" IsEnabled="False"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="DesignerPage" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,13">
+                            <StackPanel>
+                                <TextBlock x:Name="DesignerEmpty" Text="You have no assignments yet." Style="{StaticResource MutedText}"
+                                           Visibility="Collapsed"/>
+                                <DataGrid x:Name="DesignerGrid" MaxHeight="240" SelectionChanged="DesignerProjectChanged">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Project" Binding="{Binding Title}" Width="2*" MinWidth="150"/>
+                                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="90"/>
+                                        <DataGridTextColumn Header="Role" Binding="{Binding RoleLabel}" Width="*" MinWidth="105"/>
+                                        <DataGridTextColumn Header="Deadline" Binding="{Binding DueLabel}" Width="*" MinWidth="110"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="DesignerDetail" Style="{StaticResource Card}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="DesignerDetailTitle" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="DesignerDetailMeta" Style="{StaticResource MutedText}" Margin="0,0,0,13"/>
+                                <Expander x:Name="DesignerUpdatesPanel" Header="Project updates" Visibility="Collapsed" Margin="0,0,0,12">
+                                    <ContentControl x:Name="DesignerUpdateFeed" ContentTemplate="{StaticResource ProjectUpdateFeedTemplate}"
+                                                    Margin="0,7,0,0"/>
+                                </Expander>
+                                <WrapPanel Margin="0,0,0,12">
+                                    <Button x:Name="DesignerFinalShortcut" Content="Go to _final submission" Click="OpenDesignerFinal"
+                                            Margin="0,0,8,0"/>
+                                    <Button x:Name="DesignerCheckupShortcut" Content="Go to _check-up or revision" Click="OpenDesignerCheckup"
+                                            Visibility="{Binding Visibility, ElementName=DesignerCheckupPanel}"/>
+                                </WrapPanel>
+                                <TextBlock Text="Brief" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="DesignerBrief" TextWrapping="Wrap" Margin="0,0,0,13"/>
+                                <Button x:Name="DesignerAnalysisButton" Click="OpenDesignerAnalysis" Visibility="Collapsed"
+                                        HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                <StackPanel x:Name="DesignerSummaryPanel" Visibility="Collapsed" Margin="0,0,0,13">
+                                    <TextBlock Text="Brief summary" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="DesignerSummary" Height="320" FontSize="16" IsReadOnly="True"
+                                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                                </StackPanel>
+                                <Border x:Name="DesignerCreativePanel" Style="{StaticResource Card}" Padding="15" Margin="0,0,0,13" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock x:Name="DesignerCreativeTitle" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="Approved creative direction" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="DesignerCreativeDirection" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                        <TextBlock Text="Approved designer brief" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="DesignerCreativeBrief" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                                        <Button x:Name="SaveDesignerBriefFileButton" Content="Save approved designer _brief…" Click="SaveApprovedDesignerBrief"
+                                                Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                                        <Button Content="Save creative _package…" Click="SaveDesignerCreativePackage" HorizontalAlignment="Left"/>
+                                    </StackPanel>
+                                </Border>
+                                <Expander x:Name="DesignerBriefChatPanel" Header="Studio assistant · Brief and reference images" Visibility="Collapsed" Margin="0,0,0,13">
+                                    <StackPanel Margin="0,10,0,0">
+                                        <ScrollViewer x:Name="BriefChatScroll" MaxHeight="220" VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl x:Name="BriefChatMessages">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{StaticResource Paper}" CornerRadius="6" Padding="11" Margin="0,0,6,7">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Role}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FlowDirection="{Binding Direction}"/>
+                                                                <ItemsControl ItemsSource="{Binding Sources}" Margin="0,5,0,0">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Button Click="OpenChatSource" Margin="0,0,0,4" HorizontalAlignment="Left"
+                                                                                    AutomationProperties.Name="{Binding Label, StringFormat='Open source {0}'}">
+                                                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+                                                                            </Button>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <Label Content="_Question about this brief" Target="{Binding ElementName=BriefChatQuestion}"/>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" x:Name="AskBriefButton" Content="_Ask" Click="AskBriefQuestion"
+                                                    Style="{StaticResource Primary}" MinWidth="75" Margin="8,0,0,0"/>
+                                            <TextBox x:Name="BriefChatQuestion" MaxLength="700" PreviewKeyDown="BriefChatKeyDown"/>
+                                        </DockPanel>
+                                        <WrapPanel Margin="0,8,0,0">
+                                            <Button Content="Attach _images…" Click="AttachChatImages" Margin="0,0,8,0"/>
+                                            <Button Content="Clear images" Click="ClearChatImages" Margin="0,0,8,0"/>
+                                            <Button Content="Copy last reply" Click="CopyChatReply"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="BriefChatImageStatus" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="BriefChatStatus" Style="{StaticResource MutedText}" Margin="0,7,0,0"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </Expander>
+                                <TextBlock x:Name="DesignerMissing" Style="{StaticResource MutedText}" Margin="0,0,0,13"/>
+                                <TextBlock x:Name="DesignerTeam" Style="{StaticResource MutedText}" Margin="0,0,0,13"/>
+                                <Label Content="_Original files" Target="{Binding ElementName=DesignerFiles}"/>
+                                <TextBlock x:Name="NoOriginals" Text="No originals attached." Style="{StaticResource MutedText}"/>
+                                <ListBox x:Name="DesignerFiles" DisplayMemberPath="Name" MaxHeight="100"
+                                         SelectionChanged="DesignerFileChanged"/>
+                                <Button x:Name="ExportButton" Content="Save selected _original…" Click="ExportOriginal"
+                                        HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="False"/>
+                                <Border x:Name="DesignerCheckupPanel" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+                                        Margin="0,18,0,0" Padding="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock x:Name="DesignerCheckupHeading" Text="Scheduled check-ups" Style="{StaticResource SectionTitle}"/>
+                                        <Label x:Name="DesignerCheckpointLabel" Content="_Check-up or client revision" Target="{Binding ElementName=DesignerCheckpointBox}"/>
+                                        <ComboBox x:Name="DesignerCheckpointBox" DisplayMemberPath="Label" SelectionChanged="DesignerCheckpointChanged"
+                                                  Margin="0,0,0,10"/>
+                                        <TextBlock x:Name="DesignerCheckpointExpected" Style="{StaticResource MutedText}" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="DesignerClientComments" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="DesignerCheckupStatus" Style="{StaticResource MutedText}" Margin="0,0,0,12"/>
+                                        <ComboBox x:Name="DesignerCheckupBox" DisplayMemberPath="Label" SelectionChanged="DesignerCheckupChanged"
+                                                  AutomationProperties.Name="Submitted check-up version" Margin="0,0,0,10"/>
+                                        <TextBlock x:Name="DesignerCheckupSavedNotes" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="DesignerCheckupFeedback" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                        <Button x:Name="DownloadOwnCheckupButton" Content="Save submitted source _package…" Click="DownloadOwnCheckup"
+                                                HorizontalAlignment="Left" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="CheckupRevisionHint" Style="{StaticResource MutedText}" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                        <StackPanel x:Name="CheckupEditor">
+                                        <Label Content="Progress _notes (optional)" Target="{Binding ElementName=CheckupNotesBox}"/>
+                                        <TextBox x:Name="CheckupNotesBox" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                                 AcceptsReturn="True" TextWrapping="Wrap" MaxLength="2000" MinHeight="54" MaxHeight="108"
+                                                 VerticalScrollBarVisibility="Auto" Margin="0,0,0,10"/>
+                                        <WrapPanel>
+                                            <Button Content="Add source _files…" Click="AddCheckupFiles" Margin="0,0,8,8"/>
+                                            <Button Content="Add source fol_der…" Click="AddCheckupFolder" Margin="0,0,8,8"/>
+                                            <Button x:Name="RemoveCheckupSourceButton" Content="Remove selected" Click="RemoveCheckupSource"
+                                                    IsEnabled="False" Margin="0,0,8,8"/>
+                                        </WrapPanel>
+                                        <ListBox x:Name="CheckupSources" DisplayMemberPath="Name" MaxHeight="120" Visibility="Collapsed"
+                                                 SelectionChanged="CheckupSourceChanged" Margin="0,0,0,8"/>
+                                        <Button x:Name="SendCheckupButton" Content="_Send check-up" Click="SendCheckup"
+                                                IsEnabled="False" Style="{StaticResource Primary}" HorizontalAlignment="Left"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="DesignerFinalPanel" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Final submission" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock x:Name="DesignerSubmissionStatus" Style="{StaticResource MutedText}" Margin="0,0,0,12"/>
+                                        <TextBlock x:Name="DesignerFeedback" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
+                                        <StackPanel x:Name="FinalDraftEditor">
+                                            <WrapPanel>
+                                                <Button Content="Add final _files…" Click="AddFinalFiles" Margin="0,0,8,8"/>
+                                                <Button Content="Add final fol_der…" Click="AddFinalFolder" Margin="0,0,8,8"/>
+                                                <Button x:Name="RemoveFinalButton" Content="Remove selected" Click="RemoveFinalFile"
+                                                        IsEnabled="False" Margin="0,0,8,8"/>
+                                            </WrapPanel>
+                                            <ListBox x:Name="FinalDraftFiles" DisplayMemberPath="Name" MaxHeight="120"
+                                                     SelectionChanged="FinalDraftFileChanged" Visibility="Collapsed"/>
+                                            <TextBlock Text="10 MB per submission" Style="{StaticResource MutedText}" Margin="0,5,0,10"/>
+                                            <Button x:Name="SubmitFinalButton" Content="_Submit for review" Click="SubmitFinal"
+                                                    Style="{StaticResource Primary}" HorizontalAlignment="Left"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border x:Name="CreativePage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="CreativeEmpty" Text="No creative projects are available." Style="{StaticResource MutedText}"/>
+                            <StackPanel x:Name="CreativeWorkspace">
+                                <Label Content="_Project" Target="{Binding ElementName=CreativeProjectBox}"/>
+                                <ComboBox x:Name="CreativeProjectBox" SelectionChanged="CreativeProjectChanged"/>
+                                <TextBlock x:Name="CreativeProjectMeta" Style="{StaticResource MutedText}" Margin="0,8,0,12"/>
+                                <Expander x:Name="CreativeBriefChatPanel" Header="Studio assistant · Brief and reference images" Visibility="Collapsed" Margin="0,0,0,13">
+                                    <StackPanel Margin="0,10,0,0">
+                                        <ScrollViewer x:Name="CreativeBriefChatScroll" MaxHeight="220" VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl x:Name="CreativeBriefChatMessages">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{StaticResource Paper}" CornerRadius="6" Padding="11" Margin="0,0,6,7">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Role}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FlowDirection="{Binding Direction}"/>
+                                                                <ItemsControl ItemsSource="{Binding Sources}" Margin="0,5,0,0">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Button Click="OpenChatSource" Margin="0,0,0,4" HorizontalAlignment="Left"
+                                                                                    AutomationProperties.Name="{Binding Label, StringFormat='Open source {0}'}">
+                                                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+                                                                            </Button>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <Label Content="_Question about this brief" Target="{Binding ElementName=CreativeBriefChatQuestion}"/>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" x:Name="CreativeAskBriefButton" Content="_Ask" Click="AskBriefQuestion"
+                                                    Style="{StaticResource Primary}" MinWidth="75" Margin="8,0,0,0"/>
+                                            <TextBox x:Name="CreativeBriefChatQuestion" MaxLength="700" PreviewKeyDown="BriefChatKeyDown"/>
+                                        </DockPanel>
+                                        <WrapPanel Margin="0,8,0,0">
+                                            <Button Content="Attach _images…" Click="AttachChatImages" Margin="0,0,8,0"/>
+                                            <Button Content="Clear images" Click="ClearChatImages" Margin="0,0,8,0"/>
+                                            <Button Content="Copy last reply" Click="CopyChatReply"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="CreativeBriefChatImageStatus" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="CreativeBriefChatStatus" Style="{StaticResource MutedText}" Margin="0,7,0,0"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </Expander>
+                                <Expander x:Name="CreativeUpdatesPanel" Header="Project updates" Visibility="Collapsed" Margin="0,0,0,12">
+                                    <ContentControl x:Name="CreativeUpdateFeed" ContentTemplate="{StaticResource ProjectUpdateFeedTemplate}"
+                                                    Margin="0,7,0,0"/>
+                                </Expander>
+                                <Button x:Name="CreativeDraftShortcut" Content="Go to _direction draft" Click="OpenCreativeDraft"
+                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,0,0,13"
+                                        Visibility="{Binding Visibility, ElementName=CreativeDraftEditor}"/>
+                                <Expander Header="Original brief, summary, and references" Margin="0,0,0,13">
+                                    <StackPanel Margin="0,8,0,0">
+                                        <TextBlock x:Name="CreativeOriginalBrief" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <TextBlock x:Name="CreativeConfirmedSummary" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <Button x:Name="CreativeAnalysisButton" Click="OpenCreativeAnalysis" Visibility="Collapsed"
+                                                HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                                        <ListBox x:Name="CreativeOriginalsBox" DisplayMemberPath="Name" MaxHeight="160"/>
+                                        <Button Content="Save selected _reference…" Click="SaveCreativeReference" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Expander>
+                                <TextBlock Text="Direction versions" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock x:Name="CreativeNoVersions" Text="No creative direction has been submitted." Style="{StaticResource MutedText}"/>
+                                <StackPanel x:Name="CreativeVersionDetails" Visibility="Collapsed">
+                                    <ComboBox x:Name="CreativeVersionBox" DisplayMemberPath="Label" SelectionChanged="CreativeVersionChanged"/>
+                                    <TextBlock x:Name="CreativeVersionMeta" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
+                                    <TextBlock x:Name="CreativeVersionDirection" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    <TextBlock x:Name="CreativeVersionDesignerBrief" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    <Button x:Name="SaveReviewedBriefFileButton" Content="Save designer _brief…" Click="SaveReviewedDesignerBrief"
+                                            Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                    <TextBlock x:Name="CreativeVersionFeedback" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    <Button Content="Save direction _package…" Click="SaveCreativeVersionPackage" HorizontalAlignment="Left" Margin="0,9,0,0"/>
+                                    <StackPanel x:Name="CreativeDecisionActions" Margin="0,12,0,0" Visibility="Collapsed">
+                                        <Label Content="_Review comments (required to send back)" Target="{Binding ElementName=CreativeReviewCommentsBox}"/>
+                                        <TextBox x:Name="CreativeReviewCommentsBox" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="3000" Height="75"
+                                                 VerticalScrollBarVisibility="Auto"/>
+                                        <WrapPanel Margin="0,9,0,0">
+                                            <Button x:Name="ApproveCreativeButton" Content="_Approve handoff" Click="ApproveCreativeDirection"
+                                                    Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                            <Button x:Name="ReturnCreativeButton" Content="Send _back" Click="ReturnCreativeDirection"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel x:Name="CreativeDraftEditor" Margin="0,18,0,0" Visibility="Collapsed">
+                                    <TextBlock Text="Submit creative direction" Style="{StaticResource SectionTitle}"/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button x:Name="AttachDesignerBriefButton" Content="Upload designer _brief…" Click="AttachCreativeDesignerBrief" Margin="0,0,8,0"/>
+                                        <Button x:Name="RemoveDesignerBriefButton" Content="Remove brief" Click="RemoveCreativeDesignerBrief" Visibility="Collapsed"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="CreativeBriefFileLabel" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+                                    <Expander Header="Add notes (optional)">
+                                        <StackPanel Margin="0,8,0,0">
+                                            <Label Content="_Direction notes" Target="{Binding ElementName=CreativeDirectionBox}"/>
+                                            <TextBox x:Name="CreativeDirectionBox" Text="{Binding Direction, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                                     TextWrapping="Wrap" Height="98" MaxLength="12000" VerticalScrollBarVisibility="Auto"/>
+                                            <Label Content="Written designer _brief" Target="{Binding ElementName=CreativeDesignerBriefBox}" Margin="0,9,0,0"/>
+                                            <TextBox x:Name="CreativeDesignerBriefBox" Text="{Binding DesignerBrief, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                                     TextWrapping="Wrap" Height="110" MaxLength="12000" VerticalScrollBarVisibility="Auto"/>
+                                        </StackPanel>
+                                    </Expander>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button Content="Add direction _files…" Click="AddCreativeFiles" Margin="0,0,8,0"/>
+                                        <Button Content="Add direction f_older…" Click="AddCreativeFolder" Margin="0,0,8,0"/>
+                                        <Button Content="Remove selected" Click="RemoveCreativeFile"/>
+                                    </WrapPanel>
+                                    <ListBox x:Name="CreativeDraftSources" DisplayMemberPath="Name" MaxHeight="110" Margin="0,8,0,0"/>
+                                    <Button x:Name="SubmitCreativeButton" Content="_Submit direction for review" Click="SubmitCreativeDirection"
+                                            Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                </StackPanel>
+                                <Expander Header="Routing and assignment history" Margin="0,14,0,0">
+                                    <TextBlock x:Name="CreativeHistory" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
+                                </Expander>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="MyDayPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="MyDayDate" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock x:Name="MyDayEmpty" Text="No open meetings, actions, check-ups, or deadlines." Style="{StaticResource MutedText}"/>
+                            <DataGrid x:Name="MyDayGrid" MaxHeight="455" SelectionChanged="MyDaySelectionChanged"
+                                      MouseDoubleClick="OpenMyDayRow">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="When" Binding="{Binding When}" Width="110"/>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding ProjectTitle}" Width="*" MinWidth="155"/>
+                                    <DataGridTextColumn Header="Task" Binding="{Binding Task}" Width="2*" MinWidth="165"/>
+                                    <DataGridTextColumn Header="Due" Binding="{Binding DueLabel}" Width="160"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button x:Name="OpenMyDayButton" Content="_Open project" Click="OpenMyDayProject"
+                                    Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="ProjectsPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="NewProjectButton" DockPanel.Dock="Right" Content="_New project" Click="OpenNewProject"
+                                        Style="{StaticResource Primary}"/>
+                                <TextBlock x:Name="ProjectsTotals" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </DockPanel>
+                            <DataGrid x:Name="ProjectsGrid" MaxHeight="235" SelectionChanged="AdminProjectChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="76"/>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding Title}" Width="2*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="Client" Binding="{Binding ClientLabel}" Width="*" MinWidth="90"/>
+                                    <DataGridTextColumn Header="Region" Binding="{Binding Region}" Width="65"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="82"/>
+                                    <DataGridTextColumn Header="Route" Binding="{Binding RouteLabel}" Width="115"/>
+                                    <DataGridTextColumn Header="Lead" Binding="{Binding LeadLabel}" Width="92"/>
+                                    <DataGridTextColumn Header="Freelance" Binding="{Binding FreelanceLabel}" Width="78"/>
+                                    <DataGridTextColumn Header="Deadline" Binding="{Binding DueLabel}" Width="110"/>
+                                    <DataGridTextColumn Header="Final review" Binding="{Binding FinalReviewLabel}" Width="138"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel x:Name="AdminProjectWorkspace" Visibility="Collapsed" Margin="0,16,0,0">
+                                <TextBlock x:Name="SelectedProjectTitle" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
+                                <TabControl x:Name="AdminProjectTabs" BorderThickness="0" Padding="0" Background="White">
+                                    <TabControl.Resources>
+                                        <Style TargetType="TabItem">
+                                            <Setter Property="Padding" Value="10,8"/>
+                                            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="TabItem">
+                                                        <Border x:Name="TabSurface" Padding="{TemplateBinding Padding}"
+                                                                BorderThickness="0,0,0,2" BorderBrush="Transparent" Background="Transparent">
+                                                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="TabSurface" Property="Background" Value="{StaticResource Paper}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="TabSurface" Property="Background" Value="{StaticResource Paper}"/>
+                                                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </TabControl.Resources>
+                                    <TabItem x:Name="ProjectDetailsSection" Header="_Overview">
+                                        <StackPanel Margin="0,12,0,0">
+                                            <Border x:Name="ProjectNextActionPanel" Background="{StaticResource Paper}" CornerRadius="6"
+                                                    Padding="12" Margin="0,0,0,10" Visibility="Collapsed">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ProjectNextStatus" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                    <Button x:Name="ProjectNextActionButton" Click="OpenProjectNextAction" HorizontalAlignment="Left"
+                                                            Margin="0,8,0,0" Style="{StaticResource Primary}"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock x:Name="ProjectsDetail" Style="{StaticResource MutedText}"/>
+                                            <Button Content="Project _meetings" Click="OpenProjectMeetings" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                            <Button x:Name="EditDeadlineButton" Content="Edit assignment or _deadline" Click="EditSelectedAssignment"
+                                                    HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="False"/>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="AdminUpdatesPanel" Header="_Updates">
+                                        <StackPanel Margin="0,8,0,0">
+                                            <Expander x:Name="PostUpdatePanel" Header="Post a project update" IsExpanded="True" Margin="0,0,0,8">
+                                                <StackPanel x:Name="UpdateEditor" Margin="0,8,0,0">
+                                                    <Label Content="_Short title" Target="{Binding ElementName=UpdateTitle}"/>
+                                                    <TextBox x:Name="UpdateTitle" MaxLength="120" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                                             Margin="0,0,0,8"/>
+                                                    <Label Content="_What changed and what should the team use?" Target="{Binding ElementName=UpdateDetails}"/>
+                                                    <TextBox x:Name="UpdateDetails" MaxLength="4000" MinHeight="80" MaxHeight="160" AcceptsReturn="True"
+                                                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                                             Text="{Binding Details, UpdateSourceTrigger=PropertyChanged}"/>
+                                                    <WrapPanel Margin="0,8,0,0">
+                                                        <Button Content="Attach revised _files…" Click="PickProjectUpdateFiles" Margin="0,0,8,0"/>
+                                                        <Button Content="Attach revised f_older…" Click="PickProjectUpdateFolder" Margin="0,0,8,0"/>
+                                                        <Button Content="Remove selected" Click="RemoveProjectUpdateFile"/>
+                                                    </WrapPanel>
+                                                    <ListBox x:Name="UpdateFiles" ItemsSource="{Binding Attachments}" DisplayMemberPath="Name"
+                                                             MaxHeight="95" Margin="0,6,0,0" AutomationProperties.Name="Files attached to this update"/>
+                                                    <Button x:Name="PostProjectUpdateButton" Content="_Post update" Click="PostProjectUpdate"
+                                                            Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,9,0,0"/>
+                                                </StackPanel>
+                                            </Expander>
+                                            <ContentControl x:Name="AdminUpdateFeed" ContentTemplate="{StaticResource ProjectUpdateFeedTemplate}"/>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="ProjectSummaryPanel" Header="_Brief summary">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <WrapPanel>
+                                                <Button x:Name="GenerateProjectSummaryButton" Content="Analyze _brief" Click="GenerateProjectSummary"
+                                                        Margin="0,0,8,0"/>
+                                                <Button x:Name="CancelProjectSummaryButton" Content="_Cancel draft" Click="CancelProjectSummary" Visibility="Collapsed"/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="ProjectSummaryStatus" Style="{StaticResource MutedText}"
+                                                       AutomationProperties.LiveSetting="Polite" Margin="0,7,0,0"/>
+                                            <TextBlock x:Name="ProjectSuggestedDeadline" Style="{StaticResource MutedText}" Margin="0,7,0,0" Visibility="Collapsed"/>
+                                            <Button x:Name="ProjectAnalysisButton" Click="OpenProjectAnalysis" Visibility="Collapsed"
+                                                    HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                            <Label Content="_Brief summary" Target="{Binding ElementName=ProjectSummary}" Margin="0,8,0,0"/>
+                                            <TextBox x:Name="ProjectSummary" Height="360" FontSize="16" AcceptsReturn="True" TextWrapping="Wrap"
+                                                     VerticalScrollBarVisibility="Auto" TextChanged="ProjectSummaryChanged"/>
+                                            <Button x:Name="SaveProjectSummaryButton" Content="_Save summary" Click="SaveProjectSummary"
+                                                    Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="CheckpointSchedulePanel" Header="_Schedule check-ups">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <TextBlock x:Name="CheckpointScheduleHelp" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                                            <DataGrid x:Name="CheckpointGrid" MaxHeight="220" SelectionChanged="ScheduledCheckupChanged">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Check-up" Binding="{Binding Title}" Width="2*" MinWidth="155"/>
+                                                    <DataGridTextColumn Header="Designer" Binding="{Binding Designer}" Width="*" MinWidth="95"/>
+                                                    <DataGridTextColumn Header="Due" Binding="{Binding DueLabel}" Width="160"/>
+                                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="145"/>
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                            <StackPanel x:Name="CheckpointEditor" Margin="0,12,0,0">
+                                                <Label Content="_Check-up name" Target="{Binding ElementName=CheckpointTitleBox}"/>
+                                                <TextBox x:Name="CheckpointTitleBox" MaxLength="120" Margin="0,0,0,8"/>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition/>
+                                                        <ColumnDefinition Width="14"/>
+                                                        <ColumnDefinition/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <Label Content="_Designer" Target="{Binding ElementName=CheckpointOwnerBox}"/>
+                                                        <ComboBox x:Name="CheckpointOwnerBox"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <Label Content="Check-up _due date" Target="{Binding ElementName=CheckpointDueBox}"/>
+                                                        <local:CalendarDatePicker x:Name="CheckpointDueBox"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Label Content="_Expected work (optional)" Target="{Binding ElementName=CheckpointExpectedBox}"/>
+                                                <TextBox x:Name="CheckpointExpectedBox" MaxLength="1200" AcceptsReturn="True" TextWrapping="Wrap"
+                                                         MinHeight="62" MaxHeight="120" VerticalScrollBarVisibility="Auto"/>
+                                                <WrapPanel Margin="0,10,0,0">
+                                                    <Button x:Name="SaveCheckpointButton" Content="_Schedule check-up" Click="SaveScheduledCheckup"
+                                                            Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                                    <Button x:Name="NewCheckpointButton" Content="_New check-up" Click="NewScheduledCheckup" IsEnabled="False"/>
+                                                </WrapPanel>
+                                                <TextBlock x:Name="CheckpointSaveStatus" Style="{StaticResource MutedText}" Margin="0,8,0,0"
+                                                           AutomationProperties.LiveSetting="Polite"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="ClientFeedbackPanel" Header="_Client feedback">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <TextBlock x:Name="ClientFeedbackHelp" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                                            <DataGrid x:Name="ClientFeedbackGrid" MaxHeight="220" SelectionChanged="ClientFeedbackSelectionChanged">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Client feedback" Binding="{Binding Title}" Width="2*" MinWidth="145"/>
+                                                    <DataGridTextColumn Header="Designer" Binding="{Binding Designer}" Width="*" MinWidth="95"/>
+                                                    <DataGridTextColumn Header="Recorded" Binding="{Binding RecordedLabel}" Width="115"/>
+                                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="145"/>
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                            <TextBlock x:Name="RecordedClientComments" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+                                            <Button x:Name="OpenClientRevisionButton" Content="_Open submitted revision" Click="OpenClientRevision"
+                                                    HorizontalAlignment="Left" Margin="0,9,0,0" Visibility="Collapsed"/>
+                                            <StackPanel x:Name="ClientFeedbackEditor" Margin="0,12,0,0">
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition/>
+                                                        <ColumnDefinition Width="14"/>
+                                                        <ColumnDefinition/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <Label Content="_Title (optional)" Target="{Binding ElementName=ClientFeedbackTitle}"/>
+                                                        <TextBox x:Name="ClientFeedbackTitle" MaxLength="120"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <Label Content="Send to _designer" Target="{Binding ElementName=ClientFeedbackOwner}"/>
+                                                        <ComboBox x:Name="ClientFeedbackOwner"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Label Content="_Client comments" Target="{Binding ElementName=ClientFeedbackComments}"/>
+                                                <TextBox x:Name="ClientFeedbackComments" MaxLength="6000" AcceptsReturn="True" TextWrapping="Wrap"
+                                                         MinHeight="88" MaxHeight="180" VerticalScrollBarVisibility="Auto"/>
+                                                <Button x:Name="SendClientFeedbackButton" Content="_Send client feedback" Click="SendClientFeedback"
+                                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="AdminFinalSection" Header="Final _review">
+                                    <Border x:Name="AdminFinalReview" Padding="0,9,0,0" Visibility="Collapsed">
+                                        <StackPanel>
+                                            <TextBlock x:Name="NoFinalSubmissions" Text="No final files have been submitted for this project."
+                                                       Style="{StaticResource MutedText}"/>
+                                            <StackPanel x:Name="AdminSubmissionControls" Visibility="Collapsed">
+                                                <Label Content="Submitted _version" Target="{Binding ElementName=AdminVersionBox}"/>
+                                                <ComboBox x:Name="AdminVersionBox" DisplayMemberPath="Label" SelectionChanged="AdminVersionChanged"
+                                                          Margin="0,0,0,12"/>
+                                                <TextBlock x:Name="AdminVersionDates" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                                                <Label Content="Submitted _files" Target="{Binding ElementName=AdminFinalFiles}"/>
+                                                <ListBox x:Name="AdminFinalFiles" MaxHeight="140" DisplayMemberPath="Name" SelectionChanged="AdminFinalFileChanged"/>
+                                                <Button x:Name="SaveFinalButton" Content="_Save selected file…" Click="SaveFinalFile"
+                                                        IsEnabled="False" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                                <TextBlock x:Name="AdminSavedFeedback" TextWrapping="Wrap" Margin="0,13,0,0" Visibility="Collapsed"/>
+                                                <StackPanel x:Name="AdminDecisionActions" Margin="0,13,0,0" Visibility="Collapsed">
+                                                    <Label Content="_Review comments (required to send back)" Target="{Binding ElementName=AdminCommentsBox}"/>
+                                                    <TextBox x:Name="AdminCommentsBox" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="2000"
+                                                             MinHeight="72" MaxHeight="130" VerticalScrollBarVisibility="Auto"/>
+                                                    <WrapPanel Margin="0,10,0,0">
+                                                        <Button x:Name="ApproveFinalButton" Content="_Approve" Click="ApproveFinal"
+                                                                Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                                        <Button x:Name="SendBackFinalButton" Content="Send _back" Click="SendBackFinal"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    </TabItem>
+                                    <TabItem x:Name="AdminCheckupSection" Header="Check-up re_views">
+                                    <Border x:Name="AdminCheckupPanel" Padding="0,9,0,0" Visibility="Collapsed">
+                                        <StackPanel>
+                                            <TextBlock x:Name="NoCheckups" Text="No progress check-ups have been sent."
+                                                       Style="{StaticResource MutedText}"/>
+                                            <StackPanel x:Name="AdminCheckupControls" Visibility="Collapsed">
+                                                <Label Content="Check-up _version" Target="{Binding ElementName=AdminCheckupBox}"/>
+                                                <ComboBox x:Name="AdminCheckupBox" DisplayMemberPath="Label" SelectionChanged="AdminCheckupChanged"/>
+                                                <TextBlock x:Name="AdminCheckupNotes" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                                <WrapPanel Margin="0,10,0,0">
+                                                    <Button x:Name="DownloadCheckupButton" Content="Save _source package…" Click="DownloadCheckup"
+                                                            Margin="0,0,8,0"/>
+                                                </WrapPanel>
+                                                <TextBlock x:Name="SavedCheckupComments" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+                                                <StackPanel x:Name="CheckupDecisionActions" Margin="0,12,0,0" Visibility="Collapsed">
+                                                    <Label Content="_Check-up review comments (required to send back)" Target="{Binding ElementName=CheckupCommentsBox}"/>
+                                                    <TextBox x:Name="CheckupCommentsBox" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="2000"
+                                                             MinHeight="72" MaxHeight="130" VerticalScrollBarVisibility="Auto"/>
+                                                    <WrapPanel Margin="0,10,0,0">
+                                                        <Button x:Name="ApproveCheckupButton" Content="_Approve check-up" Click="ApproveCheckup"
+                                                                Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                                        <Button x:Name="SendBackCheckupButton" Content="Send check-up _back" Click="SendBackCheckup"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    </TabItem>
+                                    <TabItem Header="Assignment _history">
+                                        <StackPanel Margin="0,12,0,0">
+                                            <TextBlock Text="Adviser decisions" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock x:Name="AdviceHistoryEmpty" Text="No adviser recommendations for this project."
+                                                       Style="{StaticResource MutedText}"/>
+                                            <ComboBox x:Name="AdviceHistoryBox" DisplayMemberPath="Label" SelectionChanged="AdviceHistoryChanged"
+                                                      AutomationProperties.Name="Saved adviser recommendations"/>
+                                            <TextBox x:Name="AdviceHistoryDetail" IsReadOnly="True" TextWrapping="Wrap" MinHeight="95" MaxHeight="325"
+                                                     VerticalScrollBarVisibility="Auto" Margin="0,8,0,12"/>
+                                            <Expander Header="Routing and assignment changes" Margin="0,8,0,0">
+                                                <TextBlock x:Name="AdviceAssignmentChanges" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                                            </Expander>
+                                        </StackPanel>
+                                    </TabItem>
+                                </TabControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="TeamPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200"/>
+                                <ColumnDefinition Width="20"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <Button x:Name="NewTeamProfileButton" Content="_Add team member" Click="NewTeamProfile"
+                                        Style="{StaticResource Primary}" Margin="0,0,0,12"/>
+                                <ListBox x:Name="TeamProfilesBox" DisplayMemberPath="Label" SelectionChanged="TeamProfileChanged"
+                                         AutomationProperties.Name="Team members" MaxHeight="400"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock x:Name="TeamEditorTitle" Style="{StaticResource SectionTitle}"/>
+                                <UniformGrid Columns="2">
+                                    <StackPanel Margin="0,0,12,10">
+                                        <Label Content="_Name" Target="{Binding ElementName=TeamNameBox}"/>
+                                        <TextBox x:Name="TeamNameBox" MaxLength="100"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <Label Content="_Contact or email" Target="{Binding ElementName=TeamContactBox}"/>
+                                        <TextBox x:Name="TeamContactBox" MaxLength="180"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,12,10">
+                                        <Label Content="_Department" Target="{Binding ElementName=TeamDepartmentBox}"/>
+                                        <TextBox x:Name="TeamDepartmentBox" MaxLength="100"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <Label Content="_Level (optional)" Target="{Binding ElementName=TeamLevelBox}"/>
+                                        <ComboBox x:Name="TeamLevelBox"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <CheckBox x:Name="TeamActiveBox" Content="_Active for new assignments" Margin="0,2,0,12"/>
+                                <Label Content="_Roles" Target="{Binding ElementName=TeamRolesBox}"/>
+                                <ListBox x:Name="TeamRolesBox" SelectionMode="Multiple" Margin="0,0,0,12">
+                                    <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                </ListBox>
+                                <Label Content="_Software and skills" Target="{Binding ElementName=TeamSkillsBox}"/>
+                                <TextBox x:Name="TeamSkillsBox" MaxLength="600" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                <Label Content="Project types and _experience" Target="{Binding ElementName=TeamExperienceBox}"/>
+                                <TextBox x:Name="TeamExperienceBox" MaxLength="900" AcceptsReturn="True" TextWrapping="Wrap"
+                                         Height="66" VerticalScrollBarVisibility="Auto" Margin="0,0,0,13"/>
+                                <Button x:Name="SaveTeamProfileButton" Content="_Save profile" Click="SaveTeamProfile"
+                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                                <Expander x:Name="TeamLeavePanel" Header="Leave and unavailability" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <StackPanel Margin="0,8,0,0">
+                                        <ListBox x:Name="TeamLeaveBox" DisplayMemberPath="Label" SelectionChanged="TeamLeaveChanged"
+                                                 MaxHeight="115" AutomationProperties.Name="Saved leave"/>
+                                        <UniformGrid Columns="2" Margin="0,10,0,9">
+                                            <StackPanel Margin="0,0,10,0">
+                                                <Label Content="First day _off" Target="{Binding ElementName=LeaveFromBox}"/>
+                                                <local:CalendarDatePicker x:Name="LeaveFromBox"/>
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <Label Content="Las_t day off" Target="{Binding ElementName=LeaveThroughBox}"/>
+                                                <local:CalendarDatePicker x:Name="LeaveThroughBox"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <Label Content="Leave _note (optional)" Target="{Binding ElementName=LeaveNoteBox}"/>
+                                        <TextBox x:Name="LeaveNoteBox" MaxLength="200"/>
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button x:Name="SaveLeaveButton" Content="_Add leave" Click="SaveTeamLeave"
+                                                    Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                            <Button x:Name="NewLeaveButton" Content="New leave" Click="StartTeamLeave" Visibility="Collapsed" Margin="0,0,8,0"/>
+                                            <Button x:Name="RemoveLeaveButton" Content="Remove selected leave" Click="RemoveTeamLeave" Visibility="Collapsed"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="CapacityPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <UniformGrid Columns="2" Margin="0,0,0,12">
+                                <StackPanel Margin="0,0,12,0">
+                                    <Label Content="Capacity _from" Target="{Binding ElementName=CapacityFrom}"/>
+                                    <local:CalendarDatePicker x:Name="CapacityFrom" SelectedDateChanged="CapacityPeriodChanged"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <Label Content="Capacity _through" Target="{Binding ElementName=CapacityThrough}"/>
+                                    <local:CalendarDatePicker x:Name="CapacityThrough" SelectedDateChanged="CapacityPeriodChanged"/>
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock x:Name="CapacityOverview" Style="{StaticResource MutedText}" Margin="0,0,0,9"/>
+                            <DataGrid x:Name="CapacityPeopleGrid" MaxHeight="194" SelectionChanged="CapacityPersonChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Team member" Binding="{Binding Name}" Width="*" MinWidth="143"/>
+                                    <DataGridTextColumn Header="Active projects" Binding="{Binding ActiveProjects}" Width="112"/>
+                                    <DataGridTextColumn Header="Total assigned" Binding="{Binding AssignedProjects}" Width="113"/>
+                                    <DataGridTextColumn Header="Final delivered" Binding="{Binding DeliveredProjects}" Width="113"/>
+                                    <DataGridTextColumn Header="Leave days" Binding="{Binding LeaveDays}" Width="100"/>
+                                    <DataGridTextColumn Header="Leave status" Binding="{Binding CapacityStatus}" Width="150"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="CapacityPersonTitle" Style="{StaticResource SectionTitle}" Margin="0,14,0,6"/>
+                            <TextBlock x:Name="CapacityPersonInfo" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+                            <DataGrid x:Name="CapacityAssignmentsGrid" MaxHeight="270" SelectionChanged="CapacityAssignmentChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding Title}" Width="*" MinWidth="145"/>
+                                    <DataGridTextColumn Header="Assignment" Binding="{Binding AssignmentRole}" Width="132"/>
+                                    <DataGridTextColumn Header="Assigned on" Binding="{Binding AssignedLabel}" Width="106"/>
+                                    <DataGridTextColumn Header="Deadline" Binding="{Binding DueLabel}" Width="106"/>
+                                    <DataGridTextColumn Header="Final delivered" Binding="{Binding DeliveredLabel}" Width="116"/>
+                                    <DataGridTextColumn Header="Stage status" Binding="{Binding Status}" Width="138"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel x:Name="CapacityAssignmentDetail" Visibility="Collapsed" Margin="0,12,0,0">
+                                <TextBlock x:Name="CapacityAssignmentDates" Style="{StaticResource MutedText}" Margin="0,0,0,8"/>
+
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="MeetingsPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="NewMeetingButton" DockPanel.Dock="Right" Content="_New meeting" Click="NewMeeting" Style="{StaticResource Primary}"/>
+                                <TextBlock Text="Meetings" Style="{StaticResource SectionTitle}"/>
+                            </DockPanel>
+                            <DataGrid x:Name="MeetingsGrid" MaxHeight="190" SelectionChanged="MeetingChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding ProjectTitle}" Width="*"/>
+                                    <DataGridTextColumn Header="Meeting" Binding="{Binding Title}" Width="2*"/>
+                                    <DataGridTextColumn Header="Schedule" Binding="{Binding Schedule}" Width="185"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="MeetingEmpty" Text="No meetings yet." Style="{StaticResource MutedText}" Margin="0,10,0,0"/>
+                            <StackPanel x:Name="MeetingDetails" Margin="0,14,0,0" Visibility="Collapsed">
+                                <TextBlock x:Name="MeetingHeading" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock x:Name="MeetingDetailsText" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                                <TabControl>
+                                    <TabItem x:Name="MeetingScheduleTab" Header="Schedule">
+                                        <StackPanel x:Name="MeetingScheduleForm" Margin="10">
+                                            <UniformGrid Columns="2">
+                                                <StackPanel Margin="0,0,8,8"><Label Content="_Project"/><ComboBox x:Name="MeetingProjectBox"/></StackPanel>
+                                                <StackPanel Margin="0,0,0,8"><Label Content="_Title"/><TextBox x:Name="MeetingNameBox" MaxLength="140"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,8"><Label Content="_Type"/><ComboBox x:Name="MeetingTypeBox"/></StackPanel>
+                                                <StackPanel Margin="0,0,0,8"><Label Content="_Date"/><local:CalendarDatePicker x:Name="MeetingDateBox"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,8"><Label Content="Cairo _time"/><ComboBox x:Name="MeetingTimeBox" IsEditable="True"/></StackPanel>
+                                                <StackPanel Margin="0,0,0,8"><Label Content="Duration in _minutes"/><TextBox x:Name="MeetingDurationBox" MaxLength="4"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,8"><Label Content="Location or call _link"/><TextBox x:Name="MeetingPlaceBox" MaxLength="500"/></StackPanel>
+                                                <StackPanel Margin="0,0,0,8"><Label Content="_External attendee names"/><TextBox x:Name="MeetingGuestBox" MaxLength="600"/></StackPanel>
+                                            </UniformGrid>
+                                            <Label Content="Internal _attendees"/>
+                                            <ListBox x:Name="MeetingAttendeesBox" SelectionMode="Multiple" DisplayMemberPath="Label" MaxHeight="95"/>
+                                            <Label Content="_Agenda" Margin="0,8,0,0"/>
+                                            <TextBox x:Name="MeetingAgendaBox" MaxLength="3000" AcceptsReturn="True" TextWrapping="Wrap" Height="62"/>
+                                            <WrapPanel Margin="0,10,0,0">
+                                                <Button x:Name="SaveMeetingDraftButton" Content="Save _draft" Click="SaveMeetingDraft" Margin="0,0,8,0"/>
+                                                <Button x:Name="ConfirmMeetingButton" Content="_Confirm schedule" Click="ConfirmMeetingSchedule" Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                                <Button x:Name="CancelMeetingButton" Content="Cancel meeting" Click="CancelStudioMeeting"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="MeetingMinutesTab" Header="Minutes">
+                                        <StackPanel Margin="10">
+                                            <TextBlock x:Name="MeetingPublishedMinutes" TextWrapping="Wrap"/>
+                                            <StackPanel x:Name="MeetingMinutesEditor" Margin="0,8,0,0">
+                                                <Label Content="Notes or _transcript"/>
+                                                <TextBox x:Name="MeetingNotesBox" MaxLength="24000" Height="120" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                                                <WrapPanel Margin="0,8,0,0">
+                                                    <Button Content="_Import transcript…" Click="ImportMeetingNotes" Margin="0,0,8,0"/>
+                                                    <Button x:Name="DraftMinutesButton" Content="Draft with _Qwen" Click="DraftMeetingMinutes"/>
+                                                </WrapPanel>
+                                                <Label Content="_Draft minutes" Margin="0,8,0,0"/>
+                                                <TextBox x:Name="MeetingRecapBox" MaxLength="18000" Height="135" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                                                <WrapPanel Margin="0,8,0,0">
+                                                    <Button Content="Save draft minutes" Click="SaveMinutesDraft" Margin="0,0,8,0"/>
+                                                    <Button x:Name="ConfirmMinutesButton" Content="_Confirm minutes" Click="ConfirmMinutes" Style="{StaticResource Primary}"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </TabItem>
+                                    <TabItem x:Name="MeetingActionsTab" Header="Actions">
+                                        <StackPanel Margin="10">
+                                            <DataGrid x:Name="MeetingActionsGrid" MaxHeight="190" SelectionChanged="MeetingActionChanged">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Action" Binding="{Binding Title}" Width="2*"/>
+                                                    <DataGridTextColumn Header="Owner" Binding="{Binding Owner}" Width="*"/>
+                                                    <DataGridTextColumn Header="Due" Binding="{Binding Due}" Width="110"/>
+                                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100"/>
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                            <Button x:Name="CompleteMeetingActionButton" Content="_Mark complete" Click="CompleteMeetingAction" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                            <StackPanel x:Name="MeetingActionEditor" Margin="0,12,0,0">
+                                                <Label Content="Action from the confirmed minutes"/>
+                                                <TextBox x:Name="MeetingActionTitleBox" MaxLength="400"/>
+                                                <UniformGrid Columns="2" Margin="0,8,0,0">
+                                                    <StackPanel Margin="0,0,8,0"><Label Content="_Owner"/><ComboBox x:Name="MeetingActionOwnerBox" DisplayMemberPath="Label"/></StackPanel>
+                                                    <StackPanel><Label Content="_Due date"/><local:CalendarDatePicker x:Name="MeetingActionDueBox"/></StackPanel>
+                                                </UniformGrid>
+                                                <Button x:Name="AssignMeetingActionButton" Content="_Assign action" Click="AssignMeetingAction"
+                                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,9,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </TabItem>
+                                </TabControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="LeaveRequestsPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <StackPanel x:Name="LeaveRequestForm" Margin="0,0,0,20">
+                                <TextBlock Text="Request days off" Style="{StaticResource SectionTitle}"/>
+                                <UniformGrid Columns="2" Margin="0,0,0,10">
+                                    <StackPanel Margin="0,0,12,0">
+                                        <Label Content="_First day off" Target="{Binding ElementName=RequestLeaveFrom}"/>
+                                        <local:CalendarDatePicker x:Name="RequestLeaveFrom"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <Label Content="_Last day off" Target="{Binding ElementName=RequestLeaveThrough}"/>
+                                        <local:CalendarDatePicker x:Name="RequestLeaveThrough"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <Label Content="_Note (optional)" Target="{Binding ElementName=RequestLeaveNote}"/>
+                                <TextBox x:Name="RequestLeaveNote" MaxLength="600" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button Content="_Attach reason file…" Click="AttachLeaveReason" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="LeaveEvidenceLabel" Text="Required · up to 10 MB" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                                </WrapPanel>
+                                <Button x:Name="SubmitLeaveRequestButton" Content="_Send request to admin" Click="SubmitLeaveRequest"
+                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="LeaveQueueTitle" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock x:Name="LeaveRequestsEmpty" Text="No days-off requests yet." Style="{StaticResource MutedText}"/>
+                            <DataGrid x:Name="LeaveRequestsGrid" MaxHeight="275" SelectionChanged="LeaveRequestChanged" Visibility="Collapsed">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Team member" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="Dates" Binding="{Binding Period}" Width="200"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="115"/>
+                                    <DataGridTextColumn Header="Reason file" Binding="{Binding EvidenceName}" Width="2*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel x:Name="LeaveRequestDetails" Margin="0,14,0,0" Visibility="Collapsed">
+                                <TextBlock x:Name="LeaveRequestNotes" Style="{StaticResource MutedText}" Margin="0,0,0,9"/>
+                                <Button Content="_Save reason file…" Click="DownloadLeaveReason" HorizontalAlignment="Left"/>
+                                <StackPanel x:Name="LeaveReviewActions" Margin="0,14,0,0" Visibility="Collapsed">
+                                    <Label Content="_Decision note (optional)" Target="{Binding ElementName=LeaveDecisionNote}"/>
+                                    <TextBox x:Name="LeaveDecisionNote" MaxLength="600" TextWrapping="Wrap"/>
+                                    <WrapPanel Margin="0,9,0,0">
+                                        <Button x:Name="ApproveLeaveButton" Content="_Approve days off" Click="ApproveLeaveRequest"
+                                                Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                        <Button x:Name="DeclineLeaveButton" Content="_Decline request" Click="DeclineLeaveRequest"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="NotificationsPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="NotificationsEmpty" Text="No notifications yet." Style="{StaticResource MutedText}"/>
+                            <DataGrid x:Name="NotificationsGrid" MaxHeight="410" Visibility="Collapsed" SelectionChanged="NotificationSelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding StatusLabel}" Width="75"/>
+                                    <DataGridTextColumn Header="Item" Binding="{Binding ProjectTitle}" Width="*" MinWidth="145"/>
+                                    <DataGridTextColumn Header="Update" Binding="{Binding Message}" Width="2*" MinWidth="185"/>
+                                    <DataGridTextColumn Header="Time (Cairo)" Binding="{Binding TimeLabel}" Width="155"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="NotificationComments" TextWrapping="Wrap" Margin="0,13,0,0" Visibility="Collapsed"/>
+                            <WrapPanel x:Name="NotificationActions" Margin="0,12,0,0" Visibility="Collapsed">
+                                <Button x:Name="OpenNotificationButton" Content="_Open project" Click="OpenNotification"
+                                        Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                <Button x:Name="MarkNotificationButton" Content="Mark as _read" Click="MarkNotificationRead"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="AccountingPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
+                        <StackPanel>
+                            <DockPanel LastChildFill="False" Margin="0,0,0,16">
+                                <StackPanel DockPanel.Dock="Left">
+                                    <Label Content="Intake _month" Target="{Binding ElementName=AccountingMonthBox}"/>
+                                    <ComboBox x:Name="AccountingMonthBox" Width="195" SelectionChanged="AccountingMonthChanged">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding StringFormat={}{0:MMMM yyyy}}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right" Content="_Download CSV…" Click="ExportAccountingCsv"
+                                        VerticalAlignment="Bottom" Style="{StaticResource Primary}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="AccountingTotals" Style="{StaticResource SectionTitle}"/>
+                            <DataGrid x:Name="AccountingGrid" MaxHeight="285" SelectionChanged="AccountingProjectChanged"
+                                      MouseDoubleClick="OpenAccountingRow">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="64"/>
+                                    <DataGridTextColumn Header="Project" Binding="{Binding Title}" Width="2*" MinWidth="125"/>
+                                    <DataGridTextColumn Header="Client" Binding="{Binding ClientLabel}" Width="*" MinWidth="80"/>
+                                    <DataGridTextColumn Header="Region" Binding="{Binding Region}" Width="60"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="77"/>
+                                    <DataGridTextColumn Header="Lead" Binding="{Binding LeadLabel}" Width="86"/>
+                                    <DataGridTextColumn Header="Received on" Binding="{Binding ReceivedLabel}" Width="108"/>
+                                    <DataGridTextColumn Header="Initial deadline" Binding="{Binding InitialDeadlineLabel}" Width="110"/>
+                                    <DataGridTextColumn Header="Total fee" Binding="{Binding FeeLabel}" Width="100"/>
+                                    <DataGridTextColumn Header="Paid amount" Binding="{Binding PaidLabel}" Width="100"/>
+                                    <DataGridTextColumn Header="Remaining" Binding="{Binding RemainingLabel}" Width="100"/>
+                                    <DataGridTextColumn Header="Submitted on" Binding="{Binding SubmittedOnLabel}" Width="108"/>
+                                    <DataGridTextColumn Header="Delivered on" Binding="{Binding DeliveredOnLabel}" Width="108"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="AccountingDetail" Style="{StaticResource MutedText}" Margin="0,13,0,0"/>
+                            <StackPanel x:Name="AccountingEditor" Margin="0,18,0,0" Visibility="Collapsed">
+                                <TextBlock x:Name="AccountingEditorTitle" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="14"/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Margin="0,0,0,12">
+                                        <Label Content="Total _fee" Target="{Binding ElementName=FeeBox}"/>
+                                        <TextBox x:Name="FeeBox" MaxLength="22"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,0,12">
+                                        <Label Content="Fee _currency (e.g. EGP)" Target="{Binding ElementName=CurrencyBox}"/>
+                                        <TextBox x:Name="CurrencyBox" MaxLength="3" CharacterCasing="Upper"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1">
+                                        <Label Content="_Paid amount" Target="{Binding ElementName=PaidBox}"/>
+                                        <TextBox x:Name="PaidBox" MaxLength="22"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="2">
+                                        <Label Content="Remaining amount"/>
+                                        <TextBlock x:Name="RemainingAmountText" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Button Content="_Save accounting details" Click="SaveAccounting"
+                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="Monthly totals by currency" Style="{StaticResource SectionTitle}" Margin="0,18,0,9"/>
+                            <TextBlock x:Name="NoAccountingTotals" Text="No fees recorded for this month."
+                                       Style="{StaticResource MutedText}" Visibility="Collapsed"/>
+                            <DataGrid x:Name="AccountingCurrencyGrid" MaxHeight="180" IsTabStop="False" Focusable="False">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Currency" Binding="{Binding Currency}" Width="*" MinWidth="86"/>
+                                    <DataGridTextColumn Header="Total fees" Binding="{Binding Fees, StringFormat=N2}" Width="*" MinWidth="106"/>
+                                    <DataGridTextColumn Header="Paid amount" Binding="{Binding Paid, StringFormat=N2}" Width="*" MinWidth="106"/>
+                                    <DataGridTextColumn Header="Remaining" Binding="{Binding Remaining, StringFormat=N2}" Width="*" MinWidth="106"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+            <TextBlock Grid.Row="2" x:Name="StatusText" Style="{StaticResource MutedText}" Margin="0,11,0,0"
+                       MinHeight="22" AutomationProperties.LiveSetting="Polite"/>
+            <Border x:Name="UnreadPopup" Grid.RowSpan="3" Panel.ZIndex="3" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Width="385" Style="{StaticResource Card}" Visibility="Collapsed" Margin="0,4,8,0">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.24"/>
+                </Border.Effect>
+                <StackPanel>
+                    <TextBlock x:Name="UnreadPopupTitle" Style="{StaticResource SectionTitle}" AutomationProperties.LiveSetting="Polite"/>
+                    <ItemsControl x:Name="UnreadPopupItems" Margin="0,0,0,12">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,9">
+                                    <TextBlock Text="{Binding ProjectTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Message}" Style="{StaticResource MutedText}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel>
+                        <Button Content="_Open latest" Click="OpenLatestPopupNotification"
+                                Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+                        <Button x:Name="OpenPopupNotificationsButton" Content="_View notifications" Click="OpenPopupNotifications"
+                                Margin="0,0,8,0"/>
+                        <Button x:Name="DismissPopupButton" Content="_Dismiss" Click="DismissUnreadPopup"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
