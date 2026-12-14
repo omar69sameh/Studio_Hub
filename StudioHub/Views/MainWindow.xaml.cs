@@ -617,6 +617,7 @@ public partial class MainWindow : Window
         UpdateProjectNextAction(project);
         LoadAdviceHistory(project);
         LoadAdminUpdates(project);
+        LoadAdminMemory(project);
         EditDeadlineButton.IsEnabled = project is not null;
         AdminProjectWorkspace.Visibility = VisibleWhen(project is not null);
         SelectAdminCheckups(project);

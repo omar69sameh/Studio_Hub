@@ -107,4 +107,33 @@ public class StudioHubDesktopUiTests
         Retry.WhileFalse(() => string.IsNullOrEmpty(titleBox.Text), TimeSpan.FromSeconds(5));
         Assert.Equal(string.Empty, titleBox.Text);
     }
+
+    [Fact]
+    public void AdminProjects_BriefHistoryAndMemory_ProposesAndConfirmsVersion()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+
+        var main = session.WaitForWindow("Studio Hub");
+        var briefHistoryTab = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefHistoryPanel"))!;
+        briefHistoryTab.Patterns.SelectionItem.Pattern.Select();
+
+        var expander = main.FindFirstDescendant(cf => cf.ByAutomationId("ProposeBriefChangeExpander"))!;
+        expander.Patterns.ExpandCollapse.Pattern.Expand();
+
+        var changeSummary = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefChangeSummaryBox"))!.AsTextBox();
+        var revisedSummary = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefRevisedSummaryBox"))!.AsTextBox();
+        changeSummary.Text = "Updated entrance width to 4.0m";
+        revisedSummary.Text = "Entrance width: 4.0m";
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ProposeBriefChangeButton"))!.AsButton().Invoke();
+
+        var confirmBtn = main.FindFirstDescendant(cf => cf.ByAutomationId("ConfirmBriefVersionButton"))!.AsButton();
+        Retry.WhileFalse(() => confirmBtn.IsEnabled, TimeSpan.FromSeconds(5));
+        confirmBtn.Invoke();
+
+        Retry.WhileTrue(() => confirmBtn.IsEnabled, TimeSpan.FromSeconds(5));
+        var diffBox = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefDiffBox"))!.AsTextBox();
+        Assert.Contains("Confirmed", diffBox.Text);
+    }
 }

@@ -1,0 +1,285 @@
+using System.Text;
+
+namespace StudioHub;
+
+internal sealed partial class DemoStore
+{
+    internal static Project EnsureInitialBriefVersion(Project project, string actorId)
+    {
+        if (project.BriefVersions is { Length: > 0 })
+            return project;
+
+        string initialSummary = !string.IsNullOrWhiteSpace(project.BriefSummary)
+            ? project.BriefSummary
+            : project.Brief;
+        if (string.IsNullOrWhiteSpace(initialSummary) && project.Attachments.Length == 0)
+            return project;
+
+        var now = new DateTimeOffset(project.Received.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(2));
+        string? cited = project.Attachments.FirstOrDefault()?.Name ?? (string.IsNullOrWhiteSpace(project.Brief) ? null : "Original brief text");
+        var v1 = new BriefVersion(
+            Id: Guid.NewGuid(),
+            Version: 1,
+            AuthorId: actorId,
+            CreatedAt: now,
+            Status: BriefVersionStatus.Confirmed,
+            Summary: initialSummary.Trim(),
+            ChangeSummary: "Initial brief and shared summary",
+            CitedSource: cited,
+            Attachments: project.Attachments,
+            ConfirmedById: actorId,
+            ConfirmedAt: now);
+
+        return project with { BriefVersions = [v1] };
+    }
+
+    internal BriefVersion ProposeBriefChange(
+        string projectId,
+        string changeSummary,
+        string revisedSummary,
+        string? citedSource,
+        IReadOnlyList<BriefAttachment> attachments,
+        DemoAccount actor,
+        string? affectedOutputs = null,
+        DateOnly? impactedDeadline = null,
+        Guid? updateId = null,
+        Guid? meetingId = null)
+    {
+        if (actor.Role is not (DemoRole.Admin or DemoRole.Creative or DemoRole.Reviewer))
+            throw new ArgumentException("Only admin, creative, or reviewer can draft a brief change.");
+
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        project = EnsureInitialBriefVersion(project, DemoAccount.AdminId);
+
+        if (string.IsNullOrWhiteSpace(changeSummary))
+            throw new ArgumentException("Enter a short change summary.");
+        if (string.IsNullOrWhiteSpace(revisedSummary))
+            throw new ArgumentException("Enter the revised brief summary.");
+        if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+            throw new ArgumentException("The demo supports up to 10 MB of attachments per brief version.");
+
+        int nextVersion = (project.BriefVersions?.Max(v => v.Version) ?? 0) + 1;
+        var proposed = new BriefVersion(
+            Id: Guid.NewGuid(),
+            Version: nextVersion,
+            AuthorId: actor.PersonId,
+            CreatedAt: DateTimeOffset.UtcNow,
+            Status: BriefVersionStatus.Proposed,
+            Summary: revisedSummary.Trim(),
+            ChangeSummary: changeSummary.Trim(),
+            CitedSource: string.IsNullOrWhiteSpace(citedSource) ? attachments.FirstOrDefault()?.Name : citedSource.Trim(),
+            Attachments: attachments.ToArray(),
+            ConfirmedByUpdateId: updateId,
+            ConfirmedByMeetingId: meetingId,
+            AffectedOutputs: string.IsNullOrWhiteSpace(affectedOutputs) ? null : affectedOutputs.Trim(),
+            ImpactedDeadline: impactedDeadline);
+
+        Replace(project with { BriefVersions = [.. project.BriefVersions ?? [], proposed] });
+        return proposed;
+    }
+
+    internal BriefVersion ConfirmBriefVersion(
+        string projectId,
+        Guid versionId,
+        DemoAccount actor,
+        string? affectedOutputs = null,
+        DateOnly? impactedDeadline = null)
+    {
+        if (actor.Role is not (DemoRole.Admin or DemoRole.Reviewer))
+            throw new ArgumentException("Only an admin or authorized reviewer can confirm a brief version.");
+
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        project = EnsureInitialBriefVersion(project, DemoAccount.AdminId);
+
+        var versions = (project.BriefVersions ?? []).ToArray();
+        int targetIndex = Array.FindIndex(versions, v => v.Id == versionId);
+        if (targetIndex < 0)
+            throw new ArgumentException("Select a brief version to confirm.");
+
+        var target = versions[targetIndex];
+        if (target.Status == BriefVersionStatus.Confirmed)
+            return target;
+        if (target.Status == BriefVersionStatus.Superseded)
+            throw new ArgumentException("Cannot confirm a superseded brief version.");
+
+        var now = DateTimeOffset.UtcNow;
+        for (int i = 0; i < versions.Length; i++)
+        {
+            if (versions[i].Status == BriefVersionStatus.Confirmed)
+                versions[i] = versions[i] with { Status = BriefVersionStatus.Superseded };
+        }
+
+        string? resolvedOutputs = string.IsNullOrWhiteSpace(affectedOutputs) ? target.AffectedOutputs : affectedOutputs.Trim();
+        DateOnly? resolvedDeadline = impactedDeadline ?? target.ImpactedDeadline;
+
+        var confirmed = target with
+        {
+            Status = BriefVersionStatus.Confirmed,
+            ConfirmedById = actor.PersonId,
+            ConfirmedAt = now,
+            AffectedOutputs = resolvedOutputs,
+            ImpactedDeadline = resolvedDeadline
+        };
+        versions[targetIndex] = confirmed;
+
+        // Promote matching Proposed memory items for this version and supersede older conflicting ones on the same topic
+        var memoryItems = (project.MemoryItems ?? []).ToList();
+        var confirmedTopics = memoryItems
+            .Where(item => item.BriefVersion == confirmed.Version && item.State == MemoryItemState.Proposed)
+            .Select(item => item.Topic)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < memoryItems.Count; i++)
+        {
+            var item = memoryItems[i];
+            if (item.BriefVersion == confirmed.Version && item.State == MemoryItemState.Proposed)
+            {
+                memoryItems[i] = item with { State = MemoryItemState.Confirmed, UpdatedAt = now };
+            }
+            else if (item.State == MemoryItemState.Confirmed && confirmedTopics.Contains(item.Topic))
+            {
+                memoryItems[i] = item with { State = MemoryItemState.Superseded, UpdatedAt = now };
+            }
+        }
+
+        // Retain earlier final approval, but flag for review if a scope change was confirmed after approval
+        bool hadApprovedFinal = project.FinalSubmissions?.LastOrDefault()?.Decision == ReviewDecision.Approved;
+        bool flagReview = project.ReviewFlaggedForScopeChange || hadApprovedFinal;
+        string? flagReason = hadApprovedFinal
+            ? $"Brief v{confirmed.Version} confirmed after prior final approval: {confirmed.ChangeSummary}"
+            : project.ScopeChangeReviewReason;
+
+        // Notify affected team with direct link to the confirmed version
+        var recipients = new List<(string PersonId, DemoRole Role)>();
+        if (project.DesignReleased)
+            recipients.AddRange(AssignedDesignNames(project).Select(name => (DesignPersonId(name), DemoRole.Designer)));
+        if (project.EffectiveRoute == ProductionRoute.CreativeFirst && project.Routing is CreativeRouting routing)
+        {
+            recipients.AddRange(routing.ContributorIds.Concat(routing.LeadId is string lead ? [lead] : [])
+                .Select(id => (id, DemoRole.Creative)));
+            recipients.AddRange(routing.ReviewerIds.Select(id => (id, DemoRole.Reviewer)));
+        }
+
+        string noticeDetail = confirmed.ChangeSummary +
+            (resolvedOutputs is { Length: > 0 } ? $" | Affected outputs: {resolvedOutputs}" : "") +
+            (resolvedDeadline is DateOnly d ? $" | Impacted deadline: {Project.FormatDate(d)}" : "");
+
+        var notices = recipients.Distinct().Select(recipient => new ProjectNotice(
+            Id: Guid.NewGuid(),
+            Kind: ProjectNoticeKind.BriefVersionConfirmed,
+            Designer: null,
+            Message: $"Confirmed brief v{confirmed.Version}: {confirmed.ChangeSummary}",
+            CreatedAt: now,
+            Comments: noticeDetail,
+            RecipientPersonId: recipient.PersonId,
+            RecipientRole: recipient.Role.ToString(),
+            BriefVersionId: confirmed.Id));
+
+        Replace(project with
+        {
+            BriefSummary = confirmed.Summary,
+            BriefVersions = versions,
+            MemoryItems = memoryItems.ToArray(),
+            ReviewFlaggedForScopeChange = flagReview,
+            ScopeChangeReviewReason = flagReason,
+            Notices = [.. project.Notices ?? [], .. notices]
+        });
+
+        return confirmed;
+    }
+
+    internal ProjectMemoryItem AddMemoryItem(
+        string projectId,
+        string topic,
+        string statement,
+        MemoryItemState state,
+        MemoryItemKind kind,
+        string? citedSource,
+        int? briefVersion,
+        DemoAccount actor,
+        Guid? supersedesId = null)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        if (string.IsNullOrWhiteSpace(topic))
+            throw new ArgumentException("Enter a topic for the requirement or decision.");
+        if (string.IsNullOrWhiteSpace(statement))
+            throw new ArgumentException("Enter the requirement or decision statement.");
+
+        var now = DateTimeOffset.UtcNow;
+        var items = (project.MemoryItems ?? []).ToList();
+
+        if (state == MemoryItemState.Confirmed)
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i].State == MemoryItemState.Confirmed
+                    && string.Equals(items[i].Topic, topic.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && items[i].Kind == kind)
+                {
+                    supersedesId ??= items[i].Id;
+                    items[i] = items[i] with { State = MemoryItemState.Superseded, UpdatedAt = now };
+                }
+            }
+        }
+
+        var created = new ProjectMemoryItem(
+            Id: Guid.NewGuid(),
+            Topic: topic.Trim(),
+            Statement: statement.Trim(),
+            State: state,
+            Kind: kind,
+            CitedSource: string.IsNullOrWhiteSpace(citedSource) ? null : citedSource.Trim(),
+            BriefVersion: briefVersion ?? project.LatestConfirmedBriefVersion?.Version,
+            AuthorId: actor.PersonId,
+            UpdatedAt: now,
+            SupersedesId: supersedesId);
+
+        items.Add(created);
+        Replace(project with { MemoryItems = items.ToArray() });
+        return created;
+    }
+
+    internal ProjectMemoryItem UpdateMemoryItemState(string projectId, Guid itemId, MemoryItemState newState)
+    {
+        var project = Projects.FirstOrDefault(item => item.Id == projectId)
+            ?? throw new ArgumentException("Select a project.");
+        var items = (project.MemoryItems ?? []).ToArray();
+        int idx = Array.FindIndex(items, i => i.Id == itemId);
+        if (idx < 0)
+            throw new ArgumentException("Select a memory item.");
+
+        items[idx] = items[idx] with { State = newState, UpdatedAt = DateTimeOffset.UtcNow };
+        Replace(project with { MemoryItems = items });
+        return items[idx];
+    }
+
+    internal static string CompareBriefVersions(BriefVersion? previous, BriefVersion current)
+    {
+        if (previous is null)
+            return $"Initial version v{current.Version} ({current.StatusLabel}):\n{current.Summary}";
+
+        var prevLines = previous.Summary.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var currLines = current.Summary.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var prevSet = prevLines.ToHashSet(StringComparer.Ordinal);
+        var currSet = currLines.ToHashSet(StringComparer.Ordinal);
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Comparing v{previous.Version} ({previous.StatusLabel}) → v{current.Version} ({current.StatusLabel})");
+        if (!string.IsNullOrWhiteSpace(current.CitedSource))
+            sb.AppendLine($"Source: {current.CitedSource}");
+        sb.AppendLine();
+
+        foreach (var line in prevLines.Where(l => !currSet.Contains(l)))
+            sb.AppendLine($"- {line}");
+        foreach (var line in currLines.Where(l => !prevSet.Contains(l)))
+            sb.AppendLine($"+ {line}");
+
+        if (prevSet.SetEquals(currSet))
+            sb.AppendLine("(No summary text changes; metadata or attachments updated.)");
+
+        return sb.ToString().TrimEnd();
+    }
+}

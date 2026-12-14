@@ -690,6 +690,79 @@
                                                     Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
                                         </StackPanel>
                                     </TabItem>
+                                    <TabItem x:Name="BriefHistoryPanel" Header="Brief _history &amp; memory">
+                                        <StackPanel Margin="0,10,0,0">
+                                            <TextBlock x:Name="ScopeChangeReviewBanner" Foreground="#9E352C" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,10"/>
+                                            <Label Content="_Brief versions" Target="{Binding ElementName=BriefHistoryList}"/>
+                                            <ComboBox x:Name="BriefHistoryList" DisplayMemberPath="Label" SelectionChanged="BriefHistorySelectionChanged"
+                                                      Margin="0,0,0,8"/>
+                                            <Label Content="Version _comparison" Target="{Binding ElementName=BriefDiffBox}"/>
+                                            <TextBox x:Name="BriefDiffBox" Height="150" IsReadOnly="True" TextWrapping="Wrap"
+                                                     VerticalScrollBarVisibility="Auto" AcceptsReturn="True" Margin="0,0,0,8"/>
+                                            <WrapPanel Margin="0,0,0,12">
+                                                <Button x:Name="ConfirmBriefVersionButton" Content="_Confirm selected version"
+                                                        Click="ConfirmSelectedBriefVersion" Style="{StaticResource Primary}" IsEnabled="False"/>
+                                            </WrapPanel>
+                                            <Expander x:Name="ProposeBriefChangeExpander" Header="Draft a brief change" Margin="0,0,0,12">
+                                                <StackPanel Margin="0,8,0,0">
+                                                    <Label Content="_Change summary" Target="{Binding ElementName=BriefChangeSummaryBox}"/>
+                                                    <TextBox x:Name="BriefChangeSummaryBox" MaxLength="200" Margin="0,0,0,8"/>
+                                                    <Label Content="_Revised brief summary" Target="{Binding ElementName=BriefRevisedSummaryBox}"/>
+                                                    <TextBox x:Name="BriefRevisedSummaryBox" Height="120" AcceptsReturn="True" TextWrapping="Wrap"
+                                                             VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition/>
+                                                            <ColumnDefinition Width="12"/>
+                                                            <ColumnDefinition/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <Label Content="Cited _source" Target="{Binding ElementName=BriefCitedSourceBox}"/>
+                                                            <TextBox x:Name="BriefCitedSourceBox" MaxLength="200"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <Label Content="Affected _outputs" Target="{Binding ElementName=BriefAffectedOutputsBox}"/>
+                                                            <TextBox x:Name="BriefAffectedOutputsBox" MaxLength="200"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Button x:Name="ProposeBriefChangeButton" Content="_Draft brief change"
+                                                            Click="ProposeBriefChange" HorizontalAlignment="Left"/>
+                                                </StackPanel>
+                                            </Expander>
+                                            <TextBlock Text="Confirmed project memory" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                            <ListBox x:Name="MemoryItemsList" DisplayMemberPath="Label" MaxHeight="140" Margin="0,0,0,8"/>
+                                            <Expander Header="Add requirement or decision" Margin="0,0,0,4">
+                                                <StackPanel Margin="0,8,0,0">
+                                                    <Grid Margin="0,0,0,8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition/>
+                                                            <ColumnDefinition Width="12"/>
+                                                            <ColumnDefinition/>
+                                                            <ColumnDefinition Width="12"/>
+                                                            <ColumnDefinition/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <Label Content="_Topic" Target="{Binding ElementName=MemoryTopicBox}"/>
+                                                            <TextBox x:Name="MemoryTopicBox" MaxLength="100"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <Label Content="_Kind" Target="{Binding ElementName=MemoryKindBox}"/>
+                                                            <ComboBox x:Name="MemoryKindBox"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="4">
+                                                            <Label Content="_State" Target="{Binding ElementName=MemoryStateBox}"/>
+                                                            <ComboBox x:Name="MemoryStateBox"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Label Content="_Statement" Target="{Binding ElementName=MemoryStatementBox}"/>
+                                                    <TextBox x:Name="MemoryStatementBox" MaxLength="500" Margin="0,0,0,8"/>
+                                                    <Button x:Name="AddMemoryItemButton" Content="_Add memory item"
+                                                            Click="AddProjectMemoryItem" HorizontalAlignment="Left"/>
+                                                </StackPanel>
+                                            </Expander>
+                                        </StackPanel>
+                                    </TabItem>
                                     <TabItem x:Name="CheckpointSchedulePanel" Header="_Schedule check-ups">
                                         <StackPanel Margin="0,10,0,0">
                                             <TextBlock x:Name="CheckpointScheduleHelp" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>

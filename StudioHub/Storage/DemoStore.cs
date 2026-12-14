@@ -22,18 +22,18 @@ public enum ProjectNoticeKind
     Assigned, DeadlineChanged, CheckupReminder, CheckupSubmitted, CheckupReviewed,
     CheckpointScheduled, CheckpointChanged, CheckpointDue, CheckpointOverdue, ClientFeedbackRequested,
     CreativeAssigned, CreativeScheduleChanged, CreativeSubmitted, CreativeReviewed, CreativeHandoffReleased, ProjectUpdatePosted, Meeting,
-    FeesReady
+    FeesReady, BriefVersionConfirmed
 }
 
 public sealed record ProjectNotice(Guid Id, ProjectNoticeKind Kind, string? Designer, string Message,
     DateTimeOffset CreatedAt, bool IsRead = false, int? Version = null, string? Comments = null,
     Guid? CheckpointId = null, DateOnly? CheckpointDue = null, Guid? ClientFeedbackId = null,
     string? RecipientPersonId = null, string? RecipientRole = null, Guid? ProjectUpdateId = null,
-    Guid? MeetingId = null, Guid? MeetingActionId = null);
+    Guid? MeetingId = null, Guid? MeetingActionId = null, Guid? BriefVersionId = null);
 
 public sealed record FinalSubmission(int Version, string Designer, DateOnly SubmittedOn, BriefAttachment[] Files,
     DateOnly? ReviewedOn = null, ReviewDecision? Decision = null, string? ReviewComment = null,
-    ReviewNoticeState? AdminNotice = null, ReviewNoticeState? DesignerNotice = null)
+    ReviewNoticeState? AdminNotice = null, ReviewNoticeState? DesignerNotice = null, int? BriefVersion = null)
 {
     public string Status => Decision switch
     {
@@ -41,7 +41,10 @@ public sealed record FinalSubmission(int Version, string Designer, DateOnly Subm
         ReviewDecision.ChangesRequested => "Changes requested",
         _ => ReviewedOn.HasValue ? "Reviewed" : "Pending review"
     };
-    public string Label => $"Version {Version}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}";
+    public string BriefVersionLabel => BriefVersion.HasValue ? $"Brief v{BriefVersion.Value}" : "Legacy";
+    public string Label => BriefVersion.HasValue
+        ? $"Version {Version}  ·  {BriefVersionLabel}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}"
+        : $"Version {Version}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}";
 }
 
 public sealed record Project(
@@ -81,8 +84,16 @@ public sealed record Project(
     AssignmentPlan[]? AssignmentPlans = null,
     LegacyDesignTeam? PriorDesignTeam = null,
     AssignmentAdvice[]? AdviserHistory = null,
-    BriefAnalysis? Analysis = null, StudioMeeting[]? Meetings = null)
+    BriefAnalysis? Analysis = null, StudioMeeting[]? Meetings = null,
+    BriefVersion[]? BriefVersions = null,
+    ProjectMemoryItem[]? MemoryItems = null,
+    bool ReviewFlaggedForScopeChange = false,
+    string? ScopeChangeReviewReason = null)
 {
+    [JsonIgnore]
+    public BriefVersion? LatestConfirmedBriefVersion =>
+        BriefVersions?.Where(v => v.Status == BriefVersionStatus.Confirmed).MaxBy(v => v.Version);
+
     public string Status => DeliveredOn is not null ? "Delivered"
         : EffectiveRoute == ProductionRoute.CreativeFirst && !DesignReleased ? "Creative"
         : Lead is null ? "Received" : "Assigned";
@@ -214,6 +225,7 @@ internal sealed partial class DemoStore : IDisposable
             missingDetails.Trim(), CairoToday(), attachments.ToArray(), IsFreelance: isFreelance,
             BriefSummary: string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(), SuggestedDeadline: suggestedDeadline,
             BriefSummaryPending: summaryPending, Analysis: analysis);
+        project = EnsureInitialBriefVersion(project, DemoAccount.AdminId);
         Save([project, .. Projects]);
         return project;
     }
@@ -224,13 +236,14 @@ internal sealed partial class DemoStore : IDisposable
             ?? throw new ArgumentException("Select a project.");
         if (project.BriefIsShared)
             throw new ArgumentException("The shared brief is read-only. Post a project update for the team.");
-        Replace(project with
+        var updated = project with
         {
             BriefSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(),
             SuggestedDeadline = suggestedDeadline,
             BriefSummaryPending = project.BriefSummaryPending && analysis is null,
             Analysis = analysis?.KeepConfirmedDates(project.Analysis) ?? project.Analysis
-        });
+        };
+        Replace(EnsureInitialBriefVersion(updated, DemoAccount.AdminId));
     }
 
     internal void SaveBriefAnalysis(string projectId, BriefDraft draft, bool publishSummary)
@@ -347,8 +360,9 @@ internal sealed partial class DemoStore : IDisposable
         int version = (versions.LastOrDefault()?.Version ?? 0) + 1;
         var submittedAt = DateTimeOffset.UtcNow;
         var submission = new FinalSubmission(version, designer, DateOnly.FromDateTime(InCairo(submittedAt).DateTime),
-            files.ToArray(), AdminNotice: new ReviewNoticeState(submittedAt));
-        Replace(project with { FinalSubmissions = [.. versions, submission] });
+            files.ToArray(), AdminNotice: new ReviewNoticeState(submittedAt),
+            BriefVersion: project.LatestConfirmedBriefVersion?.Version);
+        Replace(project with { FinalSubmissions = [.. versions, submission], ReviewFlaggedForScopeChange = false });
         return submission;
     }
 
