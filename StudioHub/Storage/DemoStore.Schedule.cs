@@ -15,9 +15,11 @@ public sealed record CheckpointRow(ScheduledCheckup Checkpoint, string Status)
 
 public sealed record MyDayItem(string ProjectId, string ProjectTitle, string Task, DateOnly Due,
     string When, Guid? CheckpointId = null, Guid? MeetingId = null, Guid? MeetingActionId = null, TimeOnly? Time = null,
-    string PersonName = "", string Agency = "", string Activity = "Task", string? PersonId = null)
+    string PersonName = "", string Agency = "", string Activity = "Task", string? PersonId = null,
+    int? CreativeVersion = null, int? FinalVersion = null, int? CheckupVersion = null, string[]? AttendeeNames = null)
 {
     public string DueLabel => Project.FormatDate(Due) + (Time is TimeOnly time ? $" · {time:HH:mm} Cairo" : "");
+    internal IEnumerable<string> FilterPeople => AttendeeNames is { Length: > 0 } ? AttendeeNames : [PersonName];
 }
 
 internal sealed partial class DemoStore
@@ -107,7 +109,7 @@ internal sealed partial class DemoStore
             return MyDayFor(actor.Name, today);
 
         if (actor.Role is DemoRole.Admin or DemoRole.Accountant)
-            return StudioAgenda(today);
+            return StudioAgenda(today, viewer: actor);
 
         var items = new List<MyDayItem>();
         if (actor.Role == DemoRole.Creative)
@@ -130,7 +132,7 @@ internal sealed partial class DemoStore
                 var due = project.Routing?.Due ?? project.Due ?? today;
                 items.Add(new MyDayItem(project.Id, project.Title, "Review creative handoff", due,
                     DueBucket(due, today), PersonName: actor.Name, Agency: project.ClientLabel,
-                    Activity: "Review", PersonId: actor.PersonId));
+                    Activity: "Review", PersonId: actor.PersonId, CreativeVersion: project.CreativeDirections!.Last().Version));
             }
         }
 
@@ -139,7 +141,7 @@ internal sealed partial class DemoStore
     }
 
     internal MyDayItem[] StudioAgenda(DateOnly today, string? personFilter = null, string? projectFilter = null,
-        string? agencyFilter = null, string? activityFilter = null)
+        string? agencyFilter = null, string? activityFilter = null, DemoAccount? viewer = null)
     {
         var items = new List<MyDayItem>();
         foreach (var project in Projects.Where(p => p.DeliveredOn is null))
@@ -158,7 +160,8 @@ internal sealed partial class DemoStore
                 var due = project.Routing?.Due ?? today;
                 items.Add(new MyDayItem(project.Id, project.Title, $"Review creative v{pendingCreative.Version}", due,
                     DueBucket(due, today), PersonName: DemoAccount.PersonName(DemoAccount.AdminId),
-                    Agency: project.ClientLabel, Activity: "Review", PersonId: DemoAccount.AdminId));
+                    Agency: project.ClientLabel, Activity: "Review", PersonId: DemoAccount.AdminId,
+                    CreativeVersion: pendingCreative.Version));
             }
 
             if (project.Lead is string lead && project.Due is DateOnly deadline)
@@ -174,6 +177,11 @@ internal sealed partial class DemoStore
                     items.Add(new MyDayItem(project.Id, project.Title, checkpoint.Title, checkpoint.Due,
                         DueBucket(checkpoint.Due, today), checkpoint.Id, PersonName: checkpoint.Designer,
                         Agency: project.ClientLabel, Activity: "Check-up", PersonId: DesignPersonId(checkpoint.Designer)));
+                else if (LatestCheckpointSubmission(project, checkpoint.Id) is { Decision: null } submission)
+                    items.Add(new MyDayItem(project.Id, project.Title, $"Review {checkpoint.Title} · v{submission.Version}",
+                        checkpoint.Due, DueBucket(checkpoint.Due, today), checkpoint.Id,
+                        PersonName: DemoAccount.PersonName(DemoAccount.AdminId), Agency: project.ClientLabel,
+                        Activity: "Review", PersonId: DemoAccount.AdminId, CheckupVersion: submission.Version));
             }
 
             if (project.FinalSubmissions?.LastOrDefault() is { Decision: null } pendingFinal)
@@ -181,23 +189,25 @@ internal sealed partial class DemoStore
                 items.Add(new MyDayItem(project.Id, project.Title, $"Review final v{pendingFinal.Version}",
                     pendingFinal.SubmittedOn, DueBucket(pendingFinal.SubmittedOn, today),
                     PersonName: DemoAccount.PersonName(DemoAccount.AdminId), Agency: project.ClientLabel,
-                    Activity: "Review", PersonId: DemoAccount.AdminId));
+                    Activity: "Review", PersonId: DemoAccount.AdminId, FinalVersion: pendingFinal.Version));
             }
         }
 
         foreach (var project in Projects)
         {
-            foreach (var meeting in (project.Meetings ?? []).Where(m => m.Confirmed && !m.Cancelled))
+            foreach (var meeting in (project.Meetings ?? []).Where(m => m.Confirmed && !m.Cancelled
+                && (viewer is null || CanOpenMeeting(m, viewer))))
             {
                 if (meeting.Day >= today)
                 {
-                    string attendees = string.Join(", ", meeting.Attendees.Select(DemoAccount.PersonName));
+                    var attendeeNames = meeting.Attendees.Select(DemoAccount.PersonName).ToArray();
                     items.Add(new MyDayItem(project.Id, project.Title, $"Meeting · {meeting.Title}", meeting.Day,
                         DueBucket(meeting.Day, today), MeetingId: meeting.Id, Time: meeting.Time,
-                        PersonName: string.IsNullOrWhiteSpace(attendees) ? "Studio" : attendees,
-                        Agency: project.ClientLabel, Activity: "Meeting"));
+                        PersonName: attendeeNames.Length == 0 ? "Studio" : string.Join(", ", attendeeNames),
+                        Agency: project.ClientLabel, Activity: "Meeting", AttendeeNames: attendeeNames));
                 }
-                foreach (var action in (meeting.Actions ?? []).Where(a => !a.Done))
+                foreach (var action in (meeting.Actions ?? []).Where(a => !a.Done
+                    && (viewer is not { Role: DemoRole.Accountant } || a.OwnerId == viewer.PersonId)))
                 {
                     items.Add(new MyDayItem(project.Id, project.Title, action.Title, action.Due,
                         DueBucket(action.Due, today), MeetingId: meeting.Id, MeetingActionId: action.Id,
@@ -208,7 +218,7 @@ internal sealed partial class DemoStore
         }
 
         var filtered = items.Where(item =>
-            (string.IsNullOrWhiteSpace(personFilter) || item.PersonName.Contains(personFilter, StringComparison.OrdinalIgnoreCase))
+            (string.IsNullOrWhiteSpace(personFilter) || item.FilterPeople.Contains(personFilter, StringComparer.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(projectFilter) || item.ProjectTitle.Equals(projectFilter, StringComparison.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(agencyFilter) || item.Agency.Equals(agencyFilter, StringComparison.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(activityFilter) || item.Activity.Equals(activityFilter, StringComparison.OrdinalIgnoreCase)));

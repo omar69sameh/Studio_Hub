@@ -60,19 +60,24 @@ public partial class MainWindow
     private void LoadMyDay()
     {
         var today = DemoStore.CairoToday();
+        if (AgendaPeriod.Items.Count == 0)
+        {
+            AgendaPeriod.ItemsSource = new[] { "All dates", "Today", "This week", "Upcoming", "Overdue" };
+            AgendaPeriod.SelectedIndex = 0;
+        }
         bool isManagement = account.Role is DemoRole.Admin or DemoRole.Accountant;
         AgendaFiltersPanel.Visibility = VisibleWhen(isManagement);
 
         MyDayItem[] items;
         if (isManagement)
         {
-            var allItems = store.StudioAgenda(today);
+            var allItems = store.StudioAgenda(today, viewer: account);
             if (!updatingAgendaFilters)
             {
                 updatingAgendaFilters = true;
                 try
                 {
-                    PopulateAgendaFilter(AgendaPersonFilter, allItems.Select(i => i.PersonName));
+                    PopulateAgendaFilter(AgendaPersonFilter, allItems.SelectMany(i => i.FilterPeople));
                     PopulateAgendaFilter(AgendaProjectFilter, allItems.Select(i => i.ProjectTitle));
                     PopulateAgendaFilter(AgendaAgencyFilter, allItems.Select(i => i.Agency));
                     PopulateAgendaFilter(AgendaActivityFilter, allItems.Select(i => i.Activity));
@@ -88,18 +93,45 @@ public partial class MainWindow
                 SelectedAgendaFilter(AgendaPersonFilter),
                 SelectedAgendaFilter(AgendaProjectFilter),
                 SelectedAgendaFilter(AgendaAgencyFilter),
-                SelectedAgendaFilter(AgendaActivityFilter));
+                SelectedAgendaFilter(AgendaActivityFilter), account);
         }
         else
         {
             items = store.MyDayFor(account, today);
         }
 
+        if (AgendaCalendarToggle.IsChecked == true && AgendaCalendar.SelectedDate is DateTime date)
+            items = items.Where(item => item.Due == DateOnly.FromDateTime(date)).ToArray();
+        else if (SelectedAgendaFilter(AgendaPeriod) is string period && period != "All dates")
+            items = items.Where(item => item.When == period || period == "This week" && item.When == "Today").ToArray();
+
         MyDayDate.Text = (isManagement ? "Studio Agenda · " : "") + today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
         MyDayGrid.ItemsSource = items;
         MyDayGrid.SelectedIndex = items.Length > 0 ? 0 : -1;
         MyDayGrid.Visibility = VisibleWhen(items.Length > 0);
         MyDayEmpty.Visibility = VisibleWhen(items.Length == 0);
+    }
+
+    private void AgendaCalendarChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+        bool calendar = AgendaCalendarToggle.IsChecked == true;
+        AgendaCalendar.Visibility = VisibleWhen(calendar);
+        AgendaPeriod.IsEnabled = !calendar;
+        if (calendar && AgendaCalendar.SelectedDate is null)
+        {
+            var today = DemoStore.CairoToday().ToDateTime(TimeOnly.MinValue);
+            AgendaCalendar.DisplayDate = today;
+            AgendaCalendar.SelectedDate = today;
+        }
+        LoadMyDay();
+    }
+
+    private void AgendaCalendarDateChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded)
+            LoadMyDay();
     }
 
     private static void PopulateAgendaFilter(ComboBox box, IEnumerable<string> values)
@@ -150,16 +182,50 @@ public partial class MainWindow
             {
                 if (item.MeetingId is Guid meetingId)
                     return OpenMeeting(meetingId, item.MeetingActionId);
+                if (account.Role == DemoRole.Accountant)
+                {
+                    var project = store.Projects.FirstOrDefault(row => row.Id == item.ProjectId);
+                    if (project is null)
+                        return "This project is unavailable.";
+                    AccountingNav.IsChecked = true;
+                    AccountingMonthBox.SelectedItem = StartOfMonth(project.Received);
+                    LoadAccountingProjects(project.Id);
+                    return "";
+                }
                 if (account.Role == DemoRole.Admin)
                 {
+                    if (item.CreativeVersion.HasValue || item.Activity == "Creative handoff")
+                    {
+                        CreativeNav.IsChecked = true;
+                        LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
+                        return "";
+                    }
                     ProjectsNav.IsChecked = true;
                     RefreshAssignmentProjects(item.ProjectId);
+                    if (item.CheckupVersion is int checkupVersion)
+                    {
+                        OpenAdminProjectTab(AdminCheckupSection);
+                        AdminCheckupBox.SelectedItem = AdminCheckupBox.Items.OfType<ProjectCheckup>()
+                            .FirstOrDefault(checkup => checkup.CheckpointId == item.CheckpointId && checkup.Version == checkupVersion);
+                    }
+                    else if (item.CheckpointId is Guid checkpointId)
+                    {
+                        OpenAdminProjectTab(CheckpointSchedulePanel);
+                        CheckpointGrid.SelectedItem = CheckpointGrid.Items.OfType<CheckpointRow>()
+                            .FirstOrDefault(row => row.Checkpoint.Id == checkpointId);
+                    }
+                    else if (item.FinalVersion is int finalVersion)
+                    {
+                        OpenAdminProjectTab(AdminFinalSection);
+                        AdminVersionBox.SelectedItem = AdminVersionBox.Items.OfType<FinalSubmission>()
+                            .FirstOrDefault(submission => submission.Version == finalVersion);
+                    }
                     return "";
                 }
                 if (account.Role is DemoRole.Creative or DemoRole.Reviewer)
                 {
                     CreativeNav.IsChecked = true;
-                    LoadCreativeWorkspace(item.ProjectId);
+                    LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
                     return "";
                 }
                 var status = OpenDesignerProject(item.ProjectId, item.CheckpointId, null, item.CheckpointId.HasValue);

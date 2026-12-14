@@ -12,14 +12,14 @@ public sealed record AttendanceRecord(
     DateTimeOffset? DepartureAt)
 {
     public string DateLabel => Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public string ArrivalLabel => ArrivalAt?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
-    public string DepartureLabel => DepartureAt?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
+    public string ArrivalLabel => ArrivalAt?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
+    public string DepartureLabel => DepartureAt?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
 
     public TimeSpan LateDuration(TimeOnly shiftStart)
     {
         if (ArrivalAt is not DateTimeOffset arrival)
             return TimeSpan.Zero;
-        var localTime = TimeOnly.FromDateTime(arrival.LocalDateTime);
+        var localTime = TimeOnly.FromDateTime(arrival.DateTime);
         return localTime > shiftStart ? localTime - shiftStart : TimeSpan.Zero;
     }
 }
@@ -67,13 +67,13 @@ internal sealed partial class DemoStore
 
     internal AttendanceRecord RecordArrival(DemoAccount actor, DateTimeOffset? timestamp = null)
     {
-        var now = (timestamp ?? DateTimeOffset.Now).ToLocalTime();
-        var today = DateOnly.FromDateTime(now.LocalDateTime);
+        var now = AtSecond(timestamp ?? DateTimeOffset.Now);
+        var today = DateOnly.FromDateTime(now.DateTime);
         var list = Attendance.ToList();
         int idx = list.FindIndex(r => r.PersonId == actor.PersonId && r.Date == today);
 
         if (idx >= 0 && list[idx].ArrivalAt is DateTimeOffset existing)
-            throw new ArgumentException($"Arrival already recorded today at {existing.ToLocalTime():HH:mm:ss}.");
+            throw new ArgumentException($"Arrival already recorded today at {existing:HH:mm:ss}.");
 
         var updated = idx >= 0
             ? list[idx] with { ArrivalAt = now }
@@ -90,15 +90,17 @@ internal sealed partial class DemoStore
 
     internal AttendanceRecord RecordDeparture(DemoAccount actor, DateTimeOffset? timestamp = null)
     {
-        var now = (timestamp ?? DateTimeOffset.Now).ToLocalTime();
-        var today = DateOnly.FromDateTime(now.LocalDateTime);
+        var now = AtSecond(timestamp ?? DateTimeOffset.Now);
+        var today = DateOnly.FromDateTime(now.DateTime);
         var list = Attendance.ToList();
         int idx = list.FindIndex(r => r.PersonId == actor.PersonId && r.Date == today);
 
-        if (idx < 0 || list[idx].ArrivalAt is null)
+        if (idx < 0 || list[idx].ArrivalAt is not DateTimeOffset arrival)
             throw new ArgumentException("Record your arrival before recording departure.");
         if (list[idx].DepartureAt is DateTimeOffset existing)
-            throw new ArgumentException($"Departure already recorded today at {existing.ToLocalTime():HH:mm:ss}.");
+            throw new ArgumentException($"Departure already recorded today at {existing:HH:mm:ss}.");
+        if (now < arrival)
+            throw new ArgumentException("Departure cannot be earlier than arrival. Check the computer clock.");
 
         var updated = list[idx] with { DepartureAt = now };
         list[idx] = updated;
@@ -106,11 +108,18 @@ internal sealed partial class DemoStore
         return updated;
     }
 
-    internal MonthlyAttendanceRow[] MonthlyAttendanceSummary(int year, int month, TimeOnly? shiftStart = null)
+    private static DateTimeOffset AtSecond(DateTimeOffset time) =>
+        time.AddTicks(-(time.Ticks % TimeSpan.TicksPerSecond));
+
+    internal static readonly IReadOnlySet<DayOfWeek> DefaultAttendanceDays = new HashSet<DayOfWeek>
     {
-        var startOfDay = shiftStart ?? DefaultShiftStart;
-        var monthStart = new DateOnly(year, month, 1);
-        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday
+    };
+
+    internal AttendanceReport BuildAttendanceReport(DateOnly month, TimeOnly shiftStart, IReadOnlySet<DayOfWeek> workdays)
+    {
+        var monthStart = new DateOnly(month.Year, month.Month, 1);
+        var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(month.Year, month.Month) - 1);
 
         // Combine Team profiles + DemoAccount examples so every team member appears
         var people = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -122,27 +131,34 @@ internal sealed partial class DemoStore
             people.TryAdd(record.PersonId, record.PersonName);
 
         var rows = new List<MonthlyAttendanceRow>();
+        var details = new List<AttendanceReportDay>();
+        var logs = MonthlyAttendanceLogs(month.Year, month.Month).ToLookup(record => record.PersonId);
         foreach (var (personId, personName) in people.OrderBy(p => p.Value, StringComparer.OrdinalIgnoreCase))
         {
-            var monthRecords = Attendance
-                .Where(r => r.PersonId == personId && r.Date >= monthStart && r.Date <= monthEnd)
-                .ToArray();
-
-            int daysPresent = monthRecords.Count(r => r.ArrivalAt.HasValue);
-            var lateSpans = monthRecords.Select(r => r.LateDuration(startOfDay)).Where(span => span > TimeSpan.Zero).ToArray();
-            int daysLate = lateSpans.Length;
-            var totalLate = TimeSpan.FromTicks(lateSpans.Sum(span => span.Ticks));
-            int daysOff = CountDaysOffInMonth(personId, monthStart, monthEnd);
-
-            rows.Add(new MonthlyAttendanceRow(personId, personName, daysPresent, daysOff, daysLate, totalLate));
+            var records = logs[personId].ToDictionary(record => record.Date);
+            var leave = DaysOffInMonth(personId, monthStart, monthEnd);
+            var days = records.Keys.Concat(leave.Where(date => workdays.Contains(date.DayOfWeek))).Distinct().Order();
+            var personDays = days.Select(date =>
+            {
+                var record = records.GetValueOrDefault(date);
+                bool scheduled = workdays.Contains(date.DayOfWeek);
+                bool dayOff = scheduled && leave.Contains(date);
+                var late = scheduled && !dayOff ? record?.LateDuration(shiftStart) : null;
+                return new AttendanceReportDay(personId, personName, date, record?.ArrivalAt, record?.DepartureAt,
+                    scheduled, dayOff, late);
+            }).ToArray();
+            details.AddRange(personDays);
+            rows.Add(new(personId, personName, personDays.Count(day => day.Arrival.HasValue),
+                personDays.Count(day => day.DayOff), personDays.Count(day => day.Late > TimeSpan.Zero),
+                TimeSpan.FromTicks(personDays.Sum(day => day.Late?.Ticks ?? 0))));
         }
-        return rows.ToArray();
+        return new(monthStart, shiftStart, workdays, rows.ToArray(), details.ToArray());
     }
 
     internal AttendanceRecord[] MonthlyAttendanceLogs(int year, int month)
     {
         var monthStart = new DateOnly(year, month, 1);
-        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(year, month) - 1);
         return Attendance
             .Where(r => r.Date >= monthStart && r.Date <= monthEnd)
             .OrderBy(r => r.Date)
@@ -150,13 +166,13 @@ internal sealed partial class DemoStore
             .ToArray();
     }
 
-    private int CountDaysOffInMonth(string personId, DateOnly monthStart, DateOnly monthEnd)
+    private HashSet<DateOnly> DaysOffInMonth(string personId, DateOnly monthStart, DateOnly monthEnd)
     {
+        var days = new HashSet<DateOnly>();
         var person = Team.FirstOrDefault(p => p.Id == personId);
         if (person is null)
-            return 0;
+            return days;
 
-        var days = new HashSet<DateOnly>();
         foreach (var leave in person.Leave ?? [])
             AddRangeDays(days, leave.From, leave.Through, monthStart, monthEnd);
         foreach (var req in person.LeaveRequests ?? [])
@@ -164,14 +180,20 @@ internal sealed partial class DemoStore
             if (req.Approved is true)
                 AddRangeDays(days, req.From, req.Through, monthStart, monthEnd);
         }
-        return days.Count;
+        return days;
     }
 
     private static void AddRangeDays(HashSet<DateOnly> target, DateOnly from, DateOnly through, DateOnly min, DateOnly max)
     {
         var start = from < min ? min : from;
         var end = through > max ? max : through;
-        for (var d = start; d <= end; d = d.AddDays(1))
-            target.Add(d);
+        for (int day = start.DayNumber; day <= end.DayNumber; day++)
+            target.Add(DateOnly.FromDayNumber(day));
     }
 }
+
+internal sealed record AttendanceReport(DateOnly Month, TimeOnly ShiftStart, IReadOnlySet<DayOfWeek> Workdays,
+    MonthlyAttendanceRow[] Summary, AttendanceReportDay[] Days);
+
+internal sealed record AttendanceReportDay(string PersonId, string PersonName, DateOnly Date, DateTimeOffset? Arrival,
+    DateTimeOffset? Departure, bool Scheduled, bool DayOff, TimeSpan? Late);

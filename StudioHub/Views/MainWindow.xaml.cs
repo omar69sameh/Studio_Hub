@@ -42,6 +42,11 @@ public partial class MainWindow : Window
         MyDayNav.Content = account.Role is DemoRole.Admin or DemoRole.Accountant ? "Studio Agenda" : "My Day";
         AccountingNav.Visibility = VisibleWhen(account.Role == DemoRole.Accountant);
         RefreshAttendanceStatus();
+        var attendanceClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        attendanceClock.Tick += (_, _) => RefreshAttendanceStatus();
+        Activated += (_, _) => RefreshAttendanceStatus();
+        Closed += (_, _) => attendanceClock.Stop();
+        attendanceClock.Start();
 
         if (account.Role is DemoRole.Admin or DemoRole.Designer)
             OllamaChat.WarmupInBackground();
@@ -141,11 +146,11 @@ public partial class MainWindow : Window
             {
                 store.EnsureCheckupReminders(account.Name);
                 LoadNotifications();
-                if (sender == MyDayNav)
-                    LoadMyDay();
                 return "";
             });
         }
+        if (sender == MyDayNav)
+            LoadMyDay();
         if (sender == IntakeNav && AssignmentStep.IsChecked == true)
         {
             LoadAdviserProject((AssignmentProject.SelectedItem as Project)?.Id);

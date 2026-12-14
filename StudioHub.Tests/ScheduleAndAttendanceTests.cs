@@ -1,5 +1,6 @@
 using System.IO;
-using System.Text;
+using System.IO.Compression;
+using System.Xml.Linq;
 using Xunit;
 
 namespace StudioHub.Tests;
@@ -72,7 +73,7 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
     }
 
     [Fact]
-    public void MonthlyAttendanceSummary_AndCsv_ComputeDaysOffDaysLateAndHoursLate()
+    public void MonthlyAttendanceWorkbook_UsesScheduledDaysAndPreservesTypedDatesAndTimes()
     {
         using var store = new DemoStore(storePath);
         var admin = DemoAccount.Find("admin@studiohub.example")!;
@@ -83,25 +84,35 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         store.RecordArrival(designer, new DateTimeOffset(2026, 12, 2, 11, 30, 0, TimeSpan.FromHours(2)));
         store.RecordArrival(designer, new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.FromHours(2)));
 
-        // Approved leave of 2 days in December 2026
-        var req = store.RequestLeave(designer, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 11),
+        var req = store.RequestLeave(designer, new DateOnly(2026, 12, 9), new DateOnly(2026, 12, 11),
             "Family trip", new BriefAttachment("note.txt", [1, 2, 3]));
         store.DecideLeave(admin, req.Id, true, "Approved");
+        store.RecordArrival(designer, new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.FromHours(2)));
+        store.RecordArrival(designer, new DateTimeOffset(2026, 12, 11, 15, 0, 0, TimeSpan.FromHours(2)));
 
-        var summary = store.MonthlyAttendanceSummary(2026, 12);
-        var mariam = summary.Single(r => r.PersonId == designer.PersonId);
-        Assert.Equal(3, mariam.DaysPresent);
+        var report = store.BuildAttendanceReport(new DateOnly(2026, 12, 18), new TimeOnly(10, 0), DemoStore.DefaultAttendanceDays);
+        var mariam = report.Summary.Single(r => r.PersonId == designer.PersonId);
+        Assert.Equal(5, mariam.DaysPresent);
         Assert.Equal(2, mariam.DaysOff);
         Assert.Equal(2, mariam.DaysLate);
         Assert.Equal(2.00, mariam.HoursLate);
         Assert.Equal("02:00:00", mariam.LateFormatted);
 
-        string csvPath = Path.Combine(tempDir, "attendance.csv");
-        AttendanceCsv.Write(csvPath, 2026, 12, summary, store.MonthlyAttendanceLogs(2026, 12));
-        string csv = File.ReadAllText(csvPath, Encoding.UTF8);
-
-        Assert.Contains("Person ID,Team member,Month,Days present,Days off,Days late,Hours late,Late duration (HH:mm:ss)", csv);
-        Assert.Contains("\"Mariam\",\"2026-12\",3,2,2,2.00,\"02:00:00\"", csv);
-        Assert.Contains("\"11:30:00\"", csv);
+        string workbook = Path.Combine(tempDir, "attendance.xlsx");
+        AttendanceWorkbook.Write(workbook, report);
+        AttendanceWorkbook.Write(workbook, report);
+        using var archive = ZipFile.OpenRead(workbook);
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        using var summary = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var cells = XDocument.Load(summary).Descendants(ns + "row")
+            .Single(row => row.Elements().First().Value == designer.PersonId).Elements().ToArray();
+        Assert.Equal("Mariam", cells[1].Value);
+        Assert.Equal("2", cells[3].Value);
+        Assert.Equal("2", cells[4].Value);
+        Assert.Equal("2", cells[5].Value);
+        Assert.Equal("4", cells[6].Attribute("s")?.Value);
+        using var daily = archive.GetEntry("xl/worksheets/sheet2.xml")!.Open();
+        Assert.Contains(XDocument.Load(daily).Descendants(ns + "c"),
+            cell => cell.Attribute("s")?.Value == "3" && cell.Element(ns + "v") is not null);
     }
 }

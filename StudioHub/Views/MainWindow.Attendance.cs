@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 
 namespace StudioHub;
@@ -33,28 +35,78 @@ public partial class MainWindow
         return $"Departure recorded at {record.DepartureLabel} (local time).";
     });
 
-    private void ExportAttendanceCsv(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void ExportAttendanceWorkbook(object sender, RoutedEventArgs e) => TryAction(() =>
     {
         if (account.Role is not (DemoRole.Admin or DemoRole.Accountant))
             throw new ArgumentException("Only Admin or Accountant can export the monthly attendance sheet.");
 
         var month = account.Role == DemoRole.Accountant && AccountingMonthBox.SelectedItem is DateOnly selectedMonth
             ? selectedMonth
-            : StartOfMonth(DemoStore.CairoToday());
-
-        var summary = store.MonthlyAttendanceSummary(month.Year, month.Month);
-        var logs = store.MonthlyAttendanceLogs(month.Year, month.Month);
-
+            : StartOfMonth(DateOnly.FromDateTime(DateTime.Now));
+        var report = ChooseAttendanceReport(month);
+        if (report is null)
+            return "";
         var picker = new SaveFileDialog
         {
-            Title = "Save monthly attendance Excel sheet (CSV)",
-            Filter = "CSV (Excel) (*.csv)|*.csv",
-            FileName = $"studiohub-attendance-{month:yyyy-MM}.csv"
+            Title = "Save monthly attendance workbook",
+            Filter = "Excel workbook (*.xlsx)|*.xlsx",
+            FileName = $"studiohub-attendance-{report.Month:yyyy-MM}.xlsx"
         };
         if (picker.ShowDialog(this) != true)
             return "";
 
-        AttendanceCsv.Write(picker.FileName, month.Year, month.Month, summary, logs);
-        return $"Saved attendance sheet for {month:MMMM yyyy} ({summary.Length} team members).";
+        AttendanceWorkbook.Write(picker.FileName, report);
+        return $"Saved attendance for {report.Month:MMMM yyyy} ({report.Summary.Length} team members).";
     });
+
+    private AttendanceReport? ChooseAttendanceReport(DateOnly initialMonth)
+    {
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        var window = new Window
+        {
+            Title = "Monthly attendance",
+            Owner = this,
+            Width = 470,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = panel
+        };
+        var date = new CalendarDatePicker { Date = initialMonth };
+        var start = new TextBox { Text = DemoStore.DefaultShiftStart.ToString("HH:mm", CultureInfo.InvariantCulture) };
+        panel.Children.Add(new Label { Content = "Choose a date in the report month", Target = date });
+        panel.Children.Add(date);
+        panel.Children.Add(new Label { Content = "Scheduled arrival (24-hour HH:mm)", Target = start });
+        panel.Children.Add(start);
+        panel.Children.Add(new Label { Content = "Scheduled workdays" });
+        var weekdays = new WrapPanel();
+        var choices = Enum.GetValues<DayOfWeek>().Select(day => new CheckBox
+        {
+            Content = day.ToString()[..3],
+            Tag = day,
+            IsChecked = DemoStore.DefaultAttendanceDays.Contains(day),
+            Margin = new Thickness(0, 4, 9, 6)
+        }).ToArray();
+        foreach (var choice in choices)
+            weekdays.Children.Add(choice);
+        panel.Children.Add(weekdays);
+        var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(feedback);
+        var export = new Button { Content = "Export Excel…", IsDefault = true, Margin = new Thickness(0, 10, 0, 0) };
+        panel.Children.Add(export);
+        AttendanceReport? result = null;
+        export.Click += (_, _) =>
+        {
+            var workdays = choices.Where(choice => choice.IsChecked == true).Select(choice => (DayOfWeek)choice.Tag).ToHashSet();
+            if (date.Date is not DateOnly dayInMonth || !TimeOnly.TryParseExact(start.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var shift) || workdays.Count == 0)
+            {
+                feedback.Text = "Choose a month, enter a valid 24-hour arrival time and select at least one workday.";
+                return;
+            }
+            result = store.BuildAttendanceReport(dayInMonth, shift, workdays);
+            window.DialogResult = true;
+        };
+        return window.ShowDialog() == true ? result : null;
+    }
 }

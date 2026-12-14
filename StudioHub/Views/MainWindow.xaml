@@ -568,6 +568,14 @@
                     <Border x:Name="MyDayPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="MyDayDate" Style="{StaticResource SectionTitle}"/>
+                            <WrapPanel Margin="0,0,0,8">
+                                <Label Content="_Period" Target="{Binding ElementName=AgendaPeriod}" />
+                                <ComboBox x:Name="AgendaPeriod" Width="130" SelectionChanged="AgendaFilterChanged"/>
+                                <CheckBox x:Name="AgendaCalendarToggle" Content="Calendar" VerticalAlignment="Center"
+                                          Margin="12,0,0,0" Checked="AgendaCalendarChanged" Unchecked="AgendaCalendarChanged"/>
+                            </WrapPanel>
+                            <Calendar x:Name="AgendaCalendar" HorizontalAlignment="Left" Visibility="Collapsed"
+                                      SelectedDatesChanged="AgendaCalendarDateChanged" Margin="0,0,0,10"/>
                             <WrapPanel x:Name="AgendaFiltersPanel" Visibility="Collapsed" Margin="0,0,0,10">
                                 <StackPanel Margin="0,0,10,6" Width="140">
                                     <Label Content="_Person" Target="{Binding ElementName=AgendaPersonFilter}"/>
@@ -588,7 +596,7 @@
                                 <Button x:Name="ClearAgendaFiltersButton" Content="_Clear filters" Click="ClearAgendaFilters"
                                         VerticalAlignment="Bottom" Margin="0,0,0,6"/>
                             </WrapPanel>
-                            <TextBlock x:Name="MyDayEmpty" Text="No open meetings, actions, check-ups, or deadlines." Style="{StaticResource MutedText}"/>
+                            <TextBlock x:Name="MyDayEmpty" Text="No agenda items match this view." Style="{StaticResource MutedText}"/>
                             <DataGrid x:Name="MyDayGrid" MaxHeight="455" SelectionChanged="MyDaySelectionChanged"
                                       MouseDoubleClick="OpenMyDayRow">
                                 <DataGrid.Columns>
@@ -955,7 +963,7 @@
                             <StackPanel>
                                 <Button x:Name="NewTeamProfileButton" Content="_Add team member" Click="NewTeamProfile"
                                         Style="{StaticResource Primary}" Margin="0,0,0,8"/>
-                                <Button x:Name="AdminAttendanceCsvButton" Content="Attendance _Excel (CSV)…" Click="ExportAttendanceCsv"
+                                <Button Content="Monthly attendance _Excel…" Click="ExportAttendanceWorkbook"
                                         Margin="0,0,0,12"/>
                                 <ListBox x:Name="TeamProfilesBox" DisplayMemberPath="Label" SelectionChanged="TeamProfileChanged"
                                          AutomationProperties.Name="Team members" MaxHeight="400"/>
@@ -1229,7 +1237,7 @@
                                     </ComboBox>
                                 </StackPanel>
                                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
-                                    <Button x:Name="AccountantAttendanceCsvButton" Content="Attendance _Excel (CSV)…" Click="ExportAttendanceCsv"
+                                    <Button Content="Monthly attendance _Excel…" Click="ExportAttendanceWorkbook"
                                             Margin="0,0,8,0"/>
                                     <Button Content="_Download CSV…" Click="ExportAccountingCsv"
                                             Style="{StaticResource Primary}"/>

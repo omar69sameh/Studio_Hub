@@ -57,6 +57,12 @@ Sign in on the demo login screen with any of these sample emails (no password re
 | Reviewer | `reviewer@studiohub.example` | Creative handoffs review |
 | Accountant | `accountant@studiohub.example` | Accounting & monthly CSV export |
 
+### Studio agenda and attendance
+
+- **My Day** shows each designer, Creative team member and reviewer's own work. **Studio Agenda** lets Admin and Accounting filter the studio's schedule by person, project, agency or activity. Use the period selector for Today, This week, Upcoming or Overdue. Switch to Calendar to browse items by date. Open an item to jump to its linked project, review, check-up or meeting as your role permits.
+- Every demo account has **Arrival** and **Departure** buttons. They record one pair per person per local calendar day, using the computer's clock to the second. Mariam's Designer and Creative logins share the same person record.
+- Find **Monthly attendance Excel** in Admin's Team page or in Accounting. Select a report month, scheduled arrival time and workdays. The defaults are 10:00 and Sunday through Thursday. The workbook shows per-person totals and daily records, with local timestamps and approved leave. Lateness is measured on scheduled workdays with a recorded arrival, excluding approved leave. Days off count approved leave on selected workdays. Attendance uses the local store alongside project data.
+
 ### Isolated Demo Data
 
 By default, demo data is stored in `%LOCALAPPDATA%\StudioHubDemo\projects.json`. To run with an isolated data file:
