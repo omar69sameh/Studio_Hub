@@ -139,4 +139,42 @@ public sealed class DemoStoreIntegrationTests : IDisposable
         Assert.False(current.DesignReleased);
         Assert.False(current.IsDesignAvailableTo("Mariam"));
     }
+
+    [Fact]
+    public void Attachments_AreExternalizedToBlobDirectoryAndReloadedCleanly()
+    {
+        byte[] payload = Enumerable.Range(0, 4096).Select(i => (byte)(i % 251)).ToArray();
+        string projectId;
+
+        using (var store = new DemoStore(storePath))
+        {
+            var created = store.Create(
+                title: "Blob Storage Check",
+                client: "Nile Events",
+                region: "Egypt",
+                isFreelance: false,
+                brief: "Check externalized attachment blobs.",
+                missingDetails: "",
+                attachments: [new BriefAttachment("large.bin", payload)],
+                summary: null,
+                suggestedDeadline: null);
+            projectId = created.Id;
+        }
+
+        string json = File.ReadAllText(storePath);
+        Assert.Contains("\"BlobKey\"", json);
+        Assert.DoesNotContain(Convert.ToBase64String(payload), json);
+
+        string attachmentsDir = Path.Combine(tempDir, "attachments");
+        Assert.True(Directory.Exists(attachmentsDir));
+        Assert.NotEmpty(Directory.GetFiles(attachmentsDir, "*.bin"));
+
+        using (var reloaded = new DemoStore(storePath))
+        {
+            var project = reloaded.Projects.Single(p => p.Id == projectId);
+            Assert.Single(project.Attachments);
+            Assert.Equal("large.bin", project.Attachments[0].Name);
+            Assert.Equal(payload, project.Attachments[0].Content);
+        }
+    }
 }

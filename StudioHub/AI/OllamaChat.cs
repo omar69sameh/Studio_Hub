@@ -11,6 +11,7 @@ internal sealed class OllamaIncompleteException(string message) : InvalidOperati
 internal static class OllamaChat
 {
     private const string Model = "qwen3.5:4b";
+    private static int warmupStarted;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HttpClient Client = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
     {
@@ -18,16 +19,40 @@ internal static class OllamaChat
         Timeout = TimeSpan.FromMinutes(5)
     };
 
+    /// <summary>
+    /// Pre-loads the model into Ollama memory in the background so the first brief summary or chat is faster.
+    /// </summary>
+    internal static void WarmupInBackground()
+    {
+        if (Interlocked.Exchange(ref warmupStarted, 1) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await Client.PostAsJsonAsync("api/generate", new { model = Model, keep_alive = "10m" }, cts.Token)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ollama is optional; ignore warmup failures if the service or model is unavailable.
+            }
+        });
+    }
+
     internal static async Task<string> RequestAsync(JsonElement schema, string instructions, string text, byte[][]? pictures,
         int maxTokens, CancellationToken cancellationToken)
     {
+        int contextSize = pictures is { Length: > 0 } || text.Length > 10_000 ? 16384 : 8192;
         var request = new
         {
             model = Model,
             stream = false,
             think = false,
             format = schema,
-            options = new { temperature = 0, num_ctx = 16384, num_predict = maxTokens },
+            options = new { temperature = 0, num_ctx = contextSize, num_predict = maxTokens },
             messages = new[] { new RequestMessage("system", instructions), new RequestMessage("user", text, pictures) }
         };
         using var response = await Client.PostAsJsonAsync("api/chat", request, cancellationToken).ConfigureAwait(false);

@@ -154,6 +154,7 @@ internal sealed partial class DemoStore : IDisposable
     private static readonly TimeZoneInfo Cairo = TimeZoneInfo.FindSystemTimeZoneById("Egypt Standard Time");
     private readonly string filePath;
     private readonly FileStream lockFile;
+    private readonly JsonSerializerOptions projectJsonOptions;
 
     internal static string DefaultPath => Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is { Length: > 0 } overridePath
         ? Path.GetFullPath(overridePath)
@@ -164,6 +165,8 @@ internal sealed partial class DemoStore : IDisposable
     internal DemoStore(string filePath)
     {
         this.filePath = filePath;
+        projectJsonOptions = new JsonSerializerOptions(JsonOptions);
+        projectJsonOptions.Converters.Add(new BriefAttachmentJsonConverter(new AttachmentBlobStore(filePath)));
         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
         lockFile = File.Open(filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
@@ -171,7 +174,7 @@ internal sealed partial class DemoStore : IDisposable
             if (File.Exists(filePath))
             {
                 using var data = File.OpenRead(filePath);
-                Projects = JsonSerializer.Deserialize<List<Project>>(data, JsonOptions)
+                Projects = JsonSerializer.Deserialize<List<Project>>(data, projectJsonOptions)
                     ?? throw new InvalidDataException("The demo data file is empty.");
             }
             else
@@ -494,17 +497,17 @@ internal sealed partial class DemoStore : IDisposable
 
     private void Save(IReadOnlyList<Project> projects)
     {
-        WriteData(filePath, projects);
+        WriteData(filePath, projects, projectJsonOptions);
         Projects = projects;
     }
 
-    private static void WriteData<T>(string path, T value)
+    private static void WriteData<T>(string path, T value, JsonSerializerOptions? options = null)
     {
         string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var data = File.Create(tempPath))
-                JsonSerializer.Serialize(data, value, JsonOptions);
+                JsonSerializer.Serialize(data, value, options ?? JsonOptions);
             File.Move(tempPath, path, overwrite: true);
         }
         finally

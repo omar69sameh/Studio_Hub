@@ -41,6 +41,9 @@ public partial class MainWindow : Window
         MyDayNav.Visibility = DesignerNav.Visibility;
         AccountingNav.Visibility = VisibleWhen(account.Role == DemoRole.Accountant);
 
+        if (account.Role is DemoRole.Admin or DemoRole.Designer)
+            OllamaChat.WarmupInBackground();
+
         switch (account.Role)
         {
             case DemoRole.Admin:
