@@ -63,6 +63,13 @@ Sign in on the demo login screen with any of these sample emails (no password re
 - Every demo account has **Arrival** and **Departure** buttons. They record one pair per person per local calendar day, using the computer's clock to the second. Mariam's Designer and Creative logins share the same person record.
 - Find **Monthly attendance Excel** in Admin's Team page or in Accounting. Select a report month, scheduled arrival time and workdays. The defaults are 10:00 and Sunday through Thursday. The workbook shows per-person totals and daily records, with local timestamps and approved leave. Lateness is measured on scheduled workdays with a recorded arrival, excluding approved leave. Days off count approved leave on selected workdays. Attendance uses the local store alongside project data.
 
+### Quotations, transactions and monthly reports
+
+- In **Accounting**, select a project and open **Finance records**. Create and revise itemized quotations, record invoices, and enter dated payments, refunds or credits. A new accepted quotation replaces the prior accepted fee. Corrections void a record with a reason and retain the original entry. Each project uses its saved currency.
+- Existing fee and paid amounts carry over as opening figures. Dated collections exclude those undated amounts. Use **Monthly reports** in Accounting for intake, delivery, quotations, invoices, collections and balances by currency.
+- Admin's **Monthly reports** covers the agency pipeline, team participation and KPIs. Choose filters and an as-of date, open a project from a detail row, or record a dated hold. Export CSV or freeze a snapshot. To incorporate a later correction, open the previous snapshot and save a revision with a reason. Ollama can draft an explanation of the calculated results.
+- The demo stores finance records and reports locally. The Feature 7 deliverables checklist is deferred.
+
 ### Isolated Demo Data
 
 By default, demo data is stored in `%LOCALAPPDATA%\StudioHubDemo\projects.json`. To run with an isolated data file:

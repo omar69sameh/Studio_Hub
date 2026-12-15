@@ -7,6 +7,26 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
+    public void Accountant_CanOpenMonthlyReportsAndFinanceRecords()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("accountant@studiohub.example");
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav"))!.AsButton().Invoke();
+        Window WaitForDialog(string title) => Retry.WhileNull(() =>
+            main.ModalWindows.FirstOrDefault(dialog => dialog.Title.StartsWith(title, StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(8)).Result ?? throw new InvalidOperationException(
+                $"Dialog {title} did not open. {main.FindFirstDescendant(cf => cf.ByAutomationId("StatusText"))?.Name}");
+        var report = WaitForDialog("Monthly reports");
+        Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("Run report")));
+        report.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("FinanceRecordsButton"))!.AsButton().Invoke();
+        var records = WaitForDialog("Finance records");
+        Assert.NotNull(records.FindFirstDescendant(cf => cf.ByName("Record transaction…")));
+        records.Close();
+    }
+
+    [Fact]
     public void LoginWindow_InvalidAndUnknownEmails_ShowValidationErrors()
     {
         using var session = new StudioHubAppSession();

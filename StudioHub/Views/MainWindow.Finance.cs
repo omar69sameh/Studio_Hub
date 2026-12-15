@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+
+namespace StudioHub;
+
+public partial class MainWindow
+{
+    private sealed record FinanceRow(Guid Id, string Type, string Reference, string Date, string Amount,
+        string Status, string Details, BriefAttachment? Attachment = null);
+
+    private void OpenFinanceRecords(object sender, RoutedEventArgs e) => TryAction(() =>
+    {
+        if (account.Role != DemoRole.Accountant || AccountingGrid.SelectedItem is not Project selected)
+            throw new ArgumentException("Select an Accounting project.");
+        string id = selected.Id;
+        Project Project() => store.Projects.First(project => project.Id == id);
+        var window = WorkspaceWindow($"Finance records · {id}", 900, 595);
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        window.Content = panel;
+        var balance = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+        panel.Children.Add(balance);
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, MaxHeight = 270, MinHeight = 115 };
+        foreach (string name in new[] { "Type", "Reference", "Date", "Amount", "Status" })
+            grid.Columns.Add(new DataGridTextColumn { Header = name, Binding = new System.Windows.Data.Binding(name), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        panel.Children.Add(grid);
+        var details = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 125,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 9, 0, 0) };
+        panel.Children.Add(details);
+        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        panel.Children.Add(actions);
+        var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(notice);
+
+        void Refresh()
+        {
+            var project = Project();
+            string currency = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
+            decimal opening = project.Finance?.OpeningPaid ?? project.PaidAmount ?? 0m;
+            balance.Text = $"{project.Title}\n{currency}  ·  Fee {project.FeeLabel}  ·  Paid {project.PaidLabel}  ·  Credits {project.EffectiveCredits:N2}  ·  Balance {project.RemainingLabel}\nUndated opening payment {opening:N2}";
+            grid.ItemsSource = FinanceRows(project);
+        }
+
+        void Action(string label, Action callback)
+        {
+            var button = WorkspaceButton(label);
+            button.Click += (_, _) =>
+            {
+                try { notice.Text = ""; callback(); }
+                catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException) { notice.Text = error.Message; }
+            };
+            actions.Children.Add(button);
+        }
+
+        var projectRows = grid;
+        FinanceRow Selected() => projectRows.SelectedItem as FinanceRow ?? throw new ArgumentException("Select a record.");
+        grid.SelectionChanged += (_, _) => details.Text = (grid.SelectedItem as FinanceRow)?.Details ?? "";
+        Action("New quotation…", () => { EditQuotation(window, Project(), null); Refresh(); });
+        Action("New invoice…", () => { EditInvoice(window, Project()); Refresh(); });
+        Action("Record transaction…", () => { EditTransaction(window, Project()); Refresh(); });
+        Action("Revise quotation…", () =>
+        {
+            var quote = Project().Finance?.Quotations.FirstOrDefault(row => row.Id == Selected().Id)
+                ?? throw new ArgumentException("Select a quotation to revise.");
+            EditQuotation(window, Project(), quote);
+            Refresh();
+        });
+        Action("Quotation status…", () =>
+        {
+            var quote = Project().Finance?.Quotations.FirstOrDefault(row => row.Id == Selected().Id)
+                ?? throw new ArgumentException("Select a quotation.");
+            ChangeQuoteStatus(window, Project(), quote);
+            Refresh();
+        });
+        Action("Void record…", () =>
+        {
+            var selectedRow = Selected();
+            WorkspaceForm(window, "Void finance record", form =>
+            {
+                var reason = FormText(form, "Correction reason");
+                return () => store.VoidFinanceEntry(account, id, selectedRow.Id, reason.Text);
+            });
+            Refresh();
+        });
+        Action("Save attachment…", () =>
+        {
+            var file = Selected().Attachment ?? throw new ArgumentException("This record has no attachment.");
+            var picker = new SaveFileDialog { FileName = Path.GetFileName(file.Name) };
+            if (picker.ShowDialog(window) == true)
+                File.WriteAllBytes(picker.FileName, file.Content);
+        });
+        Refresh();
+        window.ShowDialog();
+        LoadAccountingProjects(id);
+        return "";
+    });
+
+    private static FinanceRow[] FinanceRows(Project project)
+    {
+        if (project.Finance is not { } finance)
+            return [];
+        var quotes = finance.Quotations.Select(quote => new FinanceRow(quote.Id, "Quotation", $"{quote.Number} v{quote.Version}",
+            $"{quote.Date:yyyy-MM-dd}", $"{quote.Total:N2} {quote.Currency}", quote.Status.ToString(),
+            $"{quote.Client}\n{quote.Scope}\n" + string.Join("\n", quote.Lines.Select(line =>
+                $"{line.Description} × {line.Quantity} @ {line.UnitPrice:N2}")) + $"\nValid through {quote.ValidThrough:yyyy-MM-dd}\n" +
+                string.Join(" · ", quote.History.Select(change => $"{change.Status} {change.Date:yyyy-MM-dd}")), quote.Document));
+        var invoices = finance.Invoices.Select(invoice =>
+        {
+            var paid = finance.Payments.Where(payment => payment.InvoiceId == invoice.Id && payment.Void is null).Sum(payment => payment.Cash + payment.Credit);
+            var remaining = invoice.Amount - paid;
+            return new FinanceRow(invoice.Id, "Invoice", invoice.Number, $"{invoice.Date:yyyy-MM-dd}",
+                $"{invoice.Amount:N2} {invoice.Currency}", invoice.Void is not null ? "Voided" : remaining < 0 ? "Overpaid"
+                    : remaining == 0 ? "Settled" : invoice.Due < DemoStore.CairoToday() ? "Overdue" : "Open",
+                $"Due {invoice.Due:yyyy-MM-dd} · Applied {paid:N2} · Balance {remaining:N2}\n{invoice.Note}\n{CorrectionText(invoice.Void)}");
+        });
+        var payments = finance.Payments.Select(entry => new FinanceRow(entry.Id, entry.Kind.ToString(), entry.Reference,
+            $"{entry.Date:yyyy-MM-dd}", $"{entry.Amount:N2} {entry.Currency}", entry.Void is null ? "Recorded" : "Voided",
+            $"{finance.Invoices.FirstOrDefault(invoice => invoice.Id == entry.InvoiceId)?.Number ?? "Project entry"}\n{entry.Note}\n{CorrectionText(entry.Void)}", entry.Receipt));
+        return quotes.Concat(invoices).Concat(payments).OrderByDescending(row => row.Date).ToArray();
+    }
+
+    private static string CorrectionText(FinanceCorrection? correction) => correction is null ? "" :
+        $"Voided {correction.Date:yyyy-MM-dd} by {DemoAccount.PersonName(correction.RecordedBy)} · {correction.Reason}";
+
+    private void EditQuotation(Window owner, Project project, ProjectQuotation? previous) =>
+        WorkspaceForm(owner, previous is null ? "New quotation" : "Revise quotation", panel =>
+        {
+            var number = FormText(panel, "Quotation number", previous?.Number ?? "");
+            number.IsReadOnly = previous is not null;
+            var date = FormDate(panel, "Quotation date", DemoStore.CairoToday());
+            var valid = FormDate(panel, "Valid through (optional)", previous?.ValidThrough);
+            var currency = FormCurrency(panel, project);
+            var scope = FormText(panel, "Scope", previous?.Scope ?? "", 60);
+            var lines = FormText(panel, "Line items (one per line, description | quantity | unit price)",
+                previous is null ? "" : string.Join("\n", previous.Lines.Select(line =>
+                    FormattableString.Invariant($"{line.Description} | {line.Quantity} | {line.UnitPrice}"))), 92);
+            var attachment = FormAttachment(owner, panel, "Attach quotation document…", previous?.Document);
+            return () => store.AddQuotation(account, project.Id, currency.Text, number.Text, RequiredDate(date), scope.Text,
+                ParseQuoteLines(lines.Text), valid.Date, attachment(), previous?.Id);
+        });
+
+    private static QuoteLine[] ParseQuoteLines(string text) =>
+        text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(line =>
+        {
+            var parts = line.Split('|', StringSplitOptions.TrimEntries);
+            if (parts.Length != 3)
+                throw new ArgumentException("Enter each quote line as description | quantity | unit price.");
+            return new QuoteLine(parts[0], ReadAmount(parts[1], "quantity") ?? 0, ReadAmount(parts[2], "unit price") ?? 0);
+        }).ToArray();
+
+    private void ChangeQuoteStatus(Window owner, Project project, ProjectQuotation quote) =>
+        WorkspaceForm(owner, $"Quotation {quote.Number} v{quote.Version}", panel =>
+        {
+            QuotationStatus[] choices = quote.Status switch
+            {
+                QuotationStatus.Draft => [QuotationStatus.ReadyForApproval],
+                QuotationStatus.ReadyForApproval => [QuotationStatus.Issued],
+                QuotationStatus.Issued => [QuotationStatus.Accepted, QuotationStatus.Rejected, QuotationStatus.Expired],
+                _ => []
+            };
+            if (choices.Length == 0)
+                throw new ArgumentException("This quotation is already closed. Create a revision to change the offer.");
+            var status = FormSelect(panel, "New status", choices);
+            var date = FormDate(panel, "Effective date", DemoStore.CairoToday());
+            return () => store.SetQuotationStatus(account, project.Id, quote.Id, (QuotationStatus)status.SelectedItem, RequiredDate(date));
+        });
+
+    private void EditInvoice(Window owner, Project project) => WorkspaceForm(owner, "New invoice", panel =>
+    {
+        var number = FormText(panel, "Invoice number");
+        var date = FormDate(panel, "Invoice date", DemoStore.CairoToday());
+        var due = FormDate(panel, "Due date (optional)");
+        var currency = FormCurrency(panel, project);
+        var amount = FormText(panel, "Amount");
+        var note = FormText(panel, "Note (optional)");
+        return () => store.AddInvoice(account, project.Id, currency.Text, number.Text, RequiredDate(date), due.Date,
+            ReadAmount(amount.Text, "amount") ?? 0, note.Text);
+    });
+
+    private sealed record InvoiceChoice(Guid? Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private void EditTransaction(Window owner, Project project) => WorkspaceForm(owner, "Record transaction", panel =>
+    {
+        var kind = FormSelect(panel, "Type", Enum.GetValues<FinanceEntryKind>());
+        var date = FormDate(panel, "Transaction date", DemoStore.CairoToday());
+        var currency = FormCurrency(panel, project);
+        var amount = FormText(panel, "Amount");
+        var reference = FormText(panel, "Reference");
+        var invoice = FormSelect(panel, "Apply to", new[] { new InvoiceChoice(null, "Project balance") }
+            .Concat((project.Finance?.Invoices ?? []).Where(row => row.Void is null).Select(row => new InvoiceChoice(row.Id, row.Number))));
+        var note = FormText(panel, "Note (optional)");
+        var receipt = FormAttachment(owner, panel, "Attach receipt…");
+        return () => store.AddPayment(account, project.Id, currency.Text, (FinanceEntryKind)kind.SelectedItem, RequiredDate(date),
+            ReadAmount(amount.Text, "amount") ?? 0, reference.Text, note.Text, (invoice.SelectedItem as InvoiceChoice)?.Id, receipt());
+    });
+
+    private static TextBox FormCurrency(Panel panel, Project project)
+    {
+        var input = FormText(panel, "Currency", project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "");
+        input.IsReadOnly = project.EffectiveCurrency is not null;
+        input.MaxLength = 3;
+        return input;
+    }
+
+    private Window WorkspaceWindow(string title, double width, double height, Window? owner = null) =>
+        new() { Title = title, Owner = owner ?? this, Width = width, Height = height, MinWidth = Math.Min(width, 450),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontSize = 14, FontFamily = FontFamily };
+
+    private void WorkspaceForm(Window owner, string title, Func<StackPanel, Action> configure)
+    {
+        var window = WorkspaceWindow(title, 540, 630, owner);
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var save = configure(panel);
+        var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(feedback);
+        var button = WorkspaceButton("Save");
+        panel.Children.Add(button);
+        button.Click += (_, _) =>
+        {
+            try { save(); window.DialogResult = true; }
+            catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
+            { feedback.Text = error.Message; }
+        };
+        window.ShowDialog();
+    }
+
+    private static Button WorkspaceButton(string label) =>
+        new() { Content = label, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
+
+    private static T FormField<T>(Panel panel, string label, T field) where T : Control
+    {
+        panel.Children.Add(new Label { Content = label, Target = field });
+        panel.Children.Add(field);
+        return field;
+    }
+
+    private static ComboBox FormSelect<T>(Panel panel, string label, IEnumerable<T> choices) =>
+        FormField(panel, label, new ComboBox { ItemsSource = choices.ToArray(), SelectedIndex = 0 });
+    private static CalendarDatePicker FormDate(Panel panel, string label, DateOnly? day = null) =>
+        FormField(panel, label, new CalendarDatePicker { Date = day });
+    private static DateOnly RequiredDate(CalendarDatePicker picker) => picker.Date ?? throw new ArgumentException("Choose a date.");
+    private static TextBox FormText(Panel panel, string label, string value = "", double height = 0) =>
+        FormField(panel, label, new TextBox { Text = value, Height = height > 0 ? height : double.NaN,
+            AcceptsReturn = height > 0, TextWrapping = height > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap });
+
+    private static Func<BriefAttachment?> FormAttachment(Window owner, Panel panel, string label, BriefAttachment? initial = null)
+    {
+        BriefAttachment? selected = initial;
+        var button = WorkspaceButton(initial?.Name ?? label);
+        panel.Children.Add(button);
+        var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(feedback);
+        button.Click += (_, _) =>
+        {
+            var picker = new OpenFileDialog { Title = label };
+            if (picker.ShowDialog(Window.GetWindow(button) ?? owner) != true)
+                return;
+            try
+            {
+                var info = new FileInfo(picker.FileName);
+                if (info.Length == 0 || info.Length > DemoStore.AttachmentLimit)
+                    throw new ArgumentException("Choose a file up to 10 MB.");
+                selected = new BriefAttachment(info.Name, File.ReadAllBytes(info.FullName));
+                button.Content = selected.Name;
+                feedback.Text = "";
+            }
+            catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
+            { feedback.Text = error.Message; }
+        };
+        return () => selected;
+    }
+}

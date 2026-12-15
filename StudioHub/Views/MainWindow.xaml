@@ -62,6 +62,8 @@
                              Checked="Navigate"/>
                 <RadioButton x:Name="AccountingNav" GroupName="Views" Content="Accounting" Style="{StaticResource NavItem}"
                              Checked="Navigate"/>
+                <Button x:Name="ReportsNav" Content="Monthly reports…" Click="OpenMonthlyReports"
+                        HorizontalAlignment="Left" Margin="8,3,0,0" Visibility="Collapsed"/>
             </StackPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="27,0,19,23">
                 <TextBlock x:Name="SessionName" Foreground="#F3F9F3" FontWeight="SemiBold"/>
@@ -1292,8 +1294,10 @@
                                         <TextBlock x:Name="RemainingAmountText" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Grid>
-                                <Button Content="_Save accounting details" Click="SaveAccounting"
-                                        Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+                                <WrapPanel Margin="0,16,0,0">
+                                    <Button x:Name="SaveAccountingButton" Content="_Save opening figures" Click="SaveAccounting" Margin="0,0,8,0"/>
+                                    <Button x:Name="FinanceRecordsButton" Content="_Finance records…" Click="OpenFinanceRecords" Style="{StaticResource Primary}"/>
+                                </WrapPanel>
                             </StackPanel>
                             <TextBlock Text="Monthly totals by currency" Style="{StaticResource SectionTitle}" Margin="0,18,0,9"/>
                             <TextBlock x:Name="NoAccountingTotals" Text="No fees recorded for this month."
@@ -1303,6 +1307,7 @@
                                     <DataGridTextColumn Header="Currency" Binding="{Binding Currency}" Width="*" MinWidth="86"/>
                                     <DataGridTextColumn Header="Total fees" Binding="{Binding Fees, StringFormat=N2}" Width="*" MinWidth="106"/>
                                     <DataGridTextColumn Header="Paid amount" Binding="{Binding Paid, StringFormat=N2}" Width="*" MinWidth="106"/>
+                                    <DataGridTextColumn Header="Credits" Binding="{Binding Credits, StringFormat=N2}" Width="*" MinWidth="92"/>
                                     <DataGridTextColumn Header="Remaining" Binding="{Binding Remaining, StringFormat=N2}" Width="*" MinWidth="106"/>
                                 </DataGrid.Columns>
                             </DataGrid>

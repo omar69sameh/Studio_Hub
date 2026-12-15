@@ -1,0 +1,309 @@
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+
+namespace StudioHub;
+
+public sealed record ProjectHold(DateOnly From, DateOnly Through, string Reason, string RecordedBy, DateTimeOffset RecordedAt);
+public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotations, Invoices, Collections, Balances }
+public sealed record MonthlyReportFilter(MonthlyReportKind Kind, DateOnly Month, DateOnly Cutoff,
+    string PersonId = "", string Agency = "", string Region = "", string ProjectType = "", string Status = "");
+public sealed record MonthlyReportRow(string ProjectId, string[] Values);
+public sealed record MonthlyReport(string[] Columns, MonthlyReportRow[] Rows, string[] Summary, string[] Definitions);
+public sealed record MonthlyReportSnapshot(Guid Id, MonthlyReportFilter Filter, MonthlyReport Report,
+    DateTimeOffset GeneratedAt, string GeneratedBy, int FormulaVersion, string RevisionReason, Guid? Revises)
+{
+    public string Label => $"{Filter.Kind} · {Filter.Month:MMM yyyy} · {DemoStore.InCairo(GeneratedAt):dd MMM yyyy HH:mm:ss}";
+}
+
+internal sealed partial class DemoStore
+{
+    private const int ReportFormulaVersion = 1;
+    private string ReportsPath => filePath + ".reports.json";
+
+    internal void RecordProjectHold(DemoAccount actor, string projectId, DateOnly from, DateOnly through, string reason)
+    {
+        if (actor.Role != DemoRole.Admin)
+            throw new ArgumentException("Only Admin can record a project hold.");
+        var project = FinanceProject(projectId);
+        if (from < project.Received || through < from || through > CairoToday() || string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Choose a completed hold within the project's dates and enter the reason.");
+        Replace(project with { Holds = [.. project.Holds ?? [], new(from, through, reason.Trim(), actor.PersonId, DateTimeOffset.UtcNow)] });
+    }
+
+    internal static MonthlyReportKind[] ReportKinds(DemoAccount actor) => actor.Role switch
+    {
+        DemoRole.Admin => [MonthlyReportKind.Pipeline, MonthlyReportKind.Team, MonthlyReportKind.Kpis],
+        DemoRole.Accountant => [MonthlyReportKind.Intake, MonthlyReportKind.Delivery, MonthlyReportKind.Quotations,
+            MonthlyReportKind.Invoices, MonthlyReportKind.Collections, MonthlyReportKind.Balances],
+        _ => []
+    };
+
+    internal MonthlyReportSnapshot[] ReportSnapshots(DemoAccount actor) =>
+        ReadReportSnapshots().Where(row => ReportKinds(actor).Contains(row.Filter.Kind)).Reverse().ToArray();
+
+    private MonthlyReportSnapshot[] ReadReportSnapshots()
+    {
+        if (!File.Exists(ReportsPath))
+            return [];
+        using var file = File.OpenRead(ReportsPath);
+        return JsonSerializer.Deserialize<MonthlyReportSnapshot[]>(file, JsonOptions) ?? [];
+    }
+
+    internal MonthlyReportSnapshot SaveReportSnapshot(DemoAccount actor, MonthlyReportFilter filter,
+        MonthlyReport report, Guid? revises, string reason)
+    {
+        RequireReport(actor, filter);
+        var all = ReadReportSnapshots();
+        if (revises is Guid previous)
+        {
+            if (!all.Any(snapshot => snapshot.Id == previous && snapshot.Filter == filter))
+                throw new ArgumentException("Choose a snapshot with matching report filters to revise.");
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new ArgumentException("Enter a reason for this revision.");
+        }
+        var created = new MonthlyReportSnapshot(Guid.NewGuid(), filter, report, DateTimeOffset.UtcNow,
+            actor.PersonId, ReportFormulaVersion, reason.Trim(), revises);
+        WriteData(ReportsPath, all.Append(created).ToArray());
+        return created;
+    }
+
+    private static void RequireReport(DemoAccount actor, MonthlyReportFilter filter)
+    {
+        if (!ReportKinds(actor).Contains(filter.Kind))
+            throw new ArgumentException("That report is unavailable for this role.");
+        if (filter.Month.Day != 1 || filter.Cutoff < filter.Month || filter.Cutoff.Year != filter.Month.Year ||
+            filter.Cutoff.Month != filter.Month.Month || filter.Cutoff > CairoToday())
+            throw new ArgumentException("Choose a period and a cutoff in that month through today.");
+    }
+
+    internal MonthlyReport BuildMonthlyReport(DemoAccount actor, MonthlyReportFilter filter)
+    {
+        RequireReport(actor, filter);
+        var assignments = CapacityAssignments().ToLookup(row => row.ProjectId);
+        var projects = Projects.Where(project => project.Received <= filter.Cutoff &&
+            (filter.Agency.Length == 0 || project.Client.Equals(filter.Agency, StringComparison.OrdinalIgnoreCase)) &&
+            (filter.Region.Length == 0 || project.Region == filter.Region) &&
+            (filter.ProjectType.Length == 0 || ProjectType(project) == filter.ProjectType) &&
+            (filter.Status.Length == 0 || HistoricalStatus(project, assignments[project.Id], filter.Cutoff) == filter.Status) &&
+            (filter.PersonId.Length == 0 || assignments[project.Id].Any(row => row.PersonId == filter.PersonId
+                && (row.AssignedOn is null || row.AssignedOn <= filter.Cutoff)))).ToArray();
+        return filter.Kind switch
+        {
+            MonthlyReportKind.Team => TeamReport(projects, assignments, filter),
+            MonthlyReportKind.Pipeline or MonthlyReportKind.Kpis => PipelineReport(projects, assignments, filter),
+            _ => FinanceReport(projects, filter)
+        };
+    }
+
+    private static string ProjectType(Project project) => project.IsFreelance switch { true => "Freelance", false => "Studio", _ => "Unspecified" };
+    private static bool InPeriod(DateOnly? date, MonthlyReportFilter filter) => date >= filter.Month && date <= filter.Cutoff;
+    private static string Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    private static string Money(decimal? amount) => amount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
+    private static string Mark(bool value) => value ? "Yes" : "";
+    private static string Rate(int numerator, int denominator) => denominator == 0 ? "N/A (0 eligible)" : $"{(decimal)numerator / denominator:P1} ({numerator}/{denominator})";
+
+    private static string HistoricalStatus(Project project, IEnumerable<CapacityAssignment> assignments, DateOnly cutoff) =>
+        project.DeliveredOn <= cutoff ? "Delivered"
+        : assignments.Any(row => row.Stage == TeamRole.Design && row.AssignedOn <= cutoff && (row.RemovedOn is null || row.RemovedOn > cutoff)) ? "Assigned"
+        : assignments.Any(row => row.Stage == TeamRole.Creative && row.AssignedOn <= cutoff && (row.RemovedOn is null || row.RemovedOn > cutoff)) ? "Creative"
+        : "Received";
+
+    private static MonthlyReport PipelineReport(Project[] projects, ILookup<string, CapacityAssignment> assignments, MonthlyReportFilter filter)
+    {
+        var month = filter.Month;
+        var cutoff = filter.Cutoff;
+        var items = projects.Where(project => project.DeliveredOn is null || project.DeliveredOn >= month).Select(project =>
+        {
+            bool delivered = InPeriod(project.DeliveredOn, filter);
+            bool opening = project.Received < month;
+            bool active = project.DeliveredOn is null || project.DeliveredOn > cutoff;
+            var end = delivered ? project.DeliveredOn!.Value : cutoff;
+            var history = (project.DesignAssignmentHistory ?? []).Where(change =>
+                DateOnly.FromDateTime(InCairo(change.At).DateTime) <= end).LastOrDefault();
+            var original = project.InitialDeadline ?? project.PriorDesignTeam?.Due;
+            var agreed = history is not null ? history.Due : project.DesignAssignmentHistory is { Length: > 0 }
+                ? project.PriorDesignTeam?.Due : project.Due;
+            var holds = (project.Holds ?? []).Where(hold => hold.From <= end && hold.Through >= project.Received).ToArray();
+            int holdDays = holds.SelectMany(hold => Enumerable.Range(Math.Max(project.Received.DayNumber, hold.From.DayNumber),
+                Math.Min(end.DayNumber, hold.Through.DayNumber) - Math.Max(project.Received.DayNumber, hold.From.DayNumber) + 1)).Distinct().Count();
+            int elapsed = end.DayNumber - project.Received.DayNumber;
+            return new
+            {
+                project, opening, active, delivered, original, agreed, holds, holdDays, elapsed,
+                status = HistoricalStatus(project, assignments[project.Id], cutoff),
+                revisions = (project.FinalSubmissions ?? []).Count(row => row.Decision == ReviewDecision.ChangesRequested && InPeriod(row.ReviewedOn, filter))
+                    + (project.Checkups ?? []).Count(row => row.Decision == ReviewDecision.ChangesRequested && InPeriod(row.ReviewedOn, filter))
+                    + (project.CreativeDirections ?? []).Count(row => row.Decision == ReviewDecision.ChangesRequested && InPeriod(row.ReviewedOn, filter))
+            };
+        }).ToArray();
+        var deliveries = items.Where(row => row.delivered).ToArray();
+        var summary = new List<string>
+        {
+            $"Studio · {items.Count(row => row.opening)} opening · {items.Count(row => !row.opening)} received · {deliveries.Length} delivered · {items.Count(row => row.active)} closing",
+            $"On time against original deadline {Rate(deliveries.Count(row => row.original.HasValue && row.project.DeliveredOn <= row.original), deliveries.Count(row => row.original.HasValue))}",
+            $"On time against deadline agreed at delivery {Rate(deliveries.Count(row => row.agreed.HasValue && row.project.DeliveredOn <= row.agreed), deliveries.Count(row => row.agreed.HasValue))}",
+            deliveries.Length == 0 ? "Average turnaround · N/A (no deliveries)" : $"Average turnaround · {deliveries.Average(row => row.elapsed):0.0} elapsed days · {deliveries.Average(row => Math.Max(0, row.elapsed - row.holdDays)):0.0} active days",
+            $"Changes-requested review cycles · {items.Sum(row => row.revisions)}"
+        };
+        summary.AddRange(items.GroupBy(row => row.project.ClientLabel, StringComparer.OrdinalIgnoreCase).OrderBy(group => group.Key)
+            .Select(group => $"{group.Key} · {group.Count(row => row.opening)} opening · {group.Count(row => !row.opening)} received · {group.Count(row => row.delivered)} delivered · {group.Count(row => row.active)} closing"));
+        return new(["Project ID", "Project", "Agency", "Region", "Type", "Status at cutoff", "Received", "Opening", "New", "Delivered in period",
+            "Closing", "Original deadline", "Deadline at cutoff or delivery", "Hold days", "Recorded holds", "Review cycles", "Elapsed days", "Active days"],
+            items.Select(row => new MonthlyReportRow(row.project.Id, [row.project.Id, row.project.Title, row.project.ClientLabel, row.project.Region,
+                ProjectType(row.project), row.status, Iso(row.project.Received), Mark(row.opening), Mark(!row.opening),
+                row.delivered ? Iso(row.project.DeliveredOn) : "", Mark(row.active), Iso(row.original), Iso(row.agreed),
+                row.holdDays.ToString(), string.Join(" | ", row.holds.Select(hold => $"{Iso(hold.From)} to {Iso(hold.Through)} {hold.Reason}")),
+                row.revisions.ToString(), row.elapsed.ToString(), Math.Max(0, row.elapsed - row.holdDays).ToString()])).ToArray(),
+            summary.ToArray(),
+            ["Each project counts once. Opening work was received before the month and was open at month start.",
+             "On-time denominators include delivered projects with the applicable deadline. Active turnaround excludes recorded hold days.",
+             "Cancellation counts require a recorded cancellation workflow. Project holds here are dated reporting records."]);
+    }
+
+    private MonthlyReport TeamReport(Project[] projects, ILookup<string, CapacityAssignment> assignments, MonthlyReportFilter filter)
+    {
+        var rows = projects.SelectMany(project => assignments[project.Id]
+            .Where(row => (filter.PersonId.Length == 0 || row.PersonId == filter.PersonId) &&
+                (row.AssignedOn is null || row.AssignedOn <= filter.Cutoff) &&
+                (row.RemovedOn is null || row.RemovedOn >= filter.Month) &&
+                (row.FinishedOn is null || row.FinishedOn >= filter.Month))
+            .Select(row => new
+            {
+                project, row, name = Team.FirstOrDefault(person => person.Id == row.PersonId)?.Name ?? DemoAccount.PersonName(row.PersonId),
+                active = (row.RemovedOn is null || row.RemovedOn > filter.Cutoff) && (row.FinishedOn is null || row.FinishedOn > filter.Cutoff),
+                leadDelivered = row.Stage == TeamRole.Design && InPeriod(row.DeliveredOn, filter)
+                    && row.PersonId == DesignLeadAtDelivery(project)
+                    && (row.RemovedOn is null || row.RemovedOn > row.DeliveredOn)
+            })).ToArray();
+        return new(["Person", "Project ID", "Project", "Agency", "Role", "Assigned", "Original deadline", "Assignment deadline", "Submitted",
+            "Handoff", "Delivered", "Reassigned", "Active at cutoff", "Lead delivery", "Package", "Review and client context"],
+            rows.Select(item => new MonthlyReportRow(item.project.Id, [item.name, item.project.Id, item.project.Title, item.project.ClientLabel,
+                item.row.AssignmentRole, Iso(item.row.AssignedOn), Iso(item.project.InitialDeadline), Iso(item.row.Due),
+                InPeriod(item.row.SubmittedOn, filter) ? Iso(item.row.SubmittedOn) : "", InPeriod(item.row.HandoffOn, filter) ? Iso(item.row.HandoffOn) : "",
+                InPeriod(item.row.DeliveredOn, filter) ? Iso(item.row.DeliveredOn) : "", InPeriod(item.row.RemovedOn, filter) ? Iso(item.row.RemovedOn) : "",
+                Mark(item.active), Mark(item.leadDelivered), item.row.WorkPackage,
+                string.Join(" | ", (item.project.FinalSubmissions ?? []).Where(row => InPeriod(row.ReviewedOn, filter))
+                    .Select(row => $"Final v{row.Version} {row.Status} {row.ReviewComment}")
+                    .Concat((item.project.ClientFeedback ?? []).Where(row => InPeriod(row.RecordedOn, filter)).Select(row => $"Client {row.Title} · {row.Comments}"))
+                    .Concat((item.project.Updates ?? []).Where(row => InPeriod(DateOnly.FromDateTime(InCairo(row.PostedAt).DateTime), filter)).Select(row => $"Scope change {row.Title}"))
+                    .Concat((item.project.Holds ?? []).Where(hold => hold.From <= filter.Cutoff && hold.Through >= filter.Month).Select(hold => hold.Reason)))] )).ToArray(),
+            rows.GroupBy(item => (item.row.PersonId, item.name)).OrderBy(group => group.Key.name).Select(group =>
+                $"{group.Key.name} · {group.Select(item => item.project.Id).Distinct().Count()} participated · " +
+                $"{group.Where(item => InPeriod(item.row.AssignedOn, filter)).Select(item => item.project.Id).Distinct().Count()} newly assigned · " +
+                $"{group.Where(item => item.active).Select(item => item.project.Id).Distinct().Count()} active · " +
+                $"{group.Where(item => item.leadDelivered).Select(item => item.project.Id).Distinct().Count()} lead deliveries").ToArray(),
+            ["Participation counts distinct projects per person. Lead delivery is credited to the design lead on the delivery record.",
+             "Blank dates reflect unavailable history or events outside the period. Agency totals deduplicate shared projects."]);
+    }
+
+    private string? DesignLeadAtDelivery(Project project)
+    {
+        if (project.DeliveredOn is not DateOnly delivery)
+            return null;
+        var history = project.DesignAssignmentHistory ?? [];
+        var assignment = history.LastOrDefault(change => DateOnly.FromDateTime(InCairo(change.At).DateTime) <= delivery);
+        if (assignment is not null)
+            return assignment.LeadId;
+        string? lead = history.Length == 0 ? project.Lead : project.PriorDesignTeam?.Lead;
+        return string.IsNullOrEmpty(lead) ? null : DesignPersonId(lead);
+    }
+
+    private sealed record FinanceReportItem(Project Project, DateOnly? Date, string Type, string Reference,
+        string Currency, decimal? Total, decimal? Paid, decimal? Credit, decimal? Balance, string Status);
+
+    private static MonthlyReport FinanceReport(Project[] projects, MonthlyReportFilter filter)
+    {
+        var rows = projects.SelectMany(project => FinanceReportItems(project, filter)).ToArray();
+        var totals = rows.GroupBy(row => (row.Currency, Kind: filter.Kind == MonthlyReportKind.Quotations ? row.Type : ""))
+            .OrderBy(group => group.Key.Currency).ThenBy(group => group.Key.Kind).Select(group =>
+        {
+            string Sum(Func<FinanceReportItem, decimal?> select) => group.Any(row => select(row).HasValue) ? Money(group.Sum(select)) : "—";
+            string label = group.Key.Kind.Length == 0 ? group.Key.Currency : $"{group.Key.Currency} {group.Key.Kind}";
+            return $"{label} · {group.Count()} rows · amount {Sum(row => row.Total)} · cash {Sum(row => row.Paid)} · credits {Sum(row => row.Credit)} · balance {Sum(row => row.Balance)}";
+        }).ToArray();
+        return new(["Project ID", "Project", "Agency", "Date", "Record", "Reference", "Currency", "Amount", "Cash", "Credits", "Balance", "Status"],
+            rows.Select(row => new MonthlyReportRow(row.Project.Id, [row.Project.Id, row.Project.Title, row.Project.ClientLabel, Iso(row.Date),
+                row.Type, row.Reference, row.Currency, Money(row.Total), Money(row.Paid), Money(row.Credit), Money(row.Balance), row.Status])).ToArray(),
+            totals, ["Quotation totals use the latest eligible version per project, or the accepted version if one was active at cutoff.",
+                "Collections use transaction dates. Undated opening balances appear in project balances and never in collections.",
+                "Credits reduce the balance and leave cash totals unchanged. Voids are recorded with their actual correction date."]);
+    }
+
+    private static IEnumerable<FinanceReportItem> FinanceReportItems(Project project, MonthlyReportFilter filter)
+    {
+        var finance = project.Finance;
+        var cutoff = filter.Cutoff;
+        string currency = project.EffectiveCurrency ?? "—";
+        if ((filter.Kind == MonthlyReportKind.Intake && InPeriod(project.Received, filter)) ||
+            (filter.Kind == MonthlyReportKind.Delivery && InPeriod(project.DeliveredOn, filter)) ||
+            (filter.Kind == MonthlyReportKind.Balances && project.EffectiveCurrency is not null))
+        {
+            var (fee, paid, credits) = project.FinanceTotalsThrough(cutoff);
+            decimal opening = finance?.OpeningPaid ?? project.PaidAmount ?? 0m;
+            yield return new(project, filter.Kind == MonthlyReportKind.Delivery ? project.DeliveredOn : project.Received,
+                filter.Kind.ToString(), opening == 0m ? "" : $"Undated opening payment {Money(opening)}", currency, fee, paid, credits, fee - paid - credits,
+                fee.HasValue ? "Recorded" : "Fee missing");
+        }
+        if (finance is null)
+            yield break;
+        if (filter.Kind == MonthlyReportKind.Quotations)
+        {
+            var candidates = finance.Quotations.Where(quote => quote.Date <= cutoff).ToArray();
+            var accepted = candidates.LastOrDefault(quote => quote.StatusThrough(cutoff) == QuotationStatus.Accepted);
+            var issued = candidates.Where(quote => quote.History.Any(change => change.Status == QuotationStatus.Issued && InPeriod(change.Date, filter)))
+                .OrderBy(quote => quote.History.Last(change => change.Status == QuotationStatus.Issued).Date)
+                .ThenBy(quote => quote.History.Last(change => change.Status == QuotationStatus.Issued).RecordedAt)
+                .ThenBy(quote => quote.Version).LastOrDefault();
+            if (issued is not null)
+                yield return new(project, issued.History.Last(change => change.Status == QuotationStatus.Issued).Date, "Issued quotation",
+                    $"{issued.Number} v{issued.Version}", currency, issued.Total, null, null, null, issued.StatusThrough(cutoff)?.ToString() ?? "");
+            if (accepted?.History.LastOrDefault(change => change.Status == QuotationStatus.Accepted) is { } acceptedChange && InPeriod(acceptedChange.Date, filter))
+                yield return new(project, acceptedChange.Date, "Accepted work", $"{accepted.Number} v{accepted.Version}",
+                    currency, accepted.Total, null, null, null, "Accepted");
+        }
+        if (filter.Kind == MonthlyReportKind.Invoices)
+            foreach (var invoice in finance.Invoices.Where(invoice => InPeriod(invoice.Date, filter)))
+            {
+                var applied = finance.Payments.Where(entry => entry.InvoiceId == invoice.Id && entry.Date <= cutoff
+                    && (entry.Void is null || entry.Void.Date > cutoff)).ToArray();
+                decimal paid = applied.Sum(entry => entry.Cash);
+                decimal credits = applied.Sum(entry => entry.Credit);
+                bool voided = invoice.Void?.Date <= cutoff;
+                yield return new(project, invoice.Date, "Invoice", invoice.Number, currency, voided ? null : invoice.Amount,
+                    voided ? null : paid, voided ? null : credits, voided ? null : invoice.Amount - paid - credits,
+                    voided ? $"Voided {Iso(invoice.Void!.Date)}" : paid + credits >= invoice.Amount ? "Settled" :
+                        invoice.Due < cutoff ? "Overdue" : "Open");
+            }
+        if (filter.Kind == MonthlyReportKind.Collections)
+            foreach (var payment in finance.Payments)
+            {
+                if (InPeriod(payment.Date, filter))
+                    yield return new(project, payment.Date, payment.Kind.ToString(), payment.Reference, currency, null,
+                        payment.Cash, payment.Credit, null, payment.Void?.Date <= cutoff ? "Corrected" : "Recorded");
+                if (payment.Void is { } correction && InPeriod(correction.Date, filter))
+                    yield return new(project, correction.Date, "Correction", payment.Reference, currency, null,
+                        -payment.Cash, -payment.Credit, null, correction.Reason);
+            }
+    }
+
+    internal static void WriteMonthlyReportCsv(string path, MonthlyReportFilter filter, MonthlyReport report)
+    {
+        using var writer = new StreamWriter(path, false, new UTF8Encoding(true));
+        void Write(IEnumerable<string> fields) => writer.WriteLine(string.Join(",", fields.Select(AccountingCsv.Text)));
+        Write([filter.Kind.ToString(), "Month", Iso(filter.Month), "Cutoff", Iso(filter.Cutoff)]);
+        Write(["Person ID", filter.PersonId, "Agency", filter.Agency, "Region", filter.Region,
+            "Project type", filter.ProjectType, "Status", filter.Status]);
+        Write(report.Columns);
+        var numeric = new HashSet<string>(["Amount", "Cash", "Credits", "Balance", "Hold days", "Review cycles", "Elapsed days", "Active days"]);
+        foreach (var row in report.Rows)
+            writer.WriteLine(string.Join(",", row.Values.Select((value, index) =>
+                numeric.Contains(report.Columns[index]) && decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var amount)
+                    ? amount.ToString(CultureInfo.InvariantCulture) : AccountingCsv.Text(value))));
+        writer.WriteLine();
+        foreach (var line in report.Summary.Concat(report.Definitions))
+            Write([line]);
+    }
+}

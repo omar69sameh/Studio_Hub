@@ -47,7 +47,7 @@ public sealed record FinalSubmission(int Version, string Designer, DateOnly Subm
         : $"Version {Version}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}";
 }
 
-public sealed record Project(
+public sealed partial record Project(
     string Id,
     string Title,
     string Client,
@@ -88,7 +88,9 @@ public sealed record Project(
     BriefVersion[]? BriefVersions = null,
     ProjectMemoryItem[]? MemoryItems = null,
     bool ReviewFlaggedForScopeChange = false,
-    string? ScopeChangeReviewReason = null)
+    string? ScopeChangeReviewReason = null,
+    ProjectFinance? Finance = null,
+    ProjectHold[]? Holds = null)
 {
     [JsonIgnore]
     public BriefVersion? LatestConfirmedBriefVersion =>
@@ -105,9 +107,9 @@ public sealed record Project(
     public string SubmittedOnLabel => FormatDate(SubmittedOn);
     public string DeliveredOnLabel => FormatDate(DeliveredOn);
     public string ReceivedLabel => FormatDate(Received);
-    public decimal? RemainingAmount => Fee - (PaidAmount ?? 0m);
-    public string FeeLabel => FormatMoney(Fee);
-    public string PaidLabel => FormatMoney(Fee is null ? null : PaidAmount ?? 0m);
+    public decimal? RemainingAmount => EffectiveFee - EffectivePaid - EffectiveCredits;
+    public string FeeLabel => FormatMoney(EffectiveFee);
+    public string PaidLabel => FormatMoney(EffectiveFee is null && EffectivePaid == 0m ? null : EffectivePaid);
     public string RemainingLabel => FormatMoney(RemainingAmount);
     public string FreelanceLabel => IsFreelance switch { true => "Yes", false => "No", null => "—" };
     public string TeamLabel => Contributors is { Length: > 0 } ? string.Join(", ", Contributors) : "—";
@@ -144,16 +146,16 @@ public sealed record Project(
         ? $"{FeeCurrency} {value.ToString("#,0.00", CultureInfo.InvariantCulture)}" : "—";
 }
 
-public sealed record CurrencyTotals(string Currency, decimal Fees, decimal Paid)
+public sealed record CurrencyTotals(string Currency, decimal Fees, decimal Paid, decimal Credits = 0m)
 {
-    public decimal Remaining => Fees - Paid;
+    public decimal Remaining => Fees - Paid - Credits;
 
     internal static IEnumerable<CurrencyTotals> Calculate(IEnumerable<Project> projects) =>
-        projects.Where(project => project.Fee.HasValue)
-            .GroupBy(project => project.FeeCurrency ?? "—")
+        projects.Where(project => project.EffectiveFee.HasValue || project.EffectivePaid != 0m || project.EffectiveCredits != 0m)
+            .GroupBy(project => project.EffectiveCurrency ?? "—")
             .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new CurrencyTotals(group.Key, group.Sum(project => project.Fee.GetValueOrDefault()),
-                group.Sum(project => project.PaidAmount.GetValueOrDefault())));
+            .Select(group => new CurrencyTotals(group.Key, group.Sum(project => project.EffectiveFee.GetValueOrDefault()),
+                group.Sum(project => project.EffectivePaid), group.Sum(project => project.EffectiveCredits)));
 }
 
 internal sealed partial class DemoStore : IDisposable
@@ -330,6 +332,8 @@ internal sealed partial class DemoStore : IDisposable
     {
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
+        if (project.Finance is not null)
+            throw new ArgumentException("This project uses dated finance records. Use its quotations, invoices and payments.");
         currency = currency.Trim().ToUpperInvariant();
         if (currency.Length == 0)
             currency = RegionalCurrency(project.Region) ?? "";

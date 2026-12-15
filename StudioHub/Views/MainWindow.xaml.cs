@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         MyDayNav.Visibility = Visibility.Visible;
         MyDayNav.Content = account.Role is DemoRole.Admin or DemoRole.Accountant ? "Studio Agenda" : "My Day";
         AccountingNav.Visibility = VisibleWhen(account.Role == DemoRole.Accountant);
+        ReportsNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Accountant);
         RefreshAttendanceStatus();
         var attendanceClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         attendanceClock.Tick += (_, _) => RefreshAttendanceStatus();
@@ -752,9 +753,12 @@ public partial class MainWindow : Window
 
         AccountingDetail.Text = $"Received {project.ReceivedLabel}  ·  Contributors: {project.TeamLabel}  ·  Current deadline: {project.DueLabel}\n{ProjectDates(project)}";
         AccountingEditorTitle.Text = $"{project.Id}  ·  {project.Title}";
-        FeeBox.Text = project.Fee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
-        CurrencyBox.Text = project.FeeCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
-        PaidBox.Text = project.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
+        FeeBox.Text = project.EffectiveFee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
+        CurrencyBox.Text = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
+        PaidBox.Text = project.Finance is null ? project.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "" :
+            project.EffectivePaid.ToString("0.00", CultureInfo.InvariantCulture);
+        FeeBox.IsReadOnly = CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = project.Finance is not null;
+        SaveAccountingButton.Visibility = VisibleWhen(project.Finance is null);
         RemainingAmountText.Text = project.RemainingLabel;
     }
 
