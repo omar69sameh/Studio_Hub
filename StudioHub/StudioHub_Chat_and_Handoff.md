@@ -1,61 +1,62 @@
 # Studio Hub project handoff and chat export
 
-**Status as of 10 December 2026 (Cairo)**  
-**Chat:** Plan project implementation  
-**Current release:** [Open Studio Hub](Demo/StudioHub.exe) · [Demo guide](README.md)
+**Updated 15 December 2026 (Cairo)**
+
+**Current release** · [Open Studio Hub](Demo/StudioHub.exe) · [Repository guide](../README.md)
+
+**Latest application commit** · [`b7fea62` on GitHub](https://github.com/omar69sameh/Studio_Hub/commit/b7fea624a2a5170ca4b56c36ec61f74708c4724d)
 
 - [Project summary](#project-summary)
 - [What to implement next](#what-to-implement-next)
 - [Chat transcript](#chat-transcript)
+- [Conversation continuation](#conversation-continuation)
 
 ## Project summary
 
-Studio Hub is a working Windows desktop demo built with .NET 8 and WPF. It supports brief intake, project assignments, designer submissions, review and revision, and accounting exports. The source and runnable build were consolidated into the `StudioHub` folder. Future builds publish to `StudioHub/Demo`.
+Studio Hub is a Windows desktop demo built with .NET 8 and WPF. Its source and release are maintained in the Studio_Hub GitHub repository. Open [`StudioHub/Demo/StudioHub.exe`](Demo/StudioHub.exe) and keep the package files beside it. The app opens maximized and uses the .NET 8 Desktop Runtime.
 
-| Area | What's in the current build |
+| Area | Current behavior |
 | --- | --- |
-| Sign-in and access | Sample email sign-in opens an admin, designer, or accountant workspace. Project records and uploaded copies are stored on one PC. |
-| Brief intake | Admin can create a project from text, a PDF, documents, pictures, or a folder. Client or agency and freelance status are required. Saved projects without a lead go to **Unassigned Projects**. |
-| Assignments and deadlines | Intake and Manual Assignment share one tab. Ollama can suggest a lead using the brief, workload, and recorded completed work. The admin confirms the lead. A clear final deadline can prefill directly from the brief, and the first saved deadline stays on record when the current deadline changes. |
-| Brief assistant | Local Ollama with `qwen3.5:4b` drafts summaries from PDF text, scanned pages, other supported documents, and pictures. Admin can generate or edit an existing summary and save it for the designer. Designers can use **Ask about this brief** in **My Assignments**. |
-| Designer schedule and check-ups | **My Day** lists overdue work, upcoming check-ups, and final deadlines. The check-up section and reminders appear when the admin schedules a check-up for that designer. Submissions and revisions stay linked to that checkpoint. Client revisions appear when an admin sends a client feedback request. |
-| Review and client feedback | Designers submit versioned files or folders. Admin can approve them or send them back with comments. Client feedback opens directly from the designer’s notification and links to the revised submission. Final approval records delivery. Check-up and client-revision approvals have their own review history. |
-| Notifications | Assignment changes, due and overdue check-ups, submissions, and review decisions produce in-app notices for the relevant role. Unread notices pop up after sign-in. Notices open the project and, where applicable, the specific version or checkpoint. |
-| Accounting | **Received on** is recorded at intake. **Delivered on** comes from final approval. Accounting also shows dates, total fee, amount paid, calculated balance, and regional currency defaults. The monthly CSV groups projects by intake month, includes totals by currency, and saves dates as `YYYY-MM-DD`. |
+| Sign-in | Demo email sign-in is temporarily password-free. The sample roles are Admin (Ziad), Designer (Mariam), Accounting, Creative (Harhash or Mariam), and project Reviewer. Role pages open after a recognized sample email. See the [account list](../README.md#sample-accounts). |
+| Brief intake and assignment | Admin supplies a project name, client or agency, region and freelance choice. Attach a PDF, documents, images or a folder, or paste the brief. Analysis starts from readable uploads. Saved briefs open in Manual Assignment and remain available in Unassigned Projects until a design assignment is saved. A clear final deadline can prefill the calendar picker for confirmation. Deadline changes preserve the initial date and notify the assignees. |
+| Final files, check-ups and client feedback | Designers can send versioned files or folders for review. Admin approves or returns them with comments, and notifications link to the relevant record. Scheduled check-ups appear for the requested designer. Client feedback has its own checkpoint and revision history. First final approval records delivery and notifies Accounting. |
+| Feature 1 · Creative routing | Direct to Designer and Creative First. Creative First holds the designer workspace until an approved handoff. Ziad is the default approver and can add project reviewers. Creative can upload a PDF, PPT or PPTX designer brief as the handoff, with optional notes and supporting files. |
+| Feature 2 · Team and capacity | Admin manages profiles and leave. Admin and Accounting have the same read-only Capacity history with project counts and assignment and delivery dates. Designers and Creative can request days off with a reason file. Admin approval records the leave. Working hours, planned effort and the Assignment Work Plan were removed. |
+| Feature 3 · Assignment adviser | Shows route and team recommendations separately using editable starter rules, skill evidence, workloads and leave. The admin confirms or changes the proposal and may record an override reason. |
+| Feature 4 · Meetings and minutes | Confirm, reschedule or cancel a project meeting, import notes or a transcript, draft minutes using Ollama, and confirm edited minutes and owned actions. Designers see confirmed meetings and their open actions in My Day. |
+| Feature 5 · Brief versions and memory | The repo includes confirmed brief versions, project memory, change history and versioned chat citations. Active project changes use explicit records and notifications. Source files and earlier versions remain available. Final submissions can carry a brief-version reference. |
+| Feature 6 · Studio agenda | Designer, Creative and Reviewer can use My Day. Admin and Accounting have a Studio Agenda with person, project, agency and activity filters, date buckets and a calendar view. Linked rows open projects, reviews, meetings or check-ups within the viewer’s access. |
+| Attendance | **Arrival** and **Departure** are above **Sign out** in the sidebar on every account. Each person has one pair per local calendar day, recorded to the second. Mariam shares a person record across both roles. Under Admin → Team and in Accounting, **Monthly attendance Excel** exports a summary and daily records. The default cutoff is 10:00, Sunday–Thursday, and both settings can be changed for the report. Approved leave counts on the selected workdays and is excluded from lateness. |
+| Feature 7 · Deliverables checklist | Deferred by the user. The discussed design adds required outputs and a waiver with a reason to Final Review. The choice between delivery at final approval and a separate Sent to client event remains open for that feature. |
+| Feature 8 · Finance | Accounting can open **Finance records** for a project and record itemized quotation versions, invoices, dated payments, refunds and credits. The latest accepted quote replaces the prior accepted amount. Corrections retain the original transaction and reason. Legacy paid-to-date amounts carry forward as undated opening balances. Accounting preserves intake-month CSV, automatic regional currency defaults and separate currency totals. |
+| Feature 9 · Monthly reports | Admin reviews agency pipeline, team performance and delivery KPIs. Accounting reports on intake, delivery, quotations, invoices, dated collections and balances. Filtered details, CSV, saved snapshots, revisions with reasons and an optional Ollama explanation are available. Dated project holds provide context for turnaround. |
 
-**Latest verified changes.** The designer check-up panel stays hidden and no check-up reminder is sent before the admin schedules one. Accounting shows the received date on a newly saved brief, and the designer chat answered a question from a sample PDF through the local Ollama instance.
+### Brief analysis and AI
+
+The app uses local Ollama at `127.0.0.1:11434` with `qwen3.5:4b` by default. The workstation verification recorded Ollama 0.40.21, a 4.2B Q4_K_M model at 3.3 GB, and an RTX 3060 with 12 GB VRAM. The current client uses temperature 0 and selects an 8,192- or 16,384-token context depending on the request. [Ollama client](AI/OllamaChat.cs)
+
+PDF text extraction and page rendering support standard and scanned briefs. Source coverage shows what was read and where facts and suggested dates came from. Save and assign can proceed when analysis is partial. Designer and Creative chat answers in Arabic or English from project evidence, cites source files or PDF pages and can accept reference images for text feedback or help drafting an image-generation prompt. The brief, minutes and report draft workflows leave decisions and totals with the application and staff. Live brand or social lookup is still a proposal.
+
+### Data, builds and GitHub
+
+- The live demo stores records on the PC under `%LOCALAPPDATA%\StudioHubDemo`. Project data, upload blobs and packages, attendance, and report snapshots stay outside the repository. For an isolated workspace, set `STUDIO_HUB_DEMO_DATA` to a separate JSON path.
+- Keep `StudioHub/Demo` as the release location. The generated `bin` output was removed after the current package was verified. Close the Demo before replacing its files. From the repo root, publish with `dotnet publish StudioHub\StudioHub.csproj -c Release -r win-x64 --self-contained false`.
+- Use the Studio_Hub checkout for subsequent changes, test and publish the package to the same folder, then push the changes to GitHub and verify the remote commit. Use Git Credential Manager for the signed-in Windows account.
+- Latest application verification covered 34 unit and integration tests and two packaged desktop checks, including Accounting’s new screens and the existing attendance and agenda workflow.
 
 **Data reset.** At the user’s confirmed request, the demo’s previous project records and stored upload copies were cleared during the client-feedback update. The later update followed that reset. Any projects entered since the reset belong to the current workspace.
 
-**Remaining scope.** Shared multi-PC records, individual production sign-in, and automatic Synology archiving are still future work. The monthly CSV shows the latest paid-to-date amount for projects grouped by intake month. Payment-date reporting would need individual payment records.
-
 ## What to implement next
 
-### 1. Verified archiving for approved projects
-
-This is the next feature to build. Start with a test destination on local storage, then point the same workflow at a confirmed Synology test share.
-
-- Add an **Archive** panel to Admin → Projects with status, destination, and the most recent error.
-- Package the approved final version, original brief and references, and the selected source files. Record the project ID, submission version, expected files, and checksums in a manifest.
-- Copy to a staging folder, verify the contents, then publish the archive. Preserve the working files and earlier approved archives.
-- Support retry after a failed copy. Retrying the same version should produce one verified archive.
-- **Acceptance check:** Approve a sample project, interrupt one copy, retry it, verify the manifest, and reopen its final files and source package from the archive.
-
-### 2. Shared records and real accounts
-
-- Introduce the internal application service and shared database from the project plan. Migrate the demo’s existing project, version, accounting, and notification records into that foundation.
-- Enforce the admin, designer, reviewer, and accountant permissions in the service. Authenticate individuals and record important actions in an audit history.
-- **Acceptance check:** Assign on one PC, submit on a second, and approve on the first. Accounting should see the same dates, and an unassigned designer should have no access to the project.
-
-### 3. Studio readiness and reporting
-
-- Add server and archive backups with a restore test, plus a way to inspect failed jobs.
-- Test the local assistant on representative Arabic and English briefs with agreed answers for dates, requirements, and visual references.
-- Add dated payment entries if accounting needs a report of cash received in a month. Keep that report alongside the existing intake-month CSV.
+1. **Feature 10 · Filing and large files** is the next numbered feature on the roadmap. Agree which approved files to archive, their naming and folder structure, and the maximum package sizes. Build local staging, a checksummed manifest, verification before archive completion, and retries that preserve prior approvals. Test an interrupted copy and safe retry before connecting to Synology.
+2. **Feature 11 · Shared records and Synology.** Define a central service and shared data store, move local records safely, and agree on archive access, backup and restore, concurrent updates and offline behavior. Attendance and notifications depend on this work for shared multi-PC operation.
+3. **Feature 12 · Accounts, permissions and launch.** Choose individual authentication, server-enforced permissions, audit and deactivation rules, and a small pilot for the studio roles.
+4. **Revisit Feature 7 when requested.** Discuss exact-version checklist approval, authorized waivers and the point when delivery is recorded. The existing Final Review remains available.
+5. **Expand the agent based on observed needs.** Compare the 4B baseline with a suitable larger vision model on representative Arabic and English briefs. Measure source accuracy and speed. Discuss approved official sources, citations and boundaries before adding brand or social lookup.
 
 ## Chat transcript
 
-The messages below are in chronological order. The export preserves the conversation text, lists attachment names, and renders confirmation replies and selected excerpts as readable Markdown. Attachments and tool logs are outside this export. Older messages retain their original launch links, which may refer to demo folders that were later removed. Use the current release link at the top.
+The original conversation export below is preserved through Turn 28. The continuation after it follows the remaining conversation in order and summarizes the requests, decisions and outcomes. Attachment contents and tool logs are outside this handoff. Older launch links show where the app lived at the time. Use the current Demo link above.
 
 ### Turn 1 · 8 Dec 2026
 
@@ -755,3 +756,47 @@ export the chat in a md file so i can see what to do next, and also add a summar
 #### Codex progress
 
 I’ll put the Studio Hub chat into a Markdown file, with a project summary and prioritized next steps at the top.
+
+---
+
+## Conversation continuation
+
+### Choosing the numbered roadmap
+
+1. You supplied `Studio_Hub_Detailed_Feature_Specification.md` and asked to implement the remaining features one by one. Changes that affect another workflow should be discussed first.
+2. For Creative First, you chose to release design work after creative approval and to let Ziad approve by default, with optional project reviewers.
+3. You asked to simplify the experience before Feature 2. Admin actions were grouped by the task at hand, brief analysis starts on upload, and the role workspaces were made easier to enter. You emphasized reducing time spent finding controls.
+4. You asked for mid-project changes such as dimensions and revised floor plans to have their own dated records. The shared summary is prepared before the team receives it. Once work starts, use the project update path so staff can see what changed.
+5. You asked to pick dates from calendars and to make the Admin Projects page easier to read without merging unrelated actions. Calendar pickers and task-specific project sections became the default approach.
+
+### Features 2 and 3, and the local agent
+
+6. You asked what Feature 2 would change, then approved separate **Team** and **Capacity** pages. You wanted profiles, leave, project counts per designer and Creative member, assignment dates, and final delivery dates. Optional per-person estimates initially showed when an estimate was missing.
+7. You asked how Feature 3 would affect Suggest Lead, then approved one adviser with separate route and team proposals, editable starter rules, admin confirmation, and optional override reasons.
+8. You supplied `Studio_Hub_Ollama_Qwen_Agent_Improvement_Plan.md` and asked to discuss improvements before moving ahead. The agreed first implementation was automatic source-linked analysis with Qwen 4B, visible page coverage, support for saving or assigning after a partial read, and explicit confirmation of extracted dates.
+9. You asked to continue and extend Designer chat to search original briefs and the latest confirmed changes, answer in Arabic or English, and open the exact source page. You also asked to remove working hours, keep intake in the same workflow or take the admin straight to assignment, open maximized, and start email and password validation.
+
+### Meetings, leave, image chat and the final local demo updates
+
+10. You asked for the Feature 4 proposal and wanted to discuss changes to My Day and notifications first. You questioned planned effort in Capacity and requested team days-off requests with an uploaded reason and an admin notification.
+11. You approved meetings and minutes, confirmed that designers should see confirmed meetings and assigned actions in My Day, and kept Creative on Meetings and Notifications until Feature 6. You asked to remove the remaining effort estimates. For the agent, you wanted Designer and Creative to send images, discuss a visual direction, and prepare better instructions for generating images in ChatGPT. You also asked what would be possible for brand and social research.
+12. You paused the work, then asked to resume testing meetings, My Day, image chat and estimate removal. You added file-only Creative handoff support for PDF and PowerPoint, the same Capacity table for Accounting, removal of Assignment Work Plan for both roles, and a fee-collection notice when a project is done.
+13. You paused again, closed the app, and authorized publishing to the same folder. The release kept the calendar and review flows, meeting actions, image input, PDF/PPT/PPTX handoffs, read-only Capacity for Accounting, and fee-collection links.
+14. You asked to remove the password for now. The demo returned to sample email-only sign-in. Individual production sign-in remains part of Feature 12.
+15. You asked for a complete status and roadmap Markdown file with the model and all features. `Studio_Hub_Status_and_Roadmap.md` was saved in the original workspace as a 13 December snapshot. The release and roadmap summary above reflect the later GitHub work.
+
+### Moving to GitHub, Feature 6 and attendance
+
+16. You asked to pull `omar69sameh/Studio_Hub` and push future changes there. You asked to start Feature 6 and add Arrival and Departure to every role, each with local date and time down to seconds. You wanted a monthly Excel workbook for Admin and Accounting with days off, days late, and total late time.
+17. The cloned repo already contained Feature 5 and the first Feature 6 and attendance implementation. Commit `cf42587` added a real Excel attendance workbook, period and calendar agenda views, exact review links, and a configurable attendance cutoff and workweek. It preserved clock times with their recorded local offset.
+18. The first push attempts failed because of Git credential access. You asked how to sign in, signed in to GitHub through Git Credential Manager, then asked to retry. When the session still could not use the helper at that point, you ran the push from PowerShell. I checked the remote directly and confirmed that GitHub `main` contained `cf42587`.
+19. You asked where to find Arrival and Departure, then requested the executable path. The buttons are above **Sign out**. The debug executable was current at that point, and the checked-in Demo executable was older.
+20. You asked to keep the newer app, remove the other copy, and publish to GitHub. The updated release replaced the files in `StudioHub/Demo`, the generated app in `bin` was removed, and the packaged desktop check passed. GitHub `main` was verified at `0a43567`.
+
+### Feature 7 discussion, then Features 8 and 9
+
+21. You asked how the deliverables checklist would work and whether it needed changes to Final Review. The proposal kept the existing Approve and Send back buttons, added a checklist tied to exact submission versions, and made mandatory outputs or a recorded admin waiver the conditions for approval. The discussion also surfaced the choice between delivery at first final approval and a later Sent to client event.
+22. You asked to skip Feature 7 and start Features 8 and 9. I built itemized and versioned quotations, invoice records, dated payments, refunds, credits, and finance corrections. The finance reports reconcile by currency and keep undated opening balances separate from dated collections.
+23. Admin reporting added filtered monthly pipeline, team and KPI views, drill-down, project holds, CSV, and snapshots with revision history. Accounting gained intake, delivery, quotation, invoice, collection and balance reports. The report explanation can be drafted with local Ollama from calculated figures.
+24. The update passed 34 unit and integration tests and two packaged desktop checks. I published in the canonical `Demo` folder, removed the generated duplicate, pushed `b7fea62`, and verified GitHub `main`.
+25. You asked for this handoff covering the full chat. The original export and this continuation now live together in [this handoff](StudioHub_Chat_and_Handoff.md).
