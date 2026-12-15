@@ -60,6 +60,21 @@ public partial class MainWindow
 
     private void NewMeeting(object sender, RoutedEventArgs e) => EditMeeting(null, null);
 
+    private void OpenMeetingLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e) => TryAction(() =>
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        e.Handled = true;
+        return "Opened meeting link.";
+    });
+
+    private void CopyMeetingLink(object sender, RoutedEventArgs e) => TryAction(() =>
+    {
+        if (string.IsNullOrWhiteSpace(MeetingLinkText.Text))
+            throw new ArgumentException("No meeting link to copy.");
+        Clipboard.SetText(MeetingLinkText.Text);
+        return "Meeting link copied.";
+    });
+
     private void MeetingChanged(object sender, SelectionChangedEventArgs e)
     {
         if (MeetingsGrid.SelectedItem is MeetingRow row)
@@ -75,10 +90,18 @@ public partial class MainWindow
         bool scheduled = item is { Confirmed: true, Cancelled: false };
         MeetingDetails.Visibility = VisibleWhen(row is not null || admin);
         MeetingHeading.Text = item?.Title ?? "New meeting";
+        bool hasLink = item is not null && Uri.TryCreate(item.Location, UriKind.Absolute, out var meetingUri)
+            && (meetingUri.Scheme == Uri.UriSchemeHttp || meetingUri.Scheme == Uri.UriSchemeHttps);
         MeetingDetailsText.Text = item is null ? "" : $"{item.Schedule} · {item.Type} · {item.Minutes} min · {item.Status}"
             + $"\nOrganizer: {store.PersonName(item.OrganizerId)} · Attendees: {string.Join(", ", item.Attendees.Select(store.PersonName))}"
-            + (item.Location.Length > 0 ? $"\n{item.Location}" : "") + (item.Guests.Length > 0 ? $"\nGuests: {item.Guests}" : "")
+            + (!hasLink && item.Location.Length > 0 ? $"\n{item.Location}" : "") + (item.Guests.Length > 0 ? $"\nGuests: {item.Guests}" : "")
             + (item.Agenda.Length > 0 ? $"\nAgenda: {item.Agenda}" : "");
+        MeetingLinkPanel.Visibility = VisibleWhen(hasLink);
+        if (hasLink && item is not null)
+        {
+            MeetingLink.NavigateUri = new Uri(item.Location);
+            MeetingLinkText.Text = item.Location;
+        }
         MeetingScheduleForm.Visibility = VisibleWhen(admin && item?.Cancelled != true);
         MeetingScheduleTab.Visibility = MeetingScheduleForm.Visibility;
         MeetingMinutesTab.Visibility = VisibleWhen(item is not null && (item.Confirmed || item.PublishedMinutes is not null));

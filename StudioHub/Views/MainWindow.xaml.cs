@@ -453,8 +453,12 @@ public partial class MainWindow : Window
         PageScroll.ScrollToTop();
     }
 
-    private void LeadChanged(object sender, SelectionChangedEventArgs e) =>
+    private void LeadChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LeadBox.SelectedValue is string && ProductionRouteBox.SelectedItem is RouteChoice { Route: ProductionRoute.Undecided })
+            ProductionRouteBox.SelectedItem = RouteChoices.Single(choice => choice.Route == ProductionRoute.DirectToDesigner);
         SetContributorChoices(ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id).ToArray());
+    }
 
     private void SetContributorChoices(IEnumerable<string> selected)
     {
@@ -475,7 +479,8 @@ public partial class MainWindow : Window
             CreativeRoutingPanel.IsExpanded = true;
             throw new ArgumentException("Choose and save a production route before confirming the team.");
         }
-        if (ProductionRouteBox.SelectedItem is RouteChoice route && route.Route != project.EffectiveRoute)
+        if (ProductionRouteBox.SelectedItem is RouteChoice route && route.Route != project.EffectiveRoute
+            && !(project.EffectiveRoute == ProductionRoute.Undecided && route.Route == ProductionRoute.DirectToDesigner))
             throw new ArgumentException("Save the production route before saving the design assignment.");
         var date = DeadlineBox.Date ?? throw new ArgumentException("Choose the design deadline.");
         if (unconfirmedDeadline == date)

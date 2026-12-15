@@ -36,7 +36,6 @@ public partial class MainWindow
         CreativeLeadBox.ItemsSource = leads;
         CreativeLeadBox.SelectedItem = leads.FirstOrDefault(person => person.Id == routing?.LeadId);
         SetRoutingChoices(CreativeContributorsBox, TeamRole.Creative, routing?.ContributorIds ?? []);
-        SetRoutingChoices(CreativeReviewersBox, TeamRole.Reviewer, routing?.ReviewerIds ?? []);
         CreativeDueBox.Date = routing?.Due;
         var messages = new List<string>();
         if (project is { DesignReleased: false })
@@ -70,7 +69,7 @@ public partial class MainWindow
         var suggestedDesignDate = unconfirmedDeadline;
         store.SaveCreativeRouting(project.Id, choice.Route, (CreativeLeadBox.SelectedItem as DemoPerson)?.Id,
             CreativeContributorsBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id),
-            CreativeDueBox.Date, CreativeReviewersBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), account,
+            CreativeDueBox.Date, project.Routing?.ReviewerIds ?? [], account,
             choice.Route == ProductionRoute.Undecided ? null : currentAdvice?.Id, AdviserNoteBox.Text);
         AdviserNoteBox.Clear();
         RefreshAssignmentProjects(project.Id);

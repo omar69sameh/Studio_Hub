@@ -273,6 +273,7 @@ public partial class MainWindow
         UnreadPopupTitle.Text = unread.Length == 1 ? "1 unread notification" : $"{unread.Length} unread notifications";
         UnreadPopupItems.ItemsSource = unread.Take(3);
         UnreadPopup.Visibility = Visibility.Visible;
+        System.Media.SystemSounds.Asterisk.Play();
     }
 
     private void OpenPopupNotifications(object sender, RoutedEventArgs e)
