@@ -105,7 +105,7 @@ public partial class MainWindow
         else if (SelectedAgendaFilter(AgendaPeriod) is string period && period != "All dates")
             items = items.Where(item => item.When == period || period == "This week" && item.When == "Today").ToArray();
 
-        MyDayDate.Text = (isManagement ? "Studio Agenda · " : "") + today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
+        MyDayDate.Text = today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
         MyDayGrid.ItemsSource = items;
         MyDayGrid.SelectedIndex = items.Length > 0 ? 0 : -1;
         MyDayGrid.Visibility = VisibleWhen(items.Length > 0);
@@ -178,61 +178,66 @@ public partial class MainWindow
     private void OpenMyDayProject(object sender, RoutedEventArgs e)
     {
         if (MyDayGrid.SelectedItem is MyDayItem item)
-            TryAction(() =>
+            OpenAgendaItem(item);
+    }
+
+    private void OpenAgendaItem(MyDayItem item)
+    {
+        TryAction(() =>
+        {
+            if (item.MeetingId is Guid meetingId)
+                return OpenMeeting(meetingId, item.MeetingActionId);
+            if (account.Role == DemoRole.Accountant)
             {
-                if (item.MeetingId is Guid meetingId)
-                    return OpenMeeting(meetingId, item.MeetingActionId);
-                if (account.Role == DemoRole.Accountant)
-                {
-                    var project = store.Projects.FirstOrDefault(row => row.Id == item.ProjectId);
-                    if (project is null)
-                        return "This project is unavailable.";
-                    AccountingNav.IsChecked = true;
-                    AccountingMonthBox.SelectedItem = StartOfMonth(project.Received);
-                    LoadAccountingProjects(project.Id);
-                    return "";
-                }
-                if (account.Role == DemoRole.Admin)
-                {
-                    if (item.CreativeVersion.HasValue || item.Activity == "Creative handoff")
-                    {
-                        CreativeNav.IsChecked = true;
-                        LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
-                        return "";
-                    }
-                    ProjectsNav.IsChecked = true;
-                    RefreshAssignmentProjects(item.ProjectId);
-                    if (item.CheckupVersion is int checkupVersion)
-                    {
-                        OpenAdminProjectTab(AdminCheckupSection);
-                        AdminCheckupBox.SelectedItem = AdminCheckupBox.Items.OfType<ProjectCheckup>()
-                            .FirstOrDefault(checkup => checkup.CheckpointId == item.CheckpointId && checkup.Version == checkupVersion);
-                    }
-                    else if (item.CheckpointId is Guid checkpointId)
-                    {
-                        OpenAdminProjectTab(CheckpointSchedulePanel);
-                        CheckpointGrid.SelectedItem = CheckpointGrid.Items.OfType<CheckpointRow>()
-                            .FirstOrDefault(row => row.Checkpoint.Id == checkpointId);
-                    }
-                    else if (item.FinalVersion is int finalVersion)
-                    {
-                        OpenAdminProjectTab(AdminFinalSection);
-                        AdminVersionBox.SelectedItem = AdminVersionBox.Items.OfType<FinalSubmission>()
-                            .FirstOrDefault(submission => submission.Version == finalVersion);
-                    }
-                    return "";
-                }
-                if (account.Role is DemoRole.Creative or DemoRole.Reviewer)
+                var project = store.Projects.FirstOrDefault(row => row.Id == item.ProjectId);
+                if (project is null)
+                    return "This project is unavailable.";
+                AccountingNav.IsChecked = true;
+                AccountingMonthBox.SelectedItem = StartOfMonth(project.Received);
+                LoadAccountingProjects(project.Id);
+                return "";
+            }
+            if (account.Role == DemoRole.Admin)
+            {
+                if (item.CreativeVersion.HasValue || item.Activity == "Creative handoff")
                 {
                     CreativeNav.IsChecked = true;
                     LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
                     return "";
                 }
-                var status = OpenDesignerProject(item.ProjectId, item.CheckpointId, null, item.CheckpointId.HasValue);
-                if (status.Length == 0 && item.CheckpointId is null)
-                    Dispatcher.BeginInvoke(new Action(() => DesignerFinalPanel.BringIntoView()));
-                return status;
-            });
+                ProjectsNav.IsChecked = true;
+                RefreshAssignmentProjects(item.ProjectId);
+                if (item.CheckupVersion is int checkupVersion)
+                {
+                    OpenAdminProjectTab(AdminCheckupSection);
+                    AdminCheckupBox.SelectedItem = AdminCheckupBox.Items.OfType<ProjectCheckup>()
+                        .FirstOrDefault(checkup => checkup.CheckpointId == item.CheckpointId && checkup.Version == checkupVersion);
+                }
+                else if (item.CheckpointId is Guid checkpointId)
+                {
+                    OpenAdminProjectTab(CheckpointSchedulePanel);
+                    CheckpointGrid.SelectedItem = CheckpointGrid.Items.OfType<CheckpointRow>()
+                        .FirstOrDefault(row => row.Checkpoint.Id == checkpointId);
+                }
+                else if (item.FinalVersion is int finalVersion)
+                {
+                    OpenAdminProjectTab(AdminFinalSection);
+                    AdminVersionBox.SelectedItem = AdminVersionBox.Items.OfType<FinalSubmission>()
+                        .FirstOrDefault(submission => submission.Version == finalVersion);
+                }
+                return "";
+            }
+            if (account.Role is DemoRole.Creative or DemoRole.Reviewer)
+            {
+                CreativeNav.IsChecked = true;
+                LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
+                return "";
+            }
+            var status = OpenDesignerProject(item.ProjectId, item.CheckpointId, null, item.CheckpointId.HasValue);
+            if (status.Length == 0 && item.CheckpointId is null)
+                Dispatcher.BeginInvoke(new Action(() => DesignerFinalPanel.BringIntoView()));
+            return status;
+        });
     }
 
     private string OpenDesignerProject(string projectId, Guid? checkpointId, int? version, bool showCheckup, Guid? clientFeedbackId = null)

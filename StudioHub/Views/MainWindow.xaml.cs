@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 
 namespace StudioHub;
@@ -29,6 +30,11 @@ public partial class MainWindow : Window
             ClearAssignmentAnalysis();
         };
         SessionName.Text = account.Name;
+        Initial.Text = account.Name[..1];
+        SearchButton.Visibility = HomeNav.Visibility = Visibility.Visible;
+        InputBindings.Add(new KeyBinding(ApplicationCommands.Find, Key.K, ModifierKeys.Control));
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.Find, SearchProjects,
+            (_, args) => args.CanExecute = SearchButton.Visibility == Visibility.Visible));
         SessionRole.Text = account.RoleLabel;
 
         IntakeNav.Visibility = VisibleWhen(account.Role == DemoRole.Admin);
@@ -61,26 +67,23 @@ public partial class MainWindow : Window
                 AdviserScope.ItemsSource = AssignmentRulesWindow.ScopeChoices;
                 AdviserComplexity.ItemsSource = new[] { "", "Simple", "Standard", "Complex" };
                 RefreshAssignmentProjects();
-                ProjectsNav.IsChecked = true;
+                HomeNav.IsChecked = true;
                 ResumeSavedBriefSummaries();
                 break;
             case DemoRole.Designer:
                 LoadDesignerProjects();
-                if (store.MyDayFor(account.Name, DemoStore.CairoToday()).Length > 0)
-                    MyDayNav.IsChecked = true;
-                else
-                    DesignerNav.IsChecked = true;
+                HomeNav.IsChecked = true;
                 break;
             case DemoRole.Creative:
             case DemoRole.Reviewer:
-                CreativeNav.IsChecked = true;
+                HomeNav.IsChecked = true;
                 break;
             case DemoRole.Accountant:
                 var currentMonth = StartOfMonth(DemoStore.CairoToday());
                 AccountingMonthBox.ItemsSource = store.Projects.Select(project => StartOfMonth(project.Received))
                     .Append(currentMonth).Distinct().OrderDescending().ToArray();
                 AccountingMonthBox.SelectedItem = currentMonth;
-                AccountingNav.IsChecked = true;
+                HomeNav.IsChecked = true;
                 break;
         }
 
@@ -99,6 +102,15 @@ public partial class MainWindow : Window
         if (sender is not RadioButton { Visibility: Visibility.Visible })
             return;
 
+        HomePage.Visibility = HomeDate.Visibility = VisibleWhen(sender == HomeNav);
+        PageTitle.Visibility = Visibility.Visible;
+        HomeNew.Visibility = VisibleWhen(sender == HomeNav && account.Role == DemoRole.Admin);
+        PageDescription.Visibility = VisibleWhen(sender != HomeNav);
+        ProjectLinks.Visibility = VisibleWhen(account.Role != DemoRole.Admin || sender == ProjectsNav ||
+            sender == IntakeNav || sender == UnassignedNav || sender == CreativeNav);
+        TeamLinks.Visibility = VisibleWhen(account.Role != DemoRole.Admin || sender == TeamNav ||
+            sender == CapacityNav || sender == LeaveRequestsNav);
+        CalendarLinks.Visibility = VisibleWhen(sender == MyDayNav || sender == MeetingsNav);
         IntakeAssignmentPage.Visibility = VisibleWhen(sender == IntakeNav);
         UnassignedPage.Visibility = VisibleWhen(sender == UnassignedNav);
         ProjectsPage.Visibility = VisibleWhen(sender == ProjectsNav);
@@ -113,10 +125,16 @@ public partial class MainWindow : Window
         MeetingsPage.Visibility = VisibleWhen(sender == MeetingsNav);
         (PageTitle.Text, PageDescription.Text) = sender switch
         {
+            var nav when nav == HomeNav => ($"Hello, {account.Name}", ""),
             var nav when nav == IntakeNav => ("Intake & Assignment", "Save a brief, then assign a lead now or return to it later."),
             var nav when nav == UnassignedNav => ("Unassigned Projects", "Choose a saved project that is waiting for a lead."),
-            var nav when nav == ProjectsNav => ("Projects", "Select a project, then choose a tab below it."),
-            var nav when nav == CreativeNav => ("Creative handoffs", "Read briefs, submit direction, and review handoff versions."),
+            var nav when nav == ProjectsNav => ("Projects", "Select a project to view its details or open a review."),
+            var nav when nav == CreativeNav => ("Creative handoffs", account.Role switch
+            {
+                DemoRole.Creative => "Read the brief and send your direction for review.",
+                DemoRole.Reviewer => "Review the latest version and share your decision.",
+                _ => "Review creative direction before releasing design work."
+            }),
             var nav when nav == DesignerNav => ("My assignments", "View your briefs and submit final files for review."),
             var nav when nav == MyDayNav => account.Role is DemoRole.Admin or DemoRole.Accountant
                 ? ("Studio Agenda", "Filter studio deadlines, handoffs, check-ups, reviews, meetings, and actions.")
@@ -124,10 +142,26 @@ public partial class MainWindow : Window
             var nav when nav == MeetingsNav => ("Meetings", "Review project meetings, minutes, and follow-up actions."),
             var nav when nav == NotificationsNav => ("Notifications", "Open project assignments, submissions, and review decisions."),
             var nav when nav == TeamNav => ("Team", "Manage profiles and leave."),
-            var nav when nav == LeaveRequestsNav => ("Days off", "Send a request with a reason file or review requests."),
+            var nav when nav == LeaveRequestsNav => ("Days off", "View requests and supporting documents."),
             var nav when nav == CapacityNav => ("Capacity", "Choose a period for capacity or select a person to see project history."),
             _ => ("Accounting", "Review fees, payments, and balances by project intake month.")
         };
+        LocationLabel.Text = sender == HomeNav ? "Home" : sender switch
+        {
+            var n when n == IntakeNav || n == UnassignedNav || n == CreativeNav || n == ProjectsNav => "Projects",
+            var n when n == TeamNav || n == CapacityNav || n == LeaveRequestsNav => "People",
+            var n when n == MeetingsNav || n == MyDayNav => "Calendar",
+            var n when n == AccountingNav => "Finance",
+            _ => "Inbox"
+        };
+        RefreshPageActions(sender);
+        if (sender == HomeNav)
+            LoadHome();
+        if (sender == ProjectsNav)
+        {
+            SetProjectFocus(false);
+            ProjectDetailsSection.IsSelected = true;
+        }
         PageScroll.ScrollToTop();
         UnreadPopup.Visibility = Visibility.Collapsed;
         StatusText.Text = "";
@@ -625,6 +659,7 @@ public partial class MainWindow : Window
     {
         var project = ProjectsGrid.SelectedItem as Project;
         UpdateProjectNextAction(project);
+        LoadOverview(project);
         LoadAdviceHistory(project);
         LoadAdminUpdates(project);
         LoadAdminMemory(project);

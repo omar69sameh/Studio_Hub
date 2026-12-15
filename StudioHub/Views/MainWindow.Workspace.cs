@@ -56,7 +56,7 @@ public partial class MainWindow
             return;
 
         var action = NextAction(project);
-        SelectedProjectTitle.Text = $"{project.Id} · {project.Title}";
+        SelectedProjectTitle.Text = project.Title;
         EditDeadlineButton.Visibility = VisibleWhen(action is not (ProjectAction.AssignCreative or ProjectAction.AssignDesign));
         ProjectNextStatus.Text = action switch
         {
@@ -123,6 +123,8 @@ public partial class MainWindow
 
     private void OpenAdminProjectTab(TabItem tab)
     {
+        if (tab.Parent is TabControl { Parent: TabItem group })
+            group.IsSelected = true;
         tab.IsSelected = true;
         Dispatcher.BeginInvoke(new Action(() => tab.BringIntoView()));
     }

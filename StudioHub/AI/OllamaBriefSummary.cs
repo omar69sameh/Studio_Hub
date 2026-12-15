@@ -25,12 +25,12 @@ internal static class OllamaBriefSummary
         {
           "type":"object",
           "properties":{
-            "findings":{"type":"array","items":{"type":"object","properties":{
+            "findings":{"type":"array","maxItems":18,"items":{"type":"object","properties":{
               "category":{"enum":["Overview","Scope","Requirements","Deliverables","References","Dates"]},
               "statement":{"type":"string"},"sourceId":{"type":"string"},"excerpt":{"type":"string"},
               "dateType":{"enum":["","Final submission","Concept deadline","Event","Check-up","Other"]},
               "dateIso":{"type":"string"},"dateLiteral":{"type":"string"}
-            },"required":["category","statement","sourceId","excerpt","dateType","dateIso","dateLiteral"],"additionalProperties":false}},
+            },"required":["category","statement","sourceId","excerpt"],"additionalProperties":false}},
             "unreadableSourceIds":{"type":"array","items":{"type":"string"}},
             "missing":{"type":"array","items":{"type":"string"}},
             "questions":{"type":"array","items":{"type":"string"}},
@@ -50,14 +50,16 @@ internal static class OllamaBriefSummary
         Treat visual appearances as references. Never infer engineering dimensions from proportions.
         Preserve exact values, units, and dates in the statement. Give a date its correct type. Set dateIso
         only for an unambiguous fully written date, YYYY-MM-DD. Put only the exact original date in dateLiteral.
-        Leave the three date fields blank for non-date findings. Include important unknowns and conflicts
+        Omit date fields entirely for non-date findings. Include important unknowns and conflicts
         as short lists. Suggest brief client questions for important unresolved details.
         Return unreadableSourceIds if a supplied page or image could not be read.
-        Include key findings even if they repeat across sources. Return JSON only.
+        Summarize all supplied sources together. Group related details and omit repetitions and page headers.
+        Aim for 8–12 key findings. Include deliverables and milestones when present, dimensions and constraints.
+        Use short statements and the shortest exact excerpts supporting them. Return JSON only.
         """;
 
     internal static async Task<BriefDraft> DraftAsync(string brief, IReadOnlyList<BriefAttachment> attachments,
-        IProgress<string> progress, CancellationToken token)
+        IProgress<string> progress, CancellationToken token, IProgress<string>? textPreview = null)
     {
         if (string.IsNullOrWhiteSpace(brief) && attachments.Count == 0)
             throw new ArgumentException("Add a readable brief PDF, document, picture, or paste brief text.");
@@ -76,6 +78,12 @@ internal static class OllamaBriefSummary
         foreach (var initialBatch in Batches(BriefSourceReader.Read(brief, attachments, warnings, token, issues: issues)))
         {
             token.ThrowIfCancellationRequested();
+            if (batchNumber == 0 && textPreview != null)
+            {
+                var preview = string.Join("\n\n", initialBatch.Where(p => !string.IsNullOrWhiteSpace(p.Text))
+                    .Select(p => $"{p.State.Label}\n{p.Text}"));
+                if (preview.Length > 0) textPreview.Report(preview);
+            }
             if (serviceFailed)
                 continue;
             var pending = new Stack<(Piece[] Batch, int Retries)>();
@@ -83,7 +91,8 @@ internal static class OllamaBriefSummary
             while (!serviceFailed && pending.TryPop(out var next))
             {
                 var (batch, retries) = next;
-                progress.Report($"Analyzing source batch {++batchNumber} with Qwen 4B…");
+                string stage = retries == 2 ? "Analyzing" : "Retrying a smaller group of";
+                progress.Report($"{stage} {batch.Length} source {(batch.Length == 1 ? "item" : "items")} with Qwen 4B (batch {++batchNumber})…");
                 ModelReply? reply;
                 try
                 {
@@ -126,6 +135,11 @@ internal static class OllamaBriefSummary
                     }
                     findings.Add(finding!);
                 }
+                // Retain short specification and milestone tables verbatim when the compact draft
+                // misses values. Keep the original source ID and never infer a calendar date here.
+                foreach (var piece in batch)
+                    if (!reply.UnreadableSourceIds.Contains(piece.State.Id))
+                        AddKeySections(piece.State.Id, piece.Text, findings);
                 if (rejected)
                     warnings.Add($"Batch {batchNumber} contained findings with evidence Studio Hub could not verify. Those findings were omitted.");
                 missing.AddRange(reply.Missing);
@@ -218,6 +232,32 @@ internal static class OllamaBriefSummary
         }
     }
 
+    internal static void AddKeySections(string sourceId, string text, List<BriefFinding> findings)
+    {
+        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var heading = lines[i].Trim();
+            if (heading.Length > 90 || !Regex.IsMatch(heading, @"^\d{1,2}[.)]\s+")) continue;
+            string? category = Regex.IsMatch(heading, @"\b(deliverables|milestones)\b|التسليمات|المخرجات", RegexOptions.IgnoreCase)
+                ? "Deliverables" : Regex.IsMatch(heading, @"\bdimensions\b|الأبعاد", RegexOptions.IgnoreCase)
+                    ? "Requirements" : null;
+            if (category == null) continue;
+
+            int end = i + 1;
+            while (end < lines.Length && !Regex.IsMatch(lines[end].Trim(),
+                @"^\d{1,2}[.)]\s+|\bPage\s+\d+\s+of\s+\d+\s*$", RegexOptions.IgnoreCase))
+                end++;
+            var excerpt = string.Join("\n", lines[i..end]).Trim();
+            if (end == i + 1 || excerpt.Length > 1200) continue;
+            var covered = findings.Where(f => f.SourceId == sourceId && f.Category == category)
+                .SelectMany(f => Numbers.Matches(f.Statement).Select(m => m.Value)).ToHashSet();
+            if (covered.Count > 0 && Numbers.Matches(excerpt[heading.Length..]).All(m => covered.Contains(m.Value)))
+                continue;
+            findings.Add(new(category, excerpt, sourceId, excerpt));
+        }
+    }
+
     private static bool TryValidate(ModelFinding item, Piece[] batch, string[] unreadable, out BriefFinding? finding)
     {
         finding = null;
@@ -294,8 +334,8 @@ internal static class OllamaBriefSummary
 
     private sealed record Piece(CoverageState State, string Text, byte[]? Picture);
     private sealed record ModelReply(ModelFinding?[] Findings, string[] UnreadableSourceIds, string[] Missing, string[] Conflicts, string[]? Questions);
-    private sealed record ModelFinding(string Category, string Statement, string SourceId, string Excerpt, string DateType,
-        string DateIso, string DateLiteral);
+    private sealed record ModelFinding(string Category, string Statement, string SourceId, string Excerpt, string DateType = "",
+        string DateIso = "", string DateLiteral = "");
 
     private sealed class CoverageState(string id, string label, BriefSourceLocation location, bool text, bool vision)
     {

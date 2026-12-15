@@ -173,7 +173,9 @@ internal static class BriefSourceReader
             {
                 try
                 {
-                    picture = RenderPage(stream, index, pageSizes[index]);
+                    // Text is sent verbatim. Keep full resolution for scans and sparse pages.
+                    picture = RenderPage(stream, index, pageSizes[index],
+                        text.Count(char.IsLetterOrDigit) >= 500 ? 896 : MaxPictureDimension);
                 }
                 catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
                 {
@@ -277,11 +279,11 @@ internal static class BriefSourceReader
         issues?.Add(new(label, location, message));
     }
 
-    private static byte[] RenderPage(Stream stream, int index, (float Width, float Height) size)
+    private static byte[] RenderPage(Stream stream, int index, (float Width, float Height) size, int dimension = MaxPictureDimension)
     {
         var options = size.Width >= size.Height
-            ? new RenderOptions(Width: MaxPictureDimension, WithAspectRatio: true)
-            : new RenderOptions(Height: MaxPictureDimension, WithAspectRatio: true);
+            ? new RenderOptions(Width: dimension, WithAspectRatio: true)
+            : new RenderOptions(Height: dimension, WithAspectRatio: true);
         stream.Position = 0;
         using var bitmap = Conversion.ToImage(stream, page: index, leaveOpen: true, options: options);
         return EncodePicture(bitmap);

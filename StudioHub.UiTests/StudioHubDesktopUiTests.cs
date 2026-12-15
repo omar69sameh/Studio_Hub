@@ -7,6 +7,56 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
+    public void AdminHome_OpensProjectAndNestedBriefThenReturnsToList()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Studio Hub");
+        AutomationElement Find(string id) => main.FindFirstDescendant(cf => cf.ByAutomationId(id))!;
+        Find("ActiveProjectsRow0").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Find("BackToProjects") is { } back &&
+            !back.Properties.IsOffscreen.Value, TimeSpan.FromSeconds(5)).Success);
+        Find("OpenOverviewBrief").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Find("BriefGroup").Patterns.SelectionItem.Pattern.IsSelected.Value,
+            TimeSpan.FromSeconds(5)).Success);
+        Find("BackToProjects").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Find("ProjectsGrid") is { } grid &&
+            !grid.Properties.IsOffscreen.Value, TimeSpan.FromSeconds(5)).Success);
+    }
+
+    [Fact]
+    public void DesignerHome_OpensAssistantForFeaturedAssignment()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("designer@studiohub.example");
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByName("Ask AI"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => main.FindFirstDescendant(cf => cf.ByAutomationId("BriefChatQuestion"))
+            is { } question && !question.Properties.IsOffscreen.Value, TimeSpan.FromSeconds(5)).Success);
+    }
+
+    [Theory]
+    [InlineData("creative@studiohub.example", "Needs your direction")]
+    [InlineData("creative.mariam@studiohub.example", "Needs your direction")]
+    [InlineData("reviewer@studiohub.example", "Ready for review")]
+    public void HandoffAccounts_HomeAndSearchExcludeUnroutedProjects(string email, string heading)
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn(email);
+        var main = session.WaitForWindow("Studio Hub");
+        Assert.Equal(heading, main.FindFirstDescendant(cf => cf.ByAutomationId("PriorityTitle"))!.Name);
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("ActiveProjectsRow0")));
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SearchButton"))!.AsButton().Invoke();
+        var search = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Search projects"),
+            TimeSpan.FromSeconds(5)).Result!;
+        Assert.Empty(search.FindFirstDescendant(cf => cf.ByAutomationId("ProjectSearchResults"))!.AsListBox().Items);
+        search.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("CreativeNav"))!.AsRadioButton().IsChecked = true;
+        Assert.True(Retry.WhileFalse(() => main.FindFirstDescendant(cf => cf.ByAutomationId("CreativeEmpty"))
+            is { } empty && !empty.Properties.IsOffscreen.Value, TimeSpan.FromSeconds(5)).Success);
+    }
+
+    [Fact]
     public void Accountant_CanOpenMonthlyReportsAndFinanceRecords()
     {
         using var session = new StudioHubAppSession();
@@ -20,6 +70,11 @@ public class StudioHubDesktopUiTests
         var report = WaitForDialog("Monthly reports");
         Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("Run report")));
         report.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("PrioritiesRow0"))!.AsButton().Invoke();
+        var shortcut = WaitForDialog("Finance records");
+        Assert.Contains("SH-002", shortcut.Title);
+        shortcut.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("AccountingNav"))!.AsRadioButton().IsChecked = true;
         main.FindFirstDescendant(cf => cf.ByAutomationId("FinanceRecordsButton"))!.AsButton().Invoke();
         var records = WaitForDialog("Finance records");
         Assert.NotNull(records.FindFirstDescendant(cf => cf.ByName("Record transaction…")));
@@ -61,6 +116,8 @@ public class StudioHubDesktopUiTests
 
         var pageTitle = main.FindFirstDescendant(cf => cf.ByAutomationId("PageTitle"))!;
 
+        Assert.False(main.FindFirstDescendant(cf => cf.ByAutomationId("HomeNew"))!.Properties.IsOffscreen.Value);
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ProjectsNav"))!.AsRadioButton().IsChecked = true;
         main.FindFirstDescendant(cf => cf.ByAutomationId("UnassignedNav"))!.AsRadioButton().IsChecked = true;
         Retry.WhileFalse(() => pageTitle.Name == "Unassigned Projects", TimeSpan.FromSeconds(5));
         Assert.Equal("Unassigned Projects", pageTitle.Name);
@@ -101,7 +158,7 @@ public class StudioHubDesktopUiTests
         session.SignIn("admin@studiohub.example");
 
         var main = session.WaitForWindow("Studio Hub");
-        main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeNav"))!.AsRadioButton().IsChecked = true;
+        main.FindFirstDescendant(cf => cf.ByAutomationId("HomeNew"))!.AsButton().Invoke();
 
         var pageTitle = main.FindFirstDescendant(cf => cf.ByAutomationId("PageTitle"))!;
         Retry.WhileFalse(() => pageTitle.Name == "Intake & Assignment", TimeSpan.FromSeconds(5));
@@ -135,6 +192,8 @@ public class StudioHubDesktopUiTests
         session.SignIn("admin@studiohub.example");
 
         var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ProjectsNav"))!.AsRadioButton().IsChecked = true;
+        main.FindFirstDescendant(cf => cf.ByAutomationId("BriefGroup"))!.Patterns.SelectionItem.Pattern.Select();
         var briefHistoryTab = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefHistoryPanel"))!;
         briefHistoryTab.Patterns.SelectionItem.Pattern.Select();
 

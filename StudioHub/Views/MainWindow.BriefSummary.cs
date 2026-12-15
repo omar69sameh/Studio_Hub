@@ -41,6 +41,7 @@ public partial class MainWindow
         intakeSummaryJob = job;
         DraftSummaryButton.IsEnabled = false;
         BriefSummaryEditor.IsEnabled = false;
+        ClearTextPreview();
         CancelSummaryButton.Visibility = Visibility.Visible;
         BriefSummaryStatus.Text = "Preparing the brief summary… You can save the project while it runs.";
         _ = RunAutomaticSummary(job, BriefText.Text, intakeAttachments.ToArray(), debounce: true);
@@ -74,6 +75,12 @@ public partial class MainWindow
         {
             if (debounce)
                 await Task.Delay(550, request.Token);
+            var preview = new Progress<string>(text =>
+            {
+                if (intakeSummaryJob != job || request.IsCancellationRequested) return;
+                IntakePreviewText.Text = text;
+                IntakePreview.Visibility = Visibility.Visible;
+            });
             await ReadBriefDraft(brief, attachments, request.Token, Report, draft =>
             {
                 if (job.ProjectId is string projectId)
@@ -107,7 +114,7 @@ public partial class MainWindow
                     ? "You can still save the project." : "Review the draft below or save the project.");
                 if (intakeSuggestedDeadline is DateOnly date)
                     BriefSummaryStatus.Text += $" Suggested deadline: {Project.FormatDate(date)}.";
-            });
+            }, preview);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -226,13 +233,23 @@ public partial class MainWindow
     }
 
     private static async Task ReadBriefDraft(string brief, IReadOnlyList<BriefAttachment> attachments,
-        CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult)
+        CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult, IProgress<string>? preview = null)
     {
-        Report("Reading brief sources on this PC…");
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        string stage = "Reading brief sources on this PC…";
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) => Report($"{stage}  ·  {(int)elapsed.Elapsed.TotalSeconds}s");
+        Report(stage);
+        timer.Start();
         try
         {
-            var progress = new Progress<string>(Report);
-            var draft = await Task.Run(() => OllamaBriefSummary.DraftAsync(brief, attachments, progress, cancellation), cancellation);
+            var progress = new Progress<string>(message =>
+            {
+                if (!timer.IsEnabled) return;
+                stage = preview == null ? message : message + " You can save now.";
+                Report(stage);
+            });
+            var draft = await Task.Run(() => OllamaBriefSummary.DraftAsync(brief, attachments, progress, cancellation, preview), cancellation);
             if (!cancellation.IsCancellationRequested)
                 showResult(draft);
         }
@@ -255,6 +272,11 @@ public partial class MainWindow
         {
             Report(error.Message);
         }
+        finally
+        {
+            timer.Stop();
+        }
+
         void Report(string message)
         {
             if (!cancellation.IsCancellationRequested)
@@ -396,8 +418,16 @@ public partial class MainWindow
 
     private void ClearBriefSummary(object sender, RoutedEventArgs e) => ResetBriefSummary();
 
+    private void ClearTextPreview()
+    {
+        IntakePreview.Visibility = Visibility.Collapsed;
+        IntakePreview.IsExpanded = false;
+        IntakePreviewText.Clear();
+    }
+
     private void ResetBriefSummary()
     {
+        ClearTextPreview();
         StopIntakeSummary();
         intakeSuggestedDeadline = null;
         intakeAnalysis = null;

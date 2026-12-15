@@ -66,19 +66,20 @@ public partial class MainWindow
         {
             Title = "Monthly attendance",
             Owner = this,
-            Width = 470,
+            Width = 470, FontSize = 14, FontFamily = FontFamily,
             SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = panel
         };
+        panel.Children.Add(new TextBlock { Text = "Monthly attendance", Style = (Style)FindResource("SectionTitle") });
         var date = new CalendarDatePicker { Date = initialMonth };
         var start = new TextBox { Text = DemoStore.DefaultShiftStart.ToString("HH:mm", CultureInfo.InvariantCulture) };
-        panel.Children.Add(new Label { Content = "Choose a date in the report month", Target = date });
+        panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Choose a date in the report month", Target = date });
         panel.Children.Add(date);
-        panel.Children.Add(new Label { Content = "Scheduled arrival (24-hour HH:mm)", Target = start });
+        panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled arrival (24-hour HH:mm)", Target = start });
         panel.Children.Add(start);
-        panel.Children.Add(new Label { Content = "Scheduled workdays" });
+        panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled workdays" });
         var weekdays = new WrapPanel();
         var choices = Enum.GetValues<DayOfWeek>().Select(day => new CheckBox
         {
@@ -92,7 +93,7 @@ public partial class MainWindow
         panel.Children.Add(weekdays);
         var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(feedback);
-        var export = new Button { Content = "Export Excel…", IsDefault = true, Margin = new Thickness(0, 10, 0, 0) };
+        var export = new Button { Content = "Export Excel…", Style = (Style)FindResource("Primary"), IsDefault = true, Margin = new Thickness(0, 10, 0, 0) };
         panel.Children.Add(export);
         AttendanceReport? result = null;
         export.Click += (_, _) =>

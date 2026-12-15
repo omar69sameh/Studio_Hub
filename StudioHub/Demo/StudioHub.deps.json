@@ -16,8 +16,6 @@
           "StudioHub.dll": {}
         }
       },
-      "bblanchon.PDFium.Linux/152.0.7961": {},
-      "bblanchon.PDFium.macOS/152.0.7961": {},
       "bblanchon.PDFium.Win32/152.0.7961": {
         "native": {
           "runtimes/win-x64/native/pdfium.dll": {
@@ -60,12 +58,8 @@
       "PDFtoImage/5.4.0": {
         "dependencies": {
           "SkiaSharp": "4.150.1",
-          "SkiaSharp.NativeAssets.Linux.NoDependencies": "4.150.1",
           "SkiaSharp.NativeAssets.Win32": "4.150.1",
-          "SkiaSharp.NativeAssets.macOS": "4.150.1",
-          "bblanchon.PDFium.Linux": "152.0.7961",
-          "bblanchon.PDFium.Win32": "152.0.7961",
-          "bblanchon.PDFium.macOS": "152.0.7961"
+          "bblanchon.PDFium.Win32": "152.0.7961"
         },
         "runtime": {
           "lib/net8.0/PDFtoImage.dll": {
@@ -76,8 +70,7 @@
       },
       "SkiaSharp/4.150.1": {
         "dependencies": {
-          "SkiaSharp.NativeAssets.Win32": "4.150.1",
-          "SkiaSharp.NativeAssets.macOS": "4.150.1"
+          "SkiaSharp.NativeAssets.Win32": "4.150.1"
         },
         "runtime": {
           "lib/net6.0/SkiaSharp.dll": {
@@ -86,8 +79,6 @@
           }
         }
       },
-      "SkiaSharp.NativeAssets.Linux.NoDependencies/4.150.1": {},
-      "SkiaSharp.NativeAssets.macOS/4.150.1": {},
       "SkiaSharp.NativeAssets.Win32/4.150.1": {
         "native": {
           "runtimes/win-x64/native/libSkiaSharp.dll": {
@@ -105,20 +96,6 @@
       "type": "project",
       "serviceable": false,
       "sha512": ""
-    },
-    "bblanchon.PDFium.Linux/152.0.7961": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-80m1PwszVp53avI/l+BCov8/6jl7B2FU+hQNTSrApMrkwKcCSRDHkXYYrGYsxpc8NAs/44tyrEQdCfX1yRzPhw==",
-      "path": "bblanchon.pdfium.linux/152.0.7961",
-      "hashPath": "bblanchon.pdfium.linux.152.0.7961.nupkg.sha512"
-    },
-    "bblanchon.PDFium.macOS/152.0.7961": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-GaBNtpfoiYbXTi9WLeEWSxWi2zG9kJMfuDMF7AH4kK0zjXz3C/Qg9epKIZKN3nfPaS48Qy3uV2VM14QBI/iAGg==",
-      "path": "bblanchon.pdfium.macos/152.0.7961",
-      "hashPath": "bblanchon.pdfium.macos.152.0.7961.nupkg.sha512"
     },
     "bblanchon.PDFium.Win32/152.0.7961": {
       "type": "package",
@@ -147,20 +124,6 @@
       "sha512": "sha512-5v3T8X1N62Dp+AkPO70GNBNS/NRBPGMOTiN+Prg33sZAcm/Ug3YOAH+3RTj/jxJV8NGTJs2idGpC2Qdae2mGLQ==",
       "path": "skiasharp/4.150.1",
       "hashPath": "skiasharp.4.150.1.nupkg.sha512"
-    },
-    "SkiaSharp.NativeAssets.Linux.NoDependencies/4.150.1": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-2KVadgDky2xQw7lEMRT/u0ftX5K1u8X7MhCN47Em22Z6VM6JJg1c9cwfGuSPAt1oY6+GjGHH18vkeev+nqT9Kw==",
-      "path": "skiasharp.nativeassets.linux.nodependencies/4.150.1",
-      "hashPath": "skiasharp.nativeassets.linux.nodependencies.4.150.1.nupkg.sha512"
-    },
-    "SkiaSharp.NativeAssets.macOS/4.150.1": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-r755HVwaHZhyf1clWjrM2/RoOZYCzkQEmE9pu/mVsebPejWu52niNPUwtfyf112qoF0PIk6OndqVOUoITj6TwQ==",
-      "path": "skiasharp.nativeassets.macos/4.150.1",
-      "hashPath": "skiasharp.nativeassets.macos.4.150.1.nupkg.sha512"
     },
     "SkiaSharp.NativeAssets.Win32/4.150.1": {
       "type": "package",

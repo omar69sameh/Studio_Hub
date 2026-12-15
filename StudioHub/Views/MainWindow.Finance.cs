@@ -19,12 +19,18 @@ public partial class MainWindow
         Project Project() => store.Projects.First(project => project.Id == id);
         var window = WorkspaceWindow($"Finance records · {id}", 900, 595);
         var panel = new StackPanel { Margin = new Thickness(20) };
-        window.Content = panel;
+        window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        panel.Children.Add(new TextBlock { Text = selected.Title, Style = (Style)FindResource("SectionTitle"), TextWrapping = TextWrapping.Wrap });
         var balance = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
         panel.Children.Add(balance);
         var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, MaxHeight = 270, MinHeight = 115 };
         foreach (string name in new[] { "Type", "Reference", "Date", "Amount", "Status" })
-            grid.Columns.Add(new DataGridTextColumn { Header = name, Binding = new System.Windows.Data.Binding(name), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header = name, Binding = new System.Windows.Data.Binding(name),
+                ElementStyle = (Style)FindResource("TableText"),
+                Width = new DataGridLength(1, DataGridLengthUnitType.Star)
+            });
         panel.Children.Add(grid);
         var details = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 125,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 9, 0, 0) };
@@ -46,6 +52,7 @@ public partial class MainWindow
         void Action(string label, Action callback)
         {
             var button = WorkspaceButton(label);
+            if (label == "Record transaction…") button.Style = (Style)FindResource("Primary");
             button.Click += (_, _) =>
             {
                 try { notice.Text = ""; callback(); }
@@ -208,7 +215,7 @@ public partial class MainWindow
     }
 
     private Window WorkspaceWindow(string title, double width, double height, Window? owner = null) =>
-        new() { Title = title, Owner = owner ?? this, Width = width, Height = height, MinWidth = Math.Min(width, 450),
+        new() { Title = title, Owner = owner ?? this, Width = width, Height = height, Background = (System.Windows.Media.Brush)FindResource("Paper"), MinWidth = Math.Min(width, 450),
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontSize = 14, FontFamily = FontFamily };
 
     private void WorkspaceForm(Window owner, string title, Func<StackPanel, Action> configure)
@@ -216,10 +223,12 @@ public partial class MainWindow
         var window = WorkspaceWindow(title, 540, 630, owner);
         var panel = new StackPanel { Margin = new Thickness(20) };
         window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        panel.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("SectionTitle") });
         var save = configure(panel);
         var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         panel.Children.Add(feedback);
         var button = WorkspaceButton("Save");
+        button.Style = (Style)FindResource("Primary");
         panel.Children.Add(button);
         button.Click += (_, _) =>
         {
@@ -235,7 +244,7 @@ public partial class MainWindow
 
     private static T FormField<T>(Panel panel, string label, T field) where T : Control
     {
-        panel.Children.Add(new Label { Content = label, Target = field });
+        panel.Children.Add(new Label { Content = label, Target = field, Margin = new Thickness(0, 8, 0, 0) });
         panel.Children.Add(field);
         return field;
     }

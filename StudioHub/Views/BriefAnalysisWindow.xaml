@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Brief analysis" Width="970" Height="670" MinWidth="700" MinHeight="480"
         WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="14" Background="{StaticResource Paper}">
-    <Grid Margin="22">
+    <Border Style="{StaticResource Card}" Margin="14">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -64,4 +65,5 @@
             <TextBlock x:Name="AnalysisStatusText" Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center"/>
         </DockPanel>
     </Grid>
+    </Border>
 </Window>

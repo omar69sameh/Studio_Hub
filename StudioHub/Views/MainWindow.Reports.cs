@@ -22,10 +22,13 @@ public partial class MainWindow
             throw new ArgumentException("Monthly reports are unavailable for this role.");
         var window = WorkspaceWindow("Monthly reports", 1120, 730);
         var layout = new DockPanel { Margin = new Thickness(18) };
-        window.Content = layout;
+        window.Content = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(0), Margin = new Thickness(14), Child = layout };
         var controls = new StackPanel();
-        DockPanel.SetDock(controls, Dock.Top);
-        layout.Children.Add(controls);
+        var filterScroll = new ScrollViewer { Content = controls, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        layout.SizeChanged += (_, _) => filterScroll.MaxHeight = Math.Max(100, layout.ActualHeight - 145);
+        DockPanel.SetDock(filterScroll, Dock.Top);
+        layout.Children.Add(filterScroll);
+        controls.Children.Add(new TextBlock { Text = "Monthly reports", Style = (Style)FindResource("SectionTitle") });
         var filters = new WrapPanel();
         controls.Children.Add(filters);
         var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -92,6 +95,7 @@ public partial class MainWindow
                 grid.Columns.Add(new DataGridTextColumn
                 {
                     Header = report.Columns[column], Binding = new Binding($"Values[{column}]"), MinWidth = 85,
+                    ElementStyle = (Style)FindResource("TableText"),
                     Width = new DataGridLength(1, DataGridLengthUnitType.Auto)
                 });
             grid.ItemsSource = report.Rows;
@@ -113,6 +117,7 @@ public partial class MainWindow
         void Button(string label, Action callback)
         {
             var button = WorkspaceButton(label);
+            if (label == "Run report") button.Style = (Style)FindResource("Primary");
             actions.Children.Add(button);
             button.Click += (_, _) => Handle(callback);
         }

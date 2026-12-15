@@ -5,10 +5,14 @@
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Background="{StaticResource Paper}" FocusManager.FocusedElement="{Binding ElementName=EmailBox}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <Border Style="{StaticResource Card}" Margin="26" Padding="27" Width="500"
-            HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Border Style="{StaticResource Card}" Margin="24,16" Padding="28" MaxWidth="500"
+            VerticalAlignment="Center">
         <StackPanel>
-            <TextBlock Text="Studio Hub" FontSize="31" FontWeight="SemiBold"/>
+            <StackPanel Orientation="Horizontal">
+                <Path Data="M2 9 L16 1 30 9 16 17 Z M2 13 L14 20 14 31 2 24 Z M18 20 L30 13 30 24 18 31 Z"
+                      Fill="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <TextBlock Text="Studio Hub" FontSize="30" FontWeight="SemiBold"/>
+            </StackPanel>
             <TextBlock Text="Choose or enter a sample email to sign in."
                        Style="{StaticResource MutedText}" Margin="0,6,0,22"/>
             <Label Content="_Email address" Target="{Binding ElementName=EmailBox}"/>
@@ -30,7 +34,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding RoleLabel}" VerticalAlignment="Center"/>
                                     <Button Grid.Column="1" Content="{Binding Email}" Click="ChooseSampleEmail"
-                                            HorizontalAlignment="Left" MinHeight="28" Padding="8,3"/>
+                                            HorizontalContentAlignment="Left" MinHeight="32" Padding="10,5"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

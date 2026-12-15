@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Assignment rules" Width="1030" Height="495" MinWidth="760" MinHeight="380"
         WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="14" Background="{StaticResource Paper}">
-    <Grid Margin="22">
+    <Border Style="{StaticResource Card}" Margin="14">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -57,4 +58,5 @@
             </DockPanel>
         </StackPanel>
     </Grid>
+    </Border>
 </Window>
