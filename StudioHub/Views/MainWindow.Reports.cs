@@ -33,29 +33,60 @@ public partial class MainWindow
         controls.Children.Add(filters);
         var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         controls.Children.Add(actions);
+        var extra = new WrapPanel();
+        var tools = new WrapPanel();
+        var options = new StackPanel();
+        options.Children.Add(extra);
+        options.Children.Add(tools);
+        var more = new Expander { Header = "More filters & tools", Content = options, Margin = new Thickness(8, 6, 0, 0) };
+        controls.Children.Add(more);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         controls.Children.Add(status);
         var snapshotLabel = new TextBlock { Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap };
         controls.Children.Add(snapshotLabel);
         var summary = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
             MaxHeight = 150, MinHeight = 45, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 6) };
-        controls.Children.Add(summary);
+        var calculations = new Expander { Header = "Totals & calculation details", Content = summary, Margin = new Thickness(0, 6, 0, 8) };
+        controls.Children.Add(calculations);
+        var headline = new TextBlock { FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var guide = new TextBlock { Margin = new Thickness(0, 4, 0, 10), TextWrapping = TextWrapping.Wrap };
+        controls.Children.Add(headline);
+        controls.Children.Add(guide);
+        var projects = WorkspaceButton("All projects");
+        var back = WorkspaceButton("Back to overview");
+        var open = WorkspaceButton("Open project");
         var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true };
         layout.Children.Add(grid);
 
-        StackPanel FieldColumn(double width = 145)
+        StackPanel FieldColumn(double width = 158, bool advanced = false)
         {
             var column = new StackPanel { Width = width, Margin = new Thickness(0, 0, 8, 2) };
-            filters.Children.Add(column);
+            (advanced ? extra : filters).Children.Add(column);
             return column;
         }
-        var kind = FormSelect(FieldColumn(), "Report", reportKinds);
-        var today = DemoStore.CairoToday();
-        var month = FormDate(FieldColumn(), "Date in month", today);
-        var cutoff = FormDate(FieldColumn(), "Cutoff", today);
-        month.SelectedDateChanged += (_, _) =>
+        var kind = FormSelect(FieldColumn(202), "Report", reportKinds.Select(value => new ReportChoice(value.ToString(), value switch
         {
-            if (month.Date is DateOnly selected)
+            MonthlyReportKind.Pipeline => "Agencies & clients",
+            MonthlyReportKind.Team => "Team performance",
+            MonthlyReportKind.Kpis => "Delivery performance",
+            _ => value.ToString()
+        })));
+        System.Windows.Automation.AutomationProperties.SetAutomationId(kind, "ReportKind");
+        var today = DemoStore.CairoToday();
+        var currentMonth = StartOfMonth(today);
+        var earliest = store.Projects.Select(project => StartOfMonth(project.Received)).Append(currentMonth.AddMonths(-23)).Min();
+        var months = new List<DateOnly>();
+        for (var date = currentMonth; date >= earliest; date = date.AddMonths(-1))
+        {
+            months.Add(date);
+            if (date == earliest) break;
+        }
+        var month = FormSelect(FieldColumn(175), "Month", months);
+        month.ItemStringFormat = "MMMM yyyy";
+        var cutoff = FormDate(FieldColumn(), "Through", today);
+        month.SelectionChanged += (_, _) =>
+        {
+            if (month.SelectedItem is DateOnly selected)
             {
                 var end = new DateOnly(selected.Year, selected.Month, DateTime.DaysInMonth(selected.Year, selected.Month));
                 cutoff.Date = end < today ? end : today;
@@ -65,11 +96,11 @@ public partial class MainWindow
         var person = FormSelect(FieldColumn(), "Person", people.Prepend(new ReportChoice("", "All people")));
         static ReportChoice[] AllChoices(string label, IEnumerable<string> values) =>
             values.Select(value => new ReportChoice(value, value)).Prepend(new ReportChoice("", label)).ToArray();
-        var agency = FormSelect(FieldColumn(), "Agency", AllChoices("All agencies", store.Projects.Select(project => project.Client)
-            .Where(client => client.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order()));
-        var region = FormSelect(FieldColumn(98), "Region", AllChoices("All regions", DemoStore.Regions));
-        var projectType = FormSelect(FieldColumn(110), "Project type", AllChoices("All types", ["Studio", "Freelance", "Unspecified"]));
-        var state = FormSelect(FieldColumn(105), "Status", AllChoices("All statuses", ["Received", "Creative", "Assigned", "Delivered"]));
+        var agency = FormSelect(FieldColumn(198), "Agency / client", AllChoices("All agencies", store.Projects.Select(DemoStore.AgencyName)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order()));
+        var region = FormSelect(FieldColumn(158, true), "Region", AllChoices("All regions", DemoStore.Regions));
+        var projectType = FormSelect(FieldColumn(158, true), "Project type", AllChoices("All types", ["Studio", "Freelance", "Unspecified"]));
+        var state = FormSelect(FieldColumn(158, true), "Status", AllChoices("All statuses", ["Received", "Creative", "Assigned", "Delivered"]));
 
         MonthlyReportFilter? currentFilter = null;
         MonthlyReport? currentReport = null;
@@ -78,27 +109,95 @@ public partial class MainWindow
         window.Closed += (_, _) => cancellation.Cancel();
 
         static string SelectedValue(ComboBox input) => (input.SelectedItem as ReportChoice)?.Value ?? "";
-        MonthlyReportFilter ReadFilter() => new((MonthlyReportKind)kind.SelectedItem, StartOfMonth(RequiredDate(month)), RequiredDate(cutoff),
+        MonthlyReportFilter ReadFilter() => new(Enum.Parse<MonthlyReportKind>(SelectedValue(kind)), (DateOnly)month.SelectedItem, RequiredDate(cutoff),
             SelectedValue(person), SelectedValue(agency), SelectedValue(region), SelectedValue(projectType), SelectedValue(state));
+
+        bool syncing = false;
+        void ShowTable(ReportGroup? selected = null, bool details = false)
+        {
+            if (currentReport is not { } report) return;
+            var overview = details ? null : report.Overview;
+            grid.ItemsSource = null;
+            grid.Columns.Clear();
+            projects.Visibility = overview is null ? Visibility.Collapsed : Visibility.Visible;
+            back.Visibility = details && report.Overview != null ? Visibility.Visible : Visibility.Collapsed;
+            open.Visibility = overview is null ? Visibility.Visible : Visibility.Collapsed;
+            if (overview != null)
+            {
+                headline.Text = overview.Headline;
+                guide.Text = overview.Guide + "  Select a row, then choose View projects.";
+                int counts = overview.Groups.FirstOrDefault()?.Counts.Length ?? 0;
+                for (int i = 0; i < overview.Columns.Length; i++)
+                {
+                    string path = i == 0 ? "Name" : i <= counts ? $"Counts[{i - 1}]" : $"Rates[{i - counts - 1}]";
+                    grid.Columns.Add(new DataGridTextColumn
+                    {
+                        Header = overview.Columns[i], Binding = new Binding(path), CanUserSort = i <= counts,
+                        ElementStyle = (Style)FindResource("TableText"), MinWidth = 95,
+                        Width = new DataGridLength(i == 0 ? 1.5 : 1, DataGridLengthUnitType.Star)
+                    });
+                }
+                grid.ItemsSource = overview.Groups;
+            }
+            else
+            {
+                var rows = selected == null ? report.Rows : report.Rows.Where(row => row.GroupKey.Equals(selected.Key,
+                    currentFilter?.Kind == MonthlyReportKind.Team ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)).ToArray();
+                headline.Text = $"{selected?.Name ?? "All records"}   ·   {rows.DistinctBy(row => row.ProjectId).Count()} projects";
+                guide.Text = selected == null ? "" : "Export CSV includes the full report. Use the filters above to narrow the export.";
+                for (int column = 0; column < report.Columns.Length; column++)
+                    grid.Columns.Add(new DataGridTextColumn
+                    {
+                        Header = report.Columns[column], Binding = new Binding($"Values[{column}]"), MinWidth = 85,
+                        ElementStyle = (Style)FindResource("TableText"),
+                        Width = new DataGridLength(1, DataGridLengthUnitType.Auto)
+                    });
+                grid.ItemsSource = rows;
+            }
+            if (report.Rows.Length == 0) guide.Text = "No records match this period and these filters.";
+        }
+        projects.Click += (_, _) => ShowTable(grid.SelectedItem as ReportGroup, true);
+        grid.SelectionChanged += (_, _) => projects.Content = grid.SelectedItem is ReportGroup ? "View projects" : "All projects";
+        back.Click += (_, _) => ShowTable();
 
         void Display(MonthlyReportFilter filter, MonthlyReport report, MonthlyReportSnapshot? snapshot)
         {
+            if (snapshot != null)
+            {
+                syncing = true;
+                try
+                {
+                    void Select(ComboBox input, string value)
+                    {
+                        input.SelectedItem = input.Items.Cast<ReportChoice>().FirstOrDefault(choice =>
+                            choice.Value.Equals(value, StringComparison.OrdinalIgnoreCase));
+                    }
+                    Select(kind, filter.Kind.ToString());
+                    if (!months.Contains(filter.Month))
+                    {
+                        months.Add(filter.Month);
+                        month.ItemsSource = months.OrderDescending().ToArray();
+                    }
+                    month.SelectedItem = filter.Month;
+                    cutoff.Date = filter.Cutoff;
+                    Select(person, filter.PersonId);
+                    Select(agency, filter.Agency.Trim());
+                    Select(region, filter.Region);
+                    Select(projectType, filter.ProjectType);
+                    Select(state, filter.Status);
+                }
+                finally { syncing = false; }
+            }
             currentFilter = filter;
             currentReport = report;
             currentSnapshot = snapshot;
             summary.Text = string.Join("\n", report.Summary.Concat(report.Definitions));
             snapshotLabel.Text = snapshot is null
-                ? $"{filter.Kind} · {filter.Month:MMMM yyyy} · through {filter.Cutoff:yyyy-MM-dd}"
+                ? $"{filter.Month:MMMM yyyy}   ·   Through {filter.Cutoff:dd MMM}"
                 : $"{snapshot.Label} · frozen through {filter.Cutoff:yyyy-MM-dd} · formula v{snapshot.FormulaVersion}{(snapshot.RevisionReason.Length == 0 ? "" : $" · {snapshot.RevisionReason}")}";
-            grid.Columns.Clear();
-            for (int column = 0; column < report.Columns.Length; column++)
-                grid.Columns.Add(new DataGridTextColumn
-                {
-                    Header = report.Columns[column], Binding = new Binding($"Values[{column}]"), MinWidth = 85,
-                    ElementStyle = (Style)FindResource("TableText"),
-                    Width = new DataGridLength(1, DataGridLengthUnitType.Auto)
-                });
-            grid.ItemsSource = report.Rows;
+            calculations.IsExpanded = report.Overview == null;
+            snapshotLabel.Text += string.Concat(new[] { filter.Region, filter.ProjectType, filter.Status }.Where(value => value.Length > 0).Select(value => $"   ·   {value}"));
+            ShowTable();
         }
 
         void RunReport()
@@ -118,7 +217,7 @@ public partial class MainWindow
         {
             var button = WorkspaceButton(label);
             if (label == "Run report") button.Style = (Style)FindResource("Primary");
-            actions.Children.Add(button);
+            (label is "Run report" or "Export CSV…" ? actions : tools).Children.Add(button);
             button.Click += (_, _) => Handle(callback);
         }
 
@@ -178,7 +277,7 @@ public partial class MainWindow
                 };
             });
         });
-        Button("Open project", () =>
+        open.Click += (_, _) => Handle(() =>
         {
             var project = SelectedProject();
             if (account.Role == DemoRole.Admin)
@@ -209,7 +308,11 @@ public partial class MainWindow
             });
 
         var explain = WorkspaceButton("Explain report…");
-        actions.Children.Add(explain);
+        tools.Children.Add(explain);
+        actions.Children.Add(projects);
+        actions.Children.Add(back);
+        actions.Children.Add(open);
+
         explain.Click += async (_, _) =>
         {
             if (currentReport is not { } report || currentFilter is not { } filter)
@@ -232,7 +335,10 @@ public partial class MainWindow
                 using var parsed = JsonDocument.Parse(answer);
                 if (ReferenceEquals(report, currentReport) && parsed.RootElement.TryGetProperty("summary", out var prose)
                     && prose.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(prose.GetString()))
-                    summary.Text += $"\n\nOllama draft\n{prose.GetString()}";
+                {
+                    calculations.IsExpanded = true;
+                    summary.Text = $"{prose.GetString()}\n\n{summary.Text}";
+                }
                 status.Text = "";
             }
             catch (OperationCanceledException) { }
@@ -240,6 +346,20 @@ public partial class MainWindow
             { status.Text = "Ollama could not draft the explanation. The calculated report is available."; }
             finally { explain.IsEnabled = true; }
         };
+        void RefreshReport()
+        {
+            if (syncing) return;
+            currentFilter = null;
+            currentReport = null;
+            currentSnapshot = null;
+            grid.ItemsSource = null;
+            headline.Text = guide.Text = snapshotLabel.Text = summary.Text = "";
+            Handle(RunReport);
+        }
+        foreach (var input in new[] { kind, agency, person, region, projectType, state })
+            input.SelectionChanged += (_, _) => RefreshReport();
+        cutoff.SelectedDateChanged += (_, _) => RefreshReport();
+        month.SelectionChanged += (_, _) => { if (currentFilter?.Month != (DateOnly?)month.SelectedItem) RefreshReport(); };
         RunReport();
         window.ShowDialog();
         return "";

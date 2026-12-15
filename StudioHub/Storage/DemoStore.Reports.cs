@@ -9,8 +9,10 @@ public sealed record ProjectHold(DateOnly From, DateOnly Through, string Reason,
 public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotations, Invoices, Collections, Balances }
 public sealed record MonthlyReportFilter(MonthlyReportKind Kind, DateOnly Month, DateOnly Cutoff,
     string PersonId = "", string Agency = "", string Region = "", string ProjectType = "", string Status = "");
-public sealed record MonthlyReportRow(string ProjectId, string[] Values);
-public sealed record MonthlyReport(string[] Columns, MonthlyReportRow[] Rows, string[] Summary, string[] Definitions);
+public sealed record MonthlyReportRow(string ProjectId, string[] Values, string GroupKey = "");
+public sealed record ReportGroup(string Key, string Name, int[] Counts, string[] Rates);
+public sealed record ReportOverview(string Headline, string Guide, string[] Columns, ReportGroup[] Groups);
+public sealed record MonthlyReport(string[] Columns, MonthlyReportRow[] Rows, string[] Summary, string[] Definitions, ReportOverview? Overview = null);
 public sealed record MonthlyReportSnapshot(Guid Id, MonthlyReportFilter Filter, MonthlyReport Report,
     DateTimeOffset GeneratedAt, string GeneratedBy, int FormulaVersion, string RevisionReason, Guid? Revises)
 {
@@ -19,7 +21,7 @@ public sealed record MonthlyReportSnapshot(Guid Id, MonthlyReportFilter Filter, 
 
 internal sealed partial class DemoStore
 {
-    private const int ReportFormulaVersion = 1;
+    private const int ReportFormulaVersion = 2;
     private string ReportsPath => filePath + ".reports.json";
 
     internal void RecordProjectHold(DemoAccount actor, string projectId, DateOnly from, DateOnly through, string reason)
@@ -83,7 +85,7 @@ internal sealed partial class DemoStore
         RequireReport(actor, filter);
         var assignments = CapacityAssignments().ToLookup(row => row.ProjectId);
         var projects = Projects.Where(project => project.Received <= filter.Cutoff &&
-            (filter.Agency.Length == 0 || project.Client.Equals(filter.Agency, StringComparison.OrdinalIgnoreCase)) &&
+            (filter.Agency.Length == 0 || AgencyName(project).Equals(filter.Agency.Trim(), StringComparison.OrdinalIgnoreCase)) &&
             (filter.Region.Length == 0 || project.Region == filter.Region) &&
             (filter.ProjectType.Length == 0 || ProjectType(project) == filter.ProjectType) &&
             (filter.Status.Length == 0 || HistoricalStatus(project, assignments[project.Id], filter.Cutoff) == filter.Status) &&
@@ -97,6 +99,7 @@ internal sealed partial class DemoStore
         };
     }
 
+    internal static string AgencyName(Project project) => string.IsNullOrWhiteSpace(project.Client) ? "Unspecified" : project.Client.Trim();
     private static string ProjectType(Project project) => project.IsFreelance switch { true => "Freelance", false => "Studio", _ => "Unspecified" };
     private static bool InPeriod(DateOnly? date, MonthlyReportFilter filter) => date >= filter.Month && date <= filter.Cutoff;
     private static string Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
@@ -147,7 +150,30 @@ internal sealed partial class DemoStore
             deliveries.Length == 0 ? "Average turnaround · N/A (no deliveries)" : $"Average turnaround · {deliveries.Average(row => row.elapsed):0.0} elapsed days · {deliveries.Average(row => Math.Max(0, row.elapsed - row.holdDays)):0.0} active days",
             $"Changes-requested review cycles · {items.Sum(row => row.revisions)}"
         };
-        summary.AddRange(items.GroupBy(row => row.project.ClientLabel, StringComparer.OrdinalIgnoreCase).OrderBy(group => group.Key)
+        var agencies = items.GroupBy(row => AgencyName(row.project), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count(row => !row.opening)).ThenBy(group => group.Key).ToArray();
+        bool timing = filter.Kind == MonthlyReportKind.Kpis;
+        var groups = agencies.Select(group =>
+        {
+            var completed = group.Where(row => row.delivered).ToArray();
+            var original = completed.Where(row => row.original.HasValue).ToArray();
+            var agreed = completed.Where(row => row.agreed.HasValue).ToArray();
+            return timing
+                ? new ReportGroup(group.Key, group.Key, [completed.Length, group.Sum(row => row.revisions)],
+                    [Rate(original.Count(row => row.project.DeliveredOn <= row.original), original.Length),
+                     Rate(agreed.Count(row => row.project.DeliveredOn <= row.agreed), agreed.Length),
+                     completed.Length == 0 ? "—" : $"{completed.Average(row => Math.Max(0, row.elapsed - row.holdDays)):0.0}"])
+                : new ReportGroup(group.Key, group.Key, [group.Count(row => !row.opening), group.Count(row => row.opening),
+                    completed.Length, group.Count(row => row.active)], []);
+        }).ToArray();
+        var overview = timing
+            ? new ReportOverview($"{deliveries.Length} delivered   ·   {items.Sum(row => row.revisions)} change requests",
+                "On-time rates use deliveries with a recorded deadline. Average active days exclude holds.",
+                ["Agency / client", "Delivered", "Change requests", "On time · original", "On time · agreed", "Avg. active days"], groups)
+            : new ReportOverview($"{items.Count(row => !row.opening)} new projects   ·   {deliveries.Length} delivered   ·   {items.Count(row => row.active)} open",
+                "New counts projects received this month. Carried over counts earlier work still open at the start of the month.",
+                ["Agency / client", "New projects", "Carried over", "Delivered", "Still open"], groups);
+        summary.AddRange(agencies
             .Select(group => $"{group.Key} · {group.Count(row => row.opening)} opening · {group.Count(row => !row.opening)} received · {group.Count(row => row.delivered)} delivered · {group.Count(row => row.active)} closing"));
         return new(["Project ID", "Project", "Agency", "Region", "Type", "Status at cutoff", "Received", "Opening", "New", "Delivered in period",
             "Closing", "Original deadline", "Deadline at cutoff or delivery", "Hold days", "Recorded holds", "Review cycles", "Elapsed days", "Active days"],
@@ -155,11 +181,11 @@ internal sealed partial class DemoStore
                 ProjectType(row.project), row.status, Iso(row.project.Received), Mark(row.opening), Mark(!row.opening),
                 row.delivered ? Iso(row.project.DeliveredOn) : "", Mark(row.active), Iso(row.original), Iso(row.agreed),
                 row.holdDays.ToString(), string.Join(" | ", row.holds.Select(hold => $"{Iso(hold.From)} to {Iso(hold.Through)} {hold.Reason}")),
-                row.revisions.ToString(), row.elapsed.ToString(), Math.Max(0, row.elapsed - row.holdDays).ToString()])).ToArray(),
+                row.revisions.ToString(), row.elapsed.ToString(), Math.Max(0, row.elapsed - row.holdDays).ToString()], AgencyName(row.project))).ToArray(),
             summary.ToArray(),
             ["Each project counts once. Opening work was received before the month and was open at month start.",
              "On-time denominators include delivered projects with the applicable deadline. Active turnaround excludes recorded hold days.",
-             "Cancellation counts require a recorded cancellation workflow. Project holds here are dated reporting records."]);
+             "Cancellation counts require a recorded cancellation workflow. Project holds here are dated reporting records."], overview);
     }
 
     private MonthlyReport TeamReport(Project[] projects, ILookup<string, CapacityAssignment> assignments, MonthlyReportFilter filter)
@@ -177,6 +203,22 @@ internal sealed partial class DemoStore
                     && row.PersonId == DesignLeadAtDelivery(project)
                     && (row.RemovedOn is null || row.RemovedOn > row.DeliveredOn)
             })).ToArray();
+        var groups = rows.GroupBy(item => (item.row.PersonId, item.name)).OrderBy(group => group.Key.name).Select(group =>
+        {
+            var leads = group.Where(item => item.leadDelivered).DistinctBy(item => item.project.Id).ToArray();
+            var dated = leads.Where(item => item.project.InitialDeadline.HasValue).ToArray();
+            return new ReportGroup(group.Key.PersonId, group.Key.name,
+                [group.DistinctBy(item => item.project.Id).Count(),
+                 group.Where(item => InPeriod(item.row.AssignedOn, filter)).DistinctBy(item => item.project.Id).Count(),
+                 group.Where(item => item.active).DistinctBy(item => item.project.Id).Count(),
+                 group.Where(item => item.row.Stage != TeamRole.Design && InPeriod(item.row.HandoffOn, filter)
+                     && (item.row.RemovedOn is null || item.row.RemovedOn > item.row.HandoffOn)).DistinctBy(item => item.project.Id).Count(),
+                 leads.Length],
+                [Rate(dated.Count(item => item.project.DeliveredOn <= item.project.InitialDeadline), dated.Length)]);
+        }).ToArray();
+        var overview = new ReportOverview($"{groups.Length} team members   ·   {rows.DistinctBy(item => item.project.Id).Count()} distinct projects",
+            "Shared work counts once per person. Handoffs include creative staff and reviewers. On time uses the design lead’s original project deadline.",
+            ["Team member", "Projects", "New assignments", "Active", "Handoffs", "Lead deliveries", "On time as lead"], groups);
         return new(["Person", "Project ID", "Project", "Agency", "Role", "Assigned", "Original deadline", "Assignment deadline", "Submitted",
             "Handoff", "Delivered", "Reassigned", "Active at cutoff", "Lead delivery", "Package", "Review and client context"],
             rows.Select(item => new MonthlyReportRow(item.project.Id, [item.name, item.project.Id, item.project.Title, item.project.ClientLabel,
@@ -188,14 +230,11 @@ internal sealed partial class DemoStore
                     .Select(row => $"Final v{row.Version} {row.Status} {row.ReviewComment}")
                     .Concat((item.project.ClientFeedback ?? []).Where(row => InPeriod(row.RecordedOn, filter)).Select(row => $"Client {row.Title} · {row.Comments}"))
                     .Concat((item.project.Updates ?? []).Where(row => InPeriod(DateOnly.FromDateTime(InCairo(row.PostedAt).DateTime), filter)).Select(row => $"Scope change {row.Title}"))
-                    .Concat((item.project.Holds ?? []).Where(hold => hold.From <= filter.Cutoff && hold.Through >= filter.Month).Select(hold => hold.Reason)))] )).ToArray(),
-            rows.GroupBy(item => (item.row.PersonId, item.name)).OrderBy(group => group.Key.name).Select(group =>
-                $"{group.Key.name} · {group.Select(item => item.project.Id).Distinct().Count()} participated · " +
-                $"{group.Where(item => InPeriod(item.row.AssignedOn, filter)).Select(item => item.project.Id).Distinct().Count()} newly assigned · " +
-                $"{group.Where(item => item.active).Select(item => item.project.Id).Distinct().Count()} active · " +
-                $"{group.Where(item => item.leadDelivered).Select(item => item.project.Id).Distinct().Count()} lead deliveries").ToArray(),
+                    .Concat((item.project.Holds ?? []).Where(hold => hold.From <= filter.Cutoff && hold.Through >= filter.Month).Select(hold => hold.Reason)))], item.row.PersonId)).ToArray(),
+            groups.Select(group => $"{group.Name} · {group.Counts[0]} participated · {group.Counts[1]} newly assigned · " +
+                $"{group.Counts[2]} active · {group.Counts[3]} handoffs · {group.Counts[4]} lead deliveries · on time {group.Rates[0]}").ToArray(),
             ["Participation counts distinct projects per person. Lead delivery is credited to the design lead on the delivery record.",
-             "Blank dates reflect unavailable history or events outside the period. Agency totals deduplicate shared projects."]);
+             "Blank dates reflect unavailable history or events outside the period. Agency totals deduplicate shared projects."], overview);
     }
 
     private string? DesignLeadAtDelivery(Project project)
@@ -295,6 +334,13 @@ internal sealed partial class DemoStore
         Write([filter.Kind.ToString(), "Month", Iso(filter.Month), "Cutoff", Iso(filter.Cutoff)]);
         Write(["Person ID", filter.PersonId, "Agency", filter.Agency, "Region", filter.Region,
             "Project type", filter.ProjectType, "Status", filter.Status]);
+        if (report.Overview is { } overview)
+        {
+            Write(overview.Columns);
+            foreach (var group in overview.Groups)
+                Write([group.Name, .. group.Counts.Select(count => count.ToString(CultureInfo.InvariantCulture)), .. group.Rates]);
+            writer.WriteLine();
+        }
         Write(report.Columns);
         var numeric = new HashSet<string>(["Amount", "Cash", "Credits", "Balance", "Hold days", "Review cycles", "Elapsed days", "Active days"]);
         foreach (var row in report.Rows)

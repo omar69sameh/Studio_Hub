@@ -7,6 +7,26 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
+    public void AdminReports_OpensAgencyProjectsAndSwitchesToTeam()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav"))!.AsButton().Invoke();
+        var report = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title.StartsWith("Monthly reports", StringComparison.Ordinal)), TimeSpan.FromSeconds(8)).Result!;
+        AutomationElement Find(string name) => Retry.WhileNull(() =>
+            report.FindFirstDescendant(cf => cf.ByName(name)), TimeSpan.FromSeconds(4)).Result!;
+        Assert.NotNull(Find("New projects"));
+        Find("All projects").AsButton().Invoke();
+        Assert.NotNull(Find("Project ID"));
+        Find("Back to overview").AsButton().Invoke();
+        report.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind"))!.AsComboBox().Select(1);
+        Assert.NotNull(Find("Lead deliveries"));
+        report.Close();
+    }
+
+    [Fact]
     public void AdminHome_OpensProjectAndNestedBriefThenReturnsToList()
     {
         using var session = new StudioHubAppSession();

@@ -77,6 +77,28 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
     }
 
     [Fact]
+    public void AgencyOverviewSeparatesNewIntakeFromEarlierWorkAndRespectsCutoff()
+    {
+        var start = Month.AddMonths(-1);
+        var end = start.AddDays(12);
+        Project Job(int id, string agency, int received, DateOnly? delivered = null) =>
+            new($"SH-{id:000}", $"Job {id}", agency, "Egypt", "", "", start.AddDays(received), [], DeliveredOn: delivered);
+        Seed(Job(1, "BigBuzz", 0), Job(2, " bigbuzz ", 12, end), Job(3, "BigBuzz", -3, start),
+            Job(4, "BigBuzz", 13), Job(5, "BigBuzz", -8, start.AddDays(-1)), Job(6, "Other", 2));
+        using var store = new DemoStore(StorePath);
+        var filter = new MonthlyReportFilter(MonthlyReportKind.Pipeline, start, end);
+        var report = store.BuildMonthlyReport(Admin, filter);
+        Assert.Equal(2, report.Overview!.Groups.Length);
+        Assert.Equal(new[] { 2, 1, 2, 1 }, report.Overview.Groups.First().Counts);
+        var agency = store.BuildMonthlyReport(Admin, filter with { Agency = "BIGBUZZ" });
+        Assert.Equal(3, agency.Rows.Length);
+        Assert.Single(agency.Overview!.Groups);
+        var path = Path.Combine(directory, "report.csv");
+        DemoStore.WriteMonthlyReportCsv(path, filter, report);
+        Assert.Contains("New projects", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void SharedWorkCountsOnceInPipelineAndSnapshotsPreserveEarlierFigures()
     {
         var received = Month.AddDays(-3);
@@ -91,6 +113,12 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
             Assert.Contains(pipeline.Summary, line => line.Contains("1 delivered"));
             var team = store.BuildMonthlyReport(Admin, filter with { Kind = MonthlyReportKind.Team });
             Assert.Equal(2, team.Rows.Length);
+            Assert.Equal(2, team.Overview!.Groups.Length);
+            Assert.All(team.Overview.Groups, member => Assert.Equal(1, member.Counts[0]));
+            var lead = Assert.Single(team.Overview.Groups, member => member.Counts[4] == 1);
+            Assert.Contains("(0/1)", lead.Rates[0]);
+            var timing = store.BuildMonthlyReport(Admin, filter with { Kind = MonthlyReportKind.Kpis });
+            Assert.Contains("(1/1)", timing.Overview!.Groups.Single().Rates[1]);
             Assert.Single(team.Rows, row => row.Values[13] == "Yes");
             Assert.Throws<ArgumentException>(() => store.BuildMonthlyReport(Accountant, filter));
             original = store.SaveReportSnapshot(Admin, filter, pipeline, null, "").Id;
@@ -102,6 +130,7 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
         using var reloaded = new DemoStore(StorePath);
         var snapshots = reloaded.ReportSnapshots(Admin);
         Assert.Equal(2, snapshots.Length);
+        Assert.Equal(new[] { 0, 1, 1, 0 }, snapshots[1].Report.Overview!.Groups.Single().Counts);
         Assert.Equal(original, snapshots[0].Revises);
         Assert.Equal("", snapshots[1].Report.Rows.Single().Values[14]);
         Assert.Empty(reloaded.ReportSnapshots(Accountant));
