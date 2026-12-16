@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace StudioHub;
 
 public sealed record ProjectHold(DateOnly From, DateOnly Through, string Reason, string RecordedBy, DateTimeOffset RecordedAt);
-public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotations, Invoices, Collections, Balances }
+public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotations, Invoices, Collections, Balances, Contracts }
 public sealed record MonthlyReportFilter(MonthlyReportKind Kind, DateOnly Month, DateOnly Cutoff,
     string PersonId = "", string Agency = "", string Region = "", string ProjectType = "", string Status = "");
 public sealed record MonthlyReportRow(string ProjectId, string[] Values, string GroupKey = "");
@@ -21,7 +21,7 @@ public sealed record MonthlyReportSnapshot(Guid Id, MonthlyReportFilter Filter, 
 
 internal sealed partial class DemoStore
 {
-    private const int ReportFormulaVersion = 2;
+    private const int ReportFormulaVersion = 3;
     private string ReportsPath => filePath + ".reports.json";
 
     internal void RecordProjectHold(DemoAccount actor, string projectId, DateOnly from, DateOnly through, string reason)
@@ -36,7 +36,7 @@ internal sealed partial class DemoStore
 
     internal static MonthlyReportKind[] ReportKinds(DemoAccount actor) => actor.Role switch
     {
-        DemoRole.Admin => [MonthlyReportKind.Pipeline, MonthlyReportKind.Team, MonthlyReportKind.Kpis],
+        DemoRole.Admin => [MonthlyReportKind.Pipeline, MonthlyReportKind.Team, MonthlyReportKind.Kpis, MonthlyReportKind.Contracts],
         DemoRole.Accountant => [MonthlyReportKind.Intake, MonthlyReportKind.Delivery, MonthlyReportKind.Quotations,
             MonthlyReportKind.Invoices, MonthlyReportKind.Collections, MonthlyReportKind.Balances],
         _ => []
@@ -85,7 +85,7 @@ internal sealed partial class DemoStore
         RequireReport(actor, filter);
         var assignments = CapacityAssignments().ToLookup(row => row.ProjectId);
         var projects = Projects.Where(project => project.Received <= filter.Cutoff &&
-            (filter.Agency.Length == 0 || AgencyName(project).Equals(filter.Agency.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            (filter.Agency.Length == 0 || AgencyName(project).Equals(CanonicalAgency(filter.Agency), StringComparison.OrdinalIgnoreCase)) &&
             (filter.Region.Length == 0 || project.Region == filter.Region) &&
             (filter.ProjectType.Length == 0 || ProjectType(project) == filter.ProjectType) &&
             (filter.Status.Length == 0 || HistoricalStatus(project, assignments[project.Id], filter.Cutoff) == filter.Status) &&
@@ -93,13 +93,56 @@ internal sealed partial class DemoStore
                 && (row.AssignedOn is null || row.AssignedOn <= filter.Cutoff)))).ToArray();
         return filter.Kind switch
         {
+            MonthlyReportKind.Contracts => ContractReport(projects, filter),
             MonthlyReportKind.Team => TeamReport(projects, assignments, filter),
             MonthlyReportKind.Pipeline or MonthlyReportKind.Kpis => PipelineReport(projects, assignments, filter),
             _ => FinanceReport(projects, filter)
         };
     }
 
-    internal static string AgencyName(Project project) => string.IsNullOrWhiteSpace(project.Client) ? "Unspecified" : project.Client.Trim();
+    private MonthlyReport ContractReport(Project[] projects, MonthlyReportFilter filter)
+    {
+        var contractsById = Contracts.ToDictionary(contract => contract.Id);
+        var items = projects.Where(project => project.DeliveredOn is null || project.DeliveredOn >= filter.Month)
+            .Select(project =>
+            {
+                var agency = AgencyName(project);
+                var contract = project.ContractId is Guid id ? contractsById.GetValueOrDefault(id) : null;
+                string contractName = contract is null
+                    ? project.ContractId is null ? "No contract linked" : "Contract unavailable"
+                    : contract.Archived ? $"{contract.Name} (archived)" : contract.Name;
+                return new
+                {
+                    project, agency = contract?.Agency ?? agency, contractName,
+                    key = project.ContractId?.ToString() ?? $"unlinked:{agency}",
+                    received = InPeriod(project.Received, filter),
+                    delivered = InPeriod(project.DeliveredOn, filter),
+                    open = project.DeliveredOn is null || project.DeliveredOn > filter.Cutoff
+                };
+            }).ToArray();
+        var groups = items.GroupBy(item => item.key, StringComparer.OrdinalIgnoreCase).Select(group =>
+        {
+            var first = group.First();
+            return new ReportGroup(group.Key, $"{first.agency} · {first.contractName}",
+                [group.Count(item => item.received), group.Count(item => !item.received),
+                 group.Count(item => item.delivered), group.Count(item => item.open)], []);
+        }).OrderByDescending(group => group.Counts[0]).ThenBy(group => group.Name).ToArray();
+
+        var rows = items.OrderByDescending(item => item.project.Received).Select(item =>
+            new MonthlyReportRow(item.project.Id,
+                [item.project.Id, item.project.Title, item.agency, item.contractName, Iso(item.project.Received),
+                 Mark(item.received), Mark(!item.received), item.delivered ? Iso(item.project.DeliveredOn) : "", Mark(item.open)],
+                item.key)).ToArray();
+        var overview = new ReportOverview($"{items.Count(item => item.received)} new projects   ·   {items.Count(item => item.delivered)} delivered",
+            "New projects are counted by received date. Use Agency / client to see all contracts for one agency.",
+            ["Agency / contract", "New projects", "Carried over", "Delivered", "Still open"], groups);
+        return new(["Project ID", "Project", "Agency", "Contract", "Received", "New", "Carried over", "Delivered in period", "Still open"],
+            rows, groups.Select(group => $"{group.Name} · {group.Counts[0]} new · {group.Counts[1]} carried over · {group.Counts[2]} delivered · {group.Counts[3]} still open").ToArray(),
+            ["Each project is counted once using its currently linked contract. Reports show contracts with work in the period.",
+             "Saved snapshots preserve the contract labels and figures at the time of saving."], overview);
+    }
+
+    internal static string AgencyName(Project project) => string.IsNullOrWhiteSpace(project.Client) ? "Unspecified" : CanonicalAgency(project.Client);
     private static string ProjectType(Project project) => project.IsFreelance switch { true => "Freelance", false => "Studio", _ => "Unspecified" };
     private static bool InPeriod(DateOnly? date, MonthlyReportFilter filter) => date >= filter.Month && date <= filter.Cutoff;
     private static string Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";

@@ -35,7 +35,8 @@ public partial class MainWindow : Window
         InputBindings.Add(new KeyBinding(ApplicationCommands.Find, Key.K, ModifierKeys.Control));
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Find, SearchProjects,
             (_, args) => args.CanExecute = SearchButton.Visibility == Visibility.Visible));
-        SessionRole.Text = account.RoleLabel;
+        SessionRole.Text = store.IsTeamLeader(account) ? "Design team leader" : account.RoleLabel;
+        TeamCheckupsNav.Visibility = VisibleWhen(store.IsTeamLeader(account));
 
         IntakeNav.Visibility = VisibleWhen(account.Role == DemoRole.Admin);
         UnassignedNav.Visibility = IntakeNav.Visibility;
@@ -43,10 +44,16 @@ public partial class MainWindow : Window
         TeamNav.Visibility = IntakeNav.Visibility;
         CapacityNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Accountant);
         CreativeNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Creative or DemoRole.Reviewer);
-        DesignerNav.Visibility = VisibleWhen(account.Role == DemoRole.Designer);
+        MyCheckupsNav.Visibility = DesignerNav.Visibility = VisibleWhen(account.Role == DemoRole.Designer);
         MyDayNav.Visibility = Visibility.Visible;
         MyDayNav.Content = account.Role is DemoRole.Admin or DemoRole.Accountant ? "Studio Agenda" : "My Day";
         AccountingNav.Visibility = VisibleWhen(account.Role == DemoRole.Accountant);
+        AgenciesNav.Visibility = VisibleWhen(account.Role == DemoRole.Admin);
+        if (account.Role == DemoRole.Admin)
+        {
+            ClientName.SelectionChanged += (_, _) => UpdateIntakeClientFields();
+            RefreshIntakeClients();
+        }
         ReportsNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Accountant);
         RefreshAttendanceStatus();
         var attendanceClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
@@ -94,7 +101,14 @@ public partial class MainWindow : Window
             LoadNotifications();
             return "";
         });
-        Loaded += (_, _) => ShowUnreadPopup();
+        Loaded += (_, _) => StartWorkspaceAlerts();
+        if (account.Role == DemoRole.Designer && Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is null)
+            Loaded += (_, _) => TryAction(() =>
+            {
+                DesignerStartup.Register(account);
+                int count = store.DownloadAssignments(account, DemoStore.DesignerRoot(account));
+                return count == 0 ? "" : $"Downloaded {count} project(s) to Studio Hub on your desktop.";
+            });
     }
 
     private void Navigate(object sender, RoutedEventArgs e)
@@ -116,6 +130,16 @@ public partial class MainWindow : Window
         ProjectsPage.Visibility = VisibleWhen(sender == ProjectsNav);
         CreativePage.Visibility = VisibleWhen(sender == CreativeNav);
         DesignerPage.Visibility = VisibleWhen(sender == DesignerNav);
+        MyCheckupsPage.Visibility = VisibleWhen(sender == MyCheckupsNav);
+        if (sender == MyCheckupsNav)
+            LoadMyCheckups();
+        else if (MyCheckupHost.Child is not null)
+        {
+            MyCheckupHost.Child = null;
+            ProjectCheckupHost.Child = DesignerCheckupPanel;
+            DesignerCheckpointLabel.Visibility = DesignerCheckpointBox.Visibility = Visibility.Visible;
+            SelectDesignerCheckup((DesignerGrid.SelectedItem as DesignerRow)?.Project);
+        }
         MyDayPage.Visibility = VisibleWhen(sender == MyDayNav);
         NotificationsPage.Visibility = VisibleWhen(sender == NotificationsNav);
         AccountingPage.Visibility = VisibleWhen(sender == AccountingNav);
@@ -135,6 +159,7 @@ public partial class MainWindow : Window
                 DemoRole.Reviewer => "Review the latest version and share your decision.",
                 _ => "Review creative direction before releasing design work."
             }),
+            var nav when nav == MyCheckupsNav => ("Check-ups", "Select a request to send files or view feedback."),
             var nav when nav == DesignerNav => ("My assignments", "View your briefs and submit final files for review."),
             var nav when nav == MyDayNav => account.Role is DemoRole.Admin or DemoRole.Accountant
                 ? ("Studio Agenda", "Filter studio deadlines, handoffs, check-ups, reviews, meetings, and actions.")
@@ -386,17 +411,19 @@ public partial class MainWindow : Window
 
     private void CreateProject(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        bool? isFreelance = FreelanceBox.SelectedIndex switch { 0 => true, 1 => false, _ => null };
         bool summaryPending = intakeSummaryJob is { Cancellation.IsCancellationRequested: false };
-        var project = store.Create(ProjectTitle.Text, ClientName.Text, RegionBox.SelectedItem as string ?? "",
-            isFreelance, BriefText.Text, MissingText.Text, intakeAttachments, BriefSummaryBox.Text, intakeSuggestedDeadline,
-            summaryPending, intakeAnalysis);
+        var client = ClientName.SelectedItem as IntakeClientChoice ?? throw new ArgumentException("Choose a client or agency.");
+        string agency = client.IsOther ? IntakeOtherClientName.Text : client.Agency;
+        var project = store.Create(ProjectTitle.Text, agency, RegionBox.SelectedItem as string ?? "",
+            client.IsOther, BriefText.Text, MissingText.Text, intakeAttachments, BriefSummaryBox.Text, intakeSuggestedDeadline,
+            summaryPending, intakeAnalysis, actorId: account.PersonId);
         MoveSummaryToProject(project.Id);
         intakeAutoSummary = false;
         ProjectTitle.Clear();
-        ClientName.Clear();
+        ClientName.SelectedIndex = -1;
+        IntakeOtherClientName.Clear();
+        RefreshIntakeClients();
         RegionBox.SelectedIndex = -1;
-        FreelanceBox.SelectedIndex = -1;
         BriefText.Clear();
         ResetBriefSummary();
         IntakeSummaryPanel.IsExpanded = false;
@@ -406,6 +433,13 @@ public partial class MainWindow : Window
         UpdateIntakeFiles();
         RefreshAssignmentProjects(project.Id);
         ShowAssignment(project);
+        if (project.EffectiveRoute == ProductionRoute.CreativeFirst)
+        {
+            string assignment = project.Routing?.LeadId is string lead
+                ? $"assigned to {store.PersonName(lead)} for creative direction"
+                : "sent to Creative first and needs a creative lead";
+            return $"{project.Id} saved and {assignment}.";
+        }
         return $"{project.Id} saved. Assign it now or leave it in Unassigned Projects.";
     });
 
@@ -486,7 +520,7 @@ public partial class MainWindow : Window
         if (unconfirmedDeadline == date)
             throw new ArgumentException("Choose a date or select Use suggested date before saving the assignment.");
         var updated = store.Assign(project.Id, LeadBox.SelectedValue as string,
-            ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), date, currentAdvice?.Id, AdviserNoteBox.Text);
+            ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), date, currentAdvice?.Id, AdviserNoteBox.Text, actorId: account.PersonId);
         AdviserNoteBox.Clear();
         RefreshAssignmentProjects(updated.Id);
         return updated.DesignReleased ? $"Assignment saved for {updated.Id}."
@@ -596,6 +630,14 @@ public partial class MainWindow : Window
         });
     }
 
+    private void UseDesktopFinal(object sender, RoutedEventArgs e) => TryAction(() =>
+    {
+        if (DesignerGrid.SelectedItem is not DesignerRow row) throw new ArgumentException("Select a project.");
+        string folder = Path.Combine(DemoStore.DesktopProjectPath(DemoStore.DesignerRoot(account), row.Project), "final submission");
+        if (!Directory.Exists(folder)) throw new ArgumentException("The desktop folder is unavailable. Use Add final folder to select your files.");
+        return AttachFinalFolder(folder);
+    });
+
     private void AddFinalFolder(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Add a final files folder" };
@@ -664,6 +706,7 @@ public partial class MainWindow : Window
     {
         var project = ProjectsGrid.SelectedItem as Project;
         UpdateProjectNextAction(project);
+        UpdateLegacyContractButtons();
         LoadOverview(project);
         LoadAdviceHistory(project);
         LoadAdminUpdates(project);

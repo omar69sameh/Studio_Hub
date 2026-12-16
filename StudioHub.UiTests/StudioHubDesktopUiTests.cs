@@ -7,6 +7,58 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
+    public void LeaderSendsDefaultRequestAndDesignerCanOpenSubmissionFromCheckups()
+    {
+        using var session = new StudioHubAppSession(true, path =>
+        {
+            using var store = new DemoStore(path);
+            var project = store.Create("Gallery", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
+            store.Assign(project.Id, "Aliaa", [], DemoStore.CairoToday().AddDays(2));
+        });
+        session.SignIn("bassem@studiohub.example", "TDB_123@");
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("TeamCheckupsNav"))!.AsButton().Invoke();
+        var requests = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Team check-ups"), TimeSpan.FromSeconds(8)).Result!;
+        requests.FindFirstDescendant(cf => cf.ByName("Send request"))!.AsButton().Invoke();
+        Assert.NotNull(Retry.WhileNull(() => requests.FindFirstDescendant(cf => cf.ByName("Progress check-up")),
+            TimeSpan.FromSeconds(5)).Result);
+        requests.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("aliaa@studiohub.example", "TDB_123@");
+        main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("MyCheckupsNav"))!.AsRadioButton().IsChecked = true;
+        Assert.NotNull(Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByName("1 to send")),
+            TimeSpan.FromSeconds(5)).Result);
+        Assert.False(main.FindFirstDescendant(cf => cf.ByAutomationId("SendCheckupButton"))!.Properties.IsOffscreen.Value);
+        main.FindFirstDescendant(cf => cf.ByAutomationId("DesignerNav"))!.AsRadioButton().IsChecked = true;
+        Assert.True(main.FindFirstDescendant(cf => cf.ByAutomationId("DesignerCheckupPanel"))?.Properties.IsOffscreen.ValueOrDefault ?? true);
+    }
+
+    [Fact]
+    public void StudioAccountsCanSignInAndOpenTheirRoleTools()
+    {
+        using var session = new StudioHubAppSession(useStudioAccounts: true);
+        session.SignIn("rashidi@studiohub.example", "TDB_123@");
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("TeamNav"))!.AsRadioButton().IsChecked = true;
+        main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton"))!.AsButton().Invoke();
+        var accounts = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Accounts and leaders"), TimeSpan.FromSeconds(8)).Result!;
+        Assert.NotNull(accounts.FindFirstDescendant(cf => cf.ByName("Add member")));
+        Assert.NotNull(accounts.FindFirstDescendant(cf => cf.ByName("Set leader & direct reports")));
+        accounts.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("bassem@studiohub.example", "TDB_123@");
+        main = session.WaitForWindow("Studio Hub");
+        var teamCheckups = Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByAutomationId("TeamCheckupsNav")),
+            TimeSpan.FromSeconds(5)).Result!;
+        teamCheckups.AsButton().Invoke();
+        Assert.NotNull(Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Team check-ups"), TimeSpan.FromSeconds(8)).Result);
+    }
+
+    [Fact]
     public void AdminReports_OpensAgencyProjectsAndSwitchesToTeam()
     {
         using var session = new StudioHubAppSession();
@@ -24,6 +76,31 @@ public class StudioHubDesktopUiTests
         report.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind"))!.AsComboBox().Select(1);
         Assert.NotNull(Find("Lead deliveries"));
         report.Close();
+    }
+
+    [Fact]
+    public void AdminCanAddAnAgencyUsingOnlyItsName()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Studio Hub");
+        Window Dialog(Window owner, string title) => Retry.WhileNull(() =>
+            owner.ModalWindows.FirstOrDefault(dialog => dialog.Title == title), TimeSpan.FromSeconds(8)).Result!;
+        main.FindFirstDescendant(cf => cf.ByAutomationId("AgenciesNav"))!.AsButton().Invoke();
+        var agencies = Dialog(main, "Agencies");
+        agencies.FindFirstDescendant(cf => cf.ByName("Add agency"))!.AsButton().Invoke();
+        var form = Dialog(agencies, "Add agency");
+        form.FindFirstDescendant(cf => cf.ByAutomationId("AgencyName"))!.AsTextBox().Text = "New agency";
+        form.FindFirstDescendant(cf => cf.ByName("Save"))!.AsButton().Invoke();
+        Assert.NotNull(Retry.WhileNull(() => agencies.FindFirstDescendant(cf => cf.ByName("New agency")),
+            TimeSpan.FromSeconds(5)).Result);
+        agencies.Close();
+
+        main.FindFirstDescendant(cf => cf.ByAutomationId("HomeNew"))!.AsButton().Invoke();
+        var clients = main.FindFirstDescendant(cf => cf.ByAutomationId("ClientName"))!.AsComboBox();
+        var names = clients.Items.Select(item => item.Name).ToArray();
+        foreach (string expected in new[] { "BigBuzz", "Target", "Cubes", "Deal", "TEB", "New agency" })
+            Assert.Contains(expected, names);
     }
 
     [Fact]
@@ -118,8 +195,8 @@ public class StudioHubDesktopUiTests
 
         emailBox.Text = "nobody@studiohub.example";
         signInButton.Invoke();
-        Retry.WhileFalse(() => statusText.Name.Contains("sample email", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(5));
-        Assert.Contains("sample email", statusText.Name, StringComparison.OrdinalIgnoreCase);
+        Retry.WhileFalse(() => statusText.Name.Contains("email or password is incorrect", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(5));
+        Assert.Contains("email or password is incorrect", statusText.Name, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -172,7 +249,7 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
-    public void AdminIntake_CreatesNewProject()
+    public void AdminIntake_RoutesTebToCreative()
     {
         using var session = new StudioHubAppSession();
         session.SignIn("admin@studiohub.example");
@@ -184,15 +261,18 @@ public class StudioHubDesktopUiTests
         Retry.WhileFalse(() => pageTitle.Name == "Intake & Assignment", TimeSpan.FromSeconds(5));
 
         var titleBox = main.FindFirstDescendant(cf => cf.ByAutomationId("ProjectTitle"))!.AsTextBox();
-        var clientBox = main.FindFirstDescendant(cf => cf.ByAutomationId("ClientName"))!.AsTextBox();
+        var clientBox = main.FindFirstDescendant(cf => cf.ByAutomationId("ClientName"))!.AsComboBox();
         var regionBox = main.FindFirstDescendant(cf => cf.ByAutomationId("RegionBox"))!.AsComboBox();
-        var freelanceBox = main.FindFirstDescendant(cf => cf.ByAutomationId("FreelanceBox"))!.AsComboBox();
         var notesExpander = main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeNotesPanel"))!;
 
         titleBox.Text = "FlaUI Automated Booth";
-        clientBox.Text = "Delta Agency";
+        Assert.DoesNotContain(clientBox.Items, item => item.Name is "Northline" or "Fieldwork" or "Forma");
+        clientBox.Select(clientBox.Items.Length - 1);
+        AutomationElement ProjectType() => main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeProjectType"))!;
+        Assert.Equal("Freelance project", ProjectType().Name);
+        clientBox.Select("TEB");
+        Assert.Equal("Studio project", ProjectType().Name);
         regionBox.Select(0);
-        freelanceBox.Select(1);
 
         notesExpander.Patterns.ExpandCollapse.Pattern.Expand();
         var briefBox = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefText"))!.AsTextBox();
@@ -203,6 +283,9 @@ public class StudioHubDesktopUiTests
         // After saving a project, the form clears ProjectTitle
         Retry.WhileFalse(() => string.IsNullOrEmpty(titleBox.Text), TimeSpan.FromSeconds(5));
         Assert.Equal(string.Empty, titleBox.Text);
+
+        Assert.True(Retry.WhileFalse(() => main.FindFirstDescendant(cf => cf.ByAutomationId("StatusText"))?.Name
+            .Contains("Harhash", StringComparison.Ordinal) == true, TimeSpan.FromSeconds(5)).Success);
     }
 
     [Fact]

@@ -1,18 +1,19 @@
+using System.Net.Mail;
 using System.Windows;
 using System.Windows.Controls;
-using System.Net.Mail;
 
 namespace StudioHub;
 
 public partial class LoginWindow : Window
 {
+    private readonly DemoStore store;
     private readonly Action<DemoAccount> openWorkspace;
 
-    internal LoginWindow(Action<DemoAccount> openWorkspace)
+    internal LoginWindow(DemoStore store, Action<DemoAccount> openWorkspace)
     {
+        this.store = store;
         this.openWorkspace = openWorkspace;
         InitializeComponent();
-        SampleAccounts.ItemsSource = DemoAccount.Examples;
     }
 
     private void SignIn(object sender, RoutedEventArgs e)
@@ -25,29 +26,24 @@ public partial class LoginWindow : Window
             return;
         }
 
-        var account = DemoAccount.Find(email);
+        var account = store.Authenticate(email, PasswordBox.Password);
         if (account is null)
         {
-            LoginStatus.Text = "Choose one of the sample email addresses below.";
-            EmailBox.Focus();
+            PasswordBox.Clear();
+            LoginStatus.Text = "The email or password is incorrect.";
+            PasswordBox.Focus();
             return;
         }
+        PasswordBox.Clear();
         openWorkspace(account);
     }
 
-    private void ChooseSampleEmail(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: DemoAccount account })
-        {
-            EmailBox.Text = account.Email;
-            SignInButton.Focus();
-        }
-    }
+    private void EmailChanged(object sender, TextChangedEventArgs e) => ClearStatus();
+    private void PasswordChanged(object sender, RoutedEventArgs e) => ClearStatus();
 
-    private void EmailChanged(object sender, TextChangedEventArgs e)
+    private void ClearStatus()
     {
         if (LoginStatus is not null)
             LoginStatus.Text = "";
     }
-
 }

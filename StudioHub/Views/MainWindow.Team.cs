@@ -34,13 +34,6 @@ public partial class MainWindow
             LoadTeamProfile(store.Team.FirstOrDefault(person => person.Id == (TeamProfilesBox.SelectedItem as TeamProfile)?.Id));
     }
 
-    private void NewTeamProfile(object sender, RoutedEventArgs e)
-    {
-        TeamProfilesBox.SelectedIndex = -1;
-        LoadTeamProfile(null);
-        TeamNameBox.Focus();
-    }
-
     private void LoadTeamProfile(TeamProfile? person)
     {
         TeamEditorTitle.Text = person?.Name ?? "New team member";
@@ -51,6 +44,7 @@ public partial class MainWindow
         TeamSkillsBox.Text = person?.Skills ?? "";
         TeamExperienceBox.Text = person?.Experience ?? "";
         TeamActiveBox.IsChecked = person?.Active ?? true;
+        TeamActiveBox.IsEnabled = person is not null && store.Accounts.Any(member => member.PersonId == person.Id && member.Role != DemoRole.Admin);
         TeamRolesBox.SelectedItems.Clear();
         foreach (var role in Enum.GetValues<TeamRole>().Where(role => person?.Roles.HasFlag(role) == true))
             TeamRolesBox.SelectedItems.Add(role);

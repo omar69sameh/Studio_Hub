@@ -90,7 +90,8 @@ public sealed partial record Project(
     bool ReviewFlaggedForScopeChange = false,
     string? ScopeChangeReviewReason = null,
     ProjectFinance? Finance = null,
-    ProjectHold[]? Holds = null)
+    ProjectHold[]? Holds = null,
+    Guid? ContractId = null)
 {
     [JsonIgnore]
     public BriefVersion? LatestConfirmedBriefVersion =>
@@ -160,7 +161,6 @@ public sealed record CurrencyTotals(string Currency, decimal Fees, decimal Paid,
 
 internal sealed partial class DemoStore : IDisposable
 {
-    internal static readonly string[] Designers = ["Mariam", "Omar", "Nour"];
     internal static readonly string[] Regions = ["Egypt", "KSA", "Qatar", "UAE", "Other"];
     internal const int AttachmentLimit = 10 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, IgnoreReadOnlyProperties = true };
@@ -194,6 +194,7 @@ internal sealed partial class DemoStore : IDisposable
             {
                 Projects = SampleProjects();
             }
+            LoadAccess();
             LoadTeam();
             LoadAdviserRules();
             LoadAttendance();
@@ -207,7 +208,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal Project Create(string title, string client, string region, bool? isFreelance, string brief, string missingDetails,
         IReadOnlyList<BriefAttachment> attachments, string? summary, DateOnly? suggestedDeadline, bool summaryPending = false,
-        BriefAnalysis? analysis = null)
+        BriefAnalysis? analysis = null, Guid? contractId = null, string actorId = DemoAccount.AdminId)
     {
         if (string.IsNullOrWhiteSpace(title))
             throw new ArgumentException("Enter a project name.");
@@ -222,13 +223,16 @@ internal sealed partial class DemoStore : IDisposable
         if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
             throw new ArgumentException("The demo supports up to 10 MB of originals per project.");
 
+        client = CanonicalAgency(client);
+        ValidateContract(contractId, client);
         int nextNumber = Projects.Select(project => int.Parse(project.Id.AsSpan(3), CultureInfo.InvariantCulture))
             .DefaultIfEmpty(0).Max() + 1;
         var project = new Project($"SH-{nextNumber:000}", title.Trim(), client.Trim(), region, brief.Trim(),
             missingDetails.Trim(), CairoToday(), attachments.ToArray(), IsFreelance: isFreelance,
             BriefSummary: string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(), SuggestedDeadline: suggestedDeadline,
-            BriefSummaryPending: summaryPending, Analysis: analysis);
-        project = EnsureInitialBriefVersion(project, DemoAccount.AdminId);
+            BriefSummaryPending: summaryPending, Analysis: analysis, ContractId: contractId);
+        project = EnsureInitialBriefVersion(project, actorId);
+        project = ApplyAgencyRouting(project, actorId);
         Save([project, .. Projects]);
         return project;
     }
@@ -272,7 +276,7 @@ internal sealed partial class DemoStore : IDisposable
     }
 
     internal Project Assign(string projectId, string? lead, IEnumerable<string> contributors,
-        DateOnly? due, Guid? adviceId = null, string? note = null)
+        DateOnly? due, Guid? adviceId = null, string? note = null, string actorId = DemoAccount.AdminId)
     {
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
@@ -302,11 +306,11 @@ internal sealed partial class DemoStore : IDisposable
             var routing = (project.Routing ?? new CreativeRouting(ProductionRoute.Undecided, null, [], null, []))
                 with { Route = ProductionRoute.DirectToDesigner };
             updated = updated with { Routing = routing, RoutingHistory =
-                [.. project.RoutingHistory ?? [], new RoutingChange(now, DemoAccount.AdminId, ProductionRoute.Undecided, routing)] };
+                [.. project.RoutingHistory ?? [], new RoutingChange(now, actorId, ProductionRoute.Undecided, routing)] };
         }
         if (project.Lead != lead || project.Due != due || !(project.Contributors ?? []).SequenceEqual(team))
             updated = updated with { DesignAssignmentHistory = [.. project.DesignAssignmentHistory ?? [],
-                new DesignAssignmentChange(now, DemoAccount.AdminId, DesignPersonId(lead),
+                new DesignAssignmentChange(now, actorId, DesignPersonId(lead),
                     team.Select(DesignPersonId).ToArray(), due.Value)] };
 
         foreach (var designer in updated.DesignReleased ? team.Prepend(lead) : [])
@@ -321,9 +325,9 @@ internal sealed partial class DemoStore : IDisposable
         if (notices.Count > 0)
             updated = updated with { Notices = [.. project.Notices ?? [], .. notices] };
         if (updated.EffectiveRoute == ProductionRoute.DirectToDesigner)
-            updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Routing, now, DemoAccount.AdminId, null, [], null, null);
+            updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Routing, now, actorId, null, [], null, null);
         updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Design, now,
-            DemoAccount.AdminId, DesignPersonId(lead), team.Select(DesignPersonId).ToArray(), due, note);
+            actorId, DesignPersonId(lead), team.Select(DesignPersonId).ToArray(), due, note);
         Replace(updated);
         return updated;
     }
@@ -447,6 +451,8 @@ internal sealed partial class DemoStore : IDisposable
                 && project.Meetings?.Any(meeting => meeting.Id == meetingId && CanOpenMeeting(meeting, account)) == true;
         if (notice.RecipientPersonId is not null)
         {
+            if (account.Role == DemoRole.Admin && notice.RecipientRole == nameof(DemoRole.Admin))
+                return true;
             return account.PersonId == notice.RecipientPersonId && account.Role.ToString() == notice.RecipientRole
                 && (account.Role == DemoRole.Admin || account.Role == DemoRole.Designer && project.IsDesignAvailableTo(account.Name)
                     || CanOpenCreative(project, account));

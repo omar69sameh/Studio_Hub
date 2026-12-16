@@ -67,6 +67,7 @@ public partial class MainWindow
         var kind = FormSelect(FieldColumn(202), "Report", reportKinds.Select(value => new ReportChoice(value.ToString(), value switch
         {
             MonthlyReportKind.Pipeline => "Agencies & clients",
+            MonthlyReportKind.Contracts => "Contract performance",
             MonthlyReportKind.Team => "Team performance",
             MonthlyReportKind.Kpis => "Delivery performance",
             _ => value.ToString()
@@ -134,7 +135,7 @@ public partial class MainWindow
                     {
                         Header = overview.Columns[i], Binding = new Binding(path), CanUserSort = i <= counts,
                         ElementStyle = (Style)FindResource("TableText"), MinWidth = 95,
-                        Width = new DataGridLength(i == 0 ? 1.5 : 1, DataGridLengthUnitType.Star)
+                        Width = new DataGridLength(i == 0 ? 2.5 : 1, DataGridLengthUnitType.Star)
                     });
                 }
                 grid.ItemsSource = overview.Groups;
@@ -217,7 +218,7 @@ public partial class MainWindow
         {
             var button = WorkspaceButton(label);
             if (label == "Run report") button.Style = (Style)FindResource("Primary");
-            (label is "Run report" or "Export CSV…" ? actions : tools).Children.Add(button);
+            (label is "Run report" or "Export CSV…" or "Export Excel…" ? actions : tools).Children.Add(button);
             button.Click += (_, _) => Handle(callback);
         }
 
@@ -226,6 +227,22 @@ public partial class MainWindow
             : throw new ArgumentException("Select a project row.");
 
         Button("Run report", RunReport);
+        if (account.Role == DemoRole.Admin)
+            Button("Export Excel…", () =>
+            {
+                if (currentSnapshot != null) throw new ArgumentException("Run a live report to export the monthly Excel template.");
+                var filter = currentFilter ?? throw new ArgumentException("Run a report first.");
+                if (filter.Kind is not (MonthlyReportKind.Team or MonthlyReportKind.Pipeline))
+                    throw new ArgumentException("Select Team performance or Agencies & clients.");
+                var picker = new SaveFileDialog
+                {
+                    Filter = "Excel workbook (*.xlsx)|*.xlsx",
+                    FileName = $"{filter.Month:MMMM yyyy} {(filter.Kind == MonthlyReportKind.Team ? "team performance" : "pipeline")}.xlsx"
+                };
+                if (picker.ShowDialog(window) != true) return;
+                store.ExportMonthlyExcel(account, filter, picker.FileName);
+                status.Text = $"Saved {picker.SafeFileName}. Add your notes in Excel.";
+            });
         Button("Export CSV…", () =>
         {
             if (currentFilter is null || currentReport is null)
@@ -306,6 +323,9 @@ public partial class MainWindow
                 });
                 status.Text = "Run the report again or revise a saved snapshot to include new hold information.";
             });
+
+        if (account.Role == DemoRole.Admin && store.Contracts.Count > 0)
+            Button("Manage legacy contracts…", () => OpenLegacyContracts(window));
 
         var explain = WorkspaceButton("Explain report…");
         tools.Children.Add(explain);

@@ -23,11 +23,47 @@ public partial class MainWindow
     private readonly Dictionary<(string ProjectId, Guid? CheckpointId, Guid? ClientFeedbackId, int? Revision), CheckupDraft> checkupDrafts = [];
     private bool packageOperationRunning;
 
+    private sealed record MyCheckupRow(Project Project, ScheduledCheckup Request, string Requester, string Status, bool Open);
+
+    private void LoadMyCheckups(Guid? selectedId = null)
+    {
+        if (ProjectCheckupHost.Child is not null)
+        {
+            ProjectCheckupHost.Child = null;
+            MyCheckupHost.Child = DesignerCheckupPanel;
+        }
+        DesignerCheckpointLabel.Visibility = DesignerCheckpointBox.Visibility = Visibility.Collapsed;
+        SelectDesignerCheckup((DesignerGrid.SelectedItem as DesignerRow)?.Project);
+        var today = DemoStore.CairoToday();
+        var rows = AccessibleProjects().SelectMany(project => DemoStore.CheckpointRows(project, today)
+                .Where(row => row.Designer == account.Name)
+                .Select(row => new MyCheckupRow(project, row.Checkpoint,
+                    row.Checkpoint.RequestedById is string id ? store.PersonName(id) : "Admin",
+                    row.Status, DemoStore.CheckpointOpen(project, row.Checkpoint, account.Name))))
+            .OrderByDescending(row => row.Open).ThenBy(row => row.Request.Due).ToArray();
+        MyCheckupsSummary.Text = rows.Length == 0 ? "No check-ups yet" : $"{rows.Count(row => row.Open)} to send";
+        MyCheckupsGrid.Visibility = VisibleWhen(rows.Length > 0);
+        MyCheckupsGrid.ItemsSource = rows;
+        MyCheckupsGrid.SelectedItem = rows.FirstOrDefault(row => row.Request.Id == selectedId) ?? rows.FirstOrDefault();
+        DesignerCheckupPanel.Visibility = VisibleWhen(rows.Length > 0);
+    }
+
+    private void MyCheckupChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MyCheckupsGrid.SelectedItem is not MyCheckupRow selected) return;
+        DesignerGrid.SelectedItem = DesignerGrid.Items.OfType<DesignerRow>().First(row => row.Id == selected.Project.Id);
+        SelectDesignerCheckup(selected.Project);
+        DesignerCheckpointBox.SelectedItem = DesignerCheckpointBox.Items.OfType<DesignerCheckpointChoice>()
+            .First(choice => choice.Checkpoint?.Id == selected.Request.Id);
+        DesignerCheckupHeading.Text = $"{selected.Project.Title} · {selected.Request.Title}";
+    }
+
     private void SelectDesignerCheckup(Project? project)
     {
-        var scheduled = project?.Checkpoints?.Where(checkpoint => checkpoint.Designer == account.Name)
+        bool inbox = MyCheckupsNav.IsChecked == true;
+        var scheduled = !inbox ? [] : project?.Checkpoints?.Where(checkpoint => checkpoint.Designer == account.Name)
             .OrderBy(checkpoint => checkpoint.Due).ToArray() ?? [];
-        var feedback = project?.ClientFeedback?.Where(round => round.Designer == account.Name).Reverse().ToArray() ?? [];
+        var feedback = inbox ? [] : project?.ClientFeedback?.Where(round => round.Designer == account.Name).Reverse().ToArray() ?? [];
         var choices = scheduled.Select(checkpoint => new DesignerCheckpointChoice(checkpoint)).ToList();
         choices.AddRange(feedback.Select(round => new DesignerCheckpointChoice(Feedback: round)));
         DesignerCheckupPanel.Visibility = VisibleWhen(choices.Count > 0);
@@ -176,6 +212,7 @@ public partial class MainWindow
             LoadDesignerProjects(row.Id);
             DesignerCheckpointBox.SelectedItem = DesignerCheckpointBox.Items.OfType<DesignerCheckpointChoice>()
                 .FirstOrDefault(choice => choice.Checkpoint?.Id == checkpointId && choice.Feedback?.Id == feedbackId);
+            if (MyCheckupsNav.IsChecked == true) LoadMyCheckups(checkpointId);
             LoadNotifications();
             StatusText.Text = feedbackId.HasValue ? $"Client revision {checkup.Version} sent to the admin."
                 : $"Check-up {checkup.Version} sent to the admin.";

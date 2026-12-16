@@ -51,7 +51,9 @@ public partial class MainWindow
             ? $"Version {final.Version}   ·   {final.Status}" : project.Status;
         OverviewBrief.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) ? project.BriefSummary
             : string.IsNullOrWhiteSpace(project.Brief) ? "See the original files for the brief." : project.Brief;
-        OverviewDetails.Text = $"Lead designer    {project.LeadLabel}\nDeadline    {project.DueLabel}\nClient    {project.ClientLabel}\nRegion    {project.Region}";
+        var contract = project.ContractId is Guid id ? store.Contracts.FirstOrDefault(item => item.Id == id) : null;
+        var contractLabel = contract is null ? "" : contract.Archived ? $"\nContract    {contract.Name} (archived)" : $"\nContract    {contract.Name}";
+        OverviewDetails.Text = $"Lead designer    {project.LeadLabel}\nDeadline    {project.DueLabel}\nClient    {project.ClientLabel}\nRegion    {project.Region}{contractLabel}";
         OriginalText.Text = project.Brief;
         OriginalFiles.ItemsSource = project.Attachments;
         OriginalFiles.SelectedIndex = project.Attachments.Length > 0 ? 0 : -1;

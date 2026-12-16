@@ -245,6 +245,16 @@ public partial class MainWindow
         if (!store.Projects.Any(project => project.Id == projectId && project.IsDesignAvailableTo(account.Name)))
             return "This project is unavailable in your design workspace.";
 
+        if (showCheckup && checkpointId is Guid id && clientFeedbackId is null)
+        {
+            MyCheckupsNav.IsChecked = true;
+            LoadMyCheckups(id);
+            if (SelectedDesignerCheckpoint?.Id != id) return "This check-up is unavailable.";
+            if (version is int requested)
+                DesignerCheckupBox.SelectedItem = DesignerCheckupBox.Items.OfType<ProjectCheckup>()
+                    .FirstOrDefault(item => item.Version == requested) ?? DesignerCheckupBox.SelectedItem;
+            return "";
+        }
         DesignerNav.IsChecked = true;
         LoadDesignerProjects(projectId);
         if (showCheckup)
@@ -264,6 +274,38 @@ public partial class MainWindow
         return "";
     }
 
+    private readonly System.Media.SoundPlayer noticeSound = new(
+        typeof(MainWindow).Assembly.GetManifestResourceStream("StudioHub.Templates.Notice.wav")!);
+
+    private void StartWorkspaceAlerts()
+    {
+        var announced = new HashSet<(string, Guid?, int?, DateTimeOffset)>();
+        void Check()
+        {
+            if (packageOperationRunning) return;
+            if (account.Role == DemoRole.Designer) store.EnsureCheckupReminders(account.Name);
+            var fresh = store.NotificationsFor(account).Where(item => !item.IsRead &&
+                announced.Add((item.ProjectId, item.NoticeId, item.Version, item.CreatedAt))).ToArray();
+            if (fresh.Length == 0) return;
+            LoadNotifications(NotificationsGrid.SelectedItem as ReviewNotification);
+            ShowUnreadPopup();
+        }
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        timer.Tick += (_, _) =>
+        {
+            try { Check(); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+            { StatusText.Text = error.Message; }
+        };
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            noticeSound.Dispose();
+        };
+        Check();
+        timer.Start();
+    }
+
     private void ShowUnreadPopup()
     {
         var unread = store.NotificationsFor(account).Where(notice => !notice.IsRead).ToArray();
@@ -273,7 +315,9 @@ public partial class MainWindow
         UnreadPopupTitle.Text = unread.Length == 1 ? "1 unread notification" : $"{unread.Length} unread notifications";
         UnreadPopupItems.ItemsSource = unread.Take(3);
         UnreadPopup.Visibility = Visibility.Visible;
-        System.Media.SystemSounds.Asterisk.Play();
+        try { noticeSound.Play(); }
+        catch (Exception error) when (error is InvalidOperationException or System.IO.IOException or TimeoutException)
+        { System.Media.SystemSounds.Asterisk.Play(); }
     }
 
     private void OpenPopupNotifications(object sender, RoutedEventArgs e)

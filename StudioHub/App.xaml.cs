@@ -23,10 +23,22 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args is [DesignerStartup.Command, var personId])
+        {
+            var designer = store.Accounts.FirstOrDefault(item => item.PersonId == personId && item.Role == DemoRole.Designer);
+            if (designer != null)
+            {
+                try { store.DownloadAssignments(designer, DemoStore.DesignerRoot(designer)); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+                { MessageBox.Show(error.Message, "Studio Hub downloads"); }
+            }
+            Shutdown();
+            return;
+        }
         ShowLogin();
     }
 
-    private void ShowLogin() => SwitchTo(() => new LoginWindow(OpenWorkspace));
+    private void ShowLogin() => SwitchTo(() => new LoginWindow(store!, OpenWorkspace));
 
     private void OpenWorkspace(DemoAccount account)
     {

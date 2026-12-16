@@ -24,9 +24,9 @@ public sealed class ProjectMemoryTests : IDisposable
     [Fact]
     public void ProposeAndConfirmBriefVersion_SupersedesV1GeneratesDiffAndNotifiesDesigner()
     {
-        using var store = new DemoStore(storePath);
-        var admin = DemoAccount.Find("admin@studiohub.example")!;
-        var designer = DemoAccount.Find("designer@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
+        var designer = TestAccounts.Find("designer@studiohub.example")!;
 
         var project = store.Create(
             title: "Showroom Redesign",
@@ -72,8 +72,8 @@ public sealed class ProjectMemoryTests : IDisposable
     [Fact]
     public void ConfirmScopeChangeAfterFinalApproval_RetainsApprovalAndFlagsReview()
     {
-        using var store = new DemoStore(storePath);
-        var admin = DemoAccount.Find("admin@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
         var project = store.Create("Booth", "Acme", "Egypt", false, "Initial brief", "", [], "Original scope", null);
         store.Assign(project.Id, "Mariam", [], new DateOnly(2026, 12, 29));
 
@@ -93,8 +93,8 @@ public sealed class ProjectMemoryTests : IDisposable
     [Fact]
     public void MemoryItems_TrackStatesKindsAndOfflineChatFallback()
     {
-        using var store = new DemoStore(storePath);
-        var admin = DemoAccount.Find("admin@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
         var project = store.Create("Kiosk", "Forma", "KSA", false, "Kiosk brief", "", [], "Width: 2.5m", null);
 
         store.AddMemoryItem(project.Id, "Entrance width", "2.5m", MemoryItemState.Confirmed, MemoryItemKind.ClientInstruction, "brief.pdf p.1", 1, admin);

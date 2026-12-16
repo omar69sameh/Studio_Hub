@@ -1,0 +1,198 @@
+using System.IO;
+using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace StudioHub;
+
+internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false);
+internal sealed record TeamLeader(string PersonId, string[] MemberIds);
+internal sealed record TeamAccess(MemberAccess[] Members, TeamLeader[] Leaders);
+
+internal sealed partial class DemoStore
+{
+    private const int PasswordIterations = 600_000;
+    private string AccessPath => filePath + ".accounts.json";
+    private TeamAccess access = new([], []);
+
+    private static readonly MemberAccess[] InitialMembers =
+    [
+        new(new("bassel@studiohub.example", "Bassel", DemoRole.Designer, "person-bassel"),
+            "ZLh3q+43173z34IzohJV6Q==", "PCAg4BdqpFC+DojXTwDVaU2F4OcjMUuoC/jiOB1mIOA="),
+        new(new("bassem@studiohub.example", "Bassem", DemoRole.Designer, "person-bassem"),
+            "LdimJwtuNSlnbx7DWFN4DQ==", "b66UAjIiyX1SwYYZ1+XQV95Tsx2gWRyI1r+tyE1H8h0="),
+        new(new("ruba@studiohub.example", "Ruba", DemoRole.Designer, "person-ruba"),
+            "JcdhjdNQftHGLPX+Nk7fzA==", "j9UX84iHrnT9aNiN6foRkGMJoSuRghg+q8GGc78BExw="),
+        new(new("aliaa@studiohub.example", "Aliaa", DemoRole.Designer, "person-aliaa"),
+            "7V7WLgM19D9z2vnrLkF+aw==", "nTkL6ylb0wsoCiC9kylcrJjoCCqMYZJZ/Xb8CQ4mNDQ="),
+        new(new("domdom@studiohub.example", "Domdom", DemoRole.Designer, "person-domdom"),
+            "eMH+p/3geH0ipr4XW7x7Iw==", "rkv5s8DnPKpqE94N9s+8k/JBV1IgK+qfyvUUm2UD/Z8="),
+        new(new("harhash@studiohub.example", "Harhash", DemoRole.Creative, "person-harhash"),
+            "2P1gNRSqVmHnEags4ny1kg==", "840IGPO0dM9liN7sem6p/9UkVnf3aHKQPUH+Eg285Z0="),
+        new(new("hossny@studiohub.example", "Hossny", DemoRole.Accountant, "person-hossny"),
+            "wuaWwf3pThMcZQKbNH9CcA==", "DcX3Kqv2sMrGil9XCabBPW3jASjRjpKDetaIKh+GV/Y="),
+        new(new("ziad@studiohub.example", "Ziad", DemoRole.Admin, "person-ziad"),
+            "c8KaNH9v9W3JoKGvX+cc4Q==", "/DbuWbv1bl1hd1KBavJO6y1LPd8rd6pX2zPOgVOEAuk="),
+        new(new("rashidi@studiohub.example", "Rashidi", DemoRole.Admin, "person-rashidi"),
+            "8exCULRc3VbfZj+xW8MMOA==", "STdbN2cfvb9T14CRO4RqLzaIqyorlfZ6sHUJ8sWuai8=")
+    ];
+
+    internal IReadOnlyList<DemoAccount> Accounts => access.Members.Where(member => !member.Removed)
+        .Select(member => member.Account).OrderBy(member => member.Name).ToArray();
+
+    private void LoadAccess()
+    {
+        if (File.Exists(AccessPath))
+        {
+            using var file = File.OpenRead(AccessPath);
+            access = JsonSerializer.Deserialize<TeamAccess>(file, JsonOptions)
+                ?? throw new InvalidDataException("The account file is empty.");
+            return;
+        }
+
+        SaveAccess(new(InitialMembers,
+            [new("person-bassem", ["person-aliaa"]), new("person-ruba", ["person-domdom"])]));
+    }
+
+    private void SaveAccess(TeamAccess updated)
+    {
+        WriteData(AccessPath, updated);
+        access = updated;
+    }
+
+    private static byte[] HashPassword(string password, byte[] salt) =>
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, PasswordIterations, HashAlgorithmName.SHA256, 32);
+
+    internal static MemberAccess CreateCredential(DemoAccount account, string password)
+    {
+        if (password.Length is < 8 or > 128 || string.IsNullOrWhiteSpace(password))
+            throw new ArgumentException("Enter a password with 8 to 128 characters.");
+        var salt = RandomNumberGenerator.GetBytes(16);
+        return new(account, Convert.ToBase64String(salt), Convert.ToBase64String(HashPassword(password, salt)));
+    }
+
+    internal DemoAccount? Authenticate(string email, string password)
+    {
+        if (password.Length > 128) return null;
+        var member = access.Members.FirstOrDefault(item => !item.Removed &&
+            item.Account.Email.Equals(email.Trim(), StringComparison.OrdinalIgnoreCase));
+        var credential = member ?? InitialMembers[0];
+        var digest = HashPassword(password, Convert.FromBase64String(credential.Salt));
+        bool matches = CryptographicOperations.FixedTimeEquals(digest, Convert.FromBase64String(credential.PasswordHash));
+        return matches ? member?.Account : null;
+    }
+
+    private void RequireAccessAdmin(DemoAccount actor)
+    {
+        if (actor.Role != DemoRole.Admin || !Accounts.Contains(actor))
+            throw new ArgumentException("Only an active admin can manage accounts and team leaders.");
+    }
+
+    internal void AddAccount(DemoAccount actor, string name, string email, DemoRole role, string password)
+    {
+        RequireAccessAdmin(actor);
+        name = name.Trim();
+        email = email.Trim();
+        if (name.Length == 0 || !MailAddress.TryCreate(email, out var address) || address.Address != email)
+            throw new ArgumentException("Enter a name and a valid email address.");
+        if (Accounts.Any(member => member.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("That email already has an account.");
+        if (role == DemoRole.Designer && Team.Any(person => string.Equals(person.DesignKey, name, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Use a distinct designer name so assignments stay with the correct person.");
+        var credential = CreateCredential(new(email, name, role, $"person-{Guid.NewGuid():N}"), password);
+        SaveAccess(access with { Members = [.. access.Members, credential] });
+        LoadTeam();
+    }
+
+    internal void RemoveAccount(DemoAccount actor, string id)
+    {
+        RequireAccessAdmin(actor);
+        if (actor.PersonId == id)
+            throw new ArgumentException("You cannot delete the account you are signed in with.");
+        if (Accounts.All(member => member.PersonId != id))
+            throw new ArgumentException("Select an active member.");
+        var members = access.Members.Select(item => item.Account.PersonId == id ? item with { Removed = true, Salt = "", PasswordHash = "" } : item).ToArray();
+        var leaders = access.Leaders.Where(leader => leader.PersonId != id)
+            .Select(leader => leader with { MemberIds = leader.MemberIds.Where(member => member != id).ToArray() }).ToArray();
+        SaveAccess(new(members, leaders));
+        LoadTeam();
+    }
+
+    internal void ResetPassword(DemoAccount actor, string id, string password)
+    {
+        RequireAccessAdmin(actor);
+        SavePassword(id, password);
+    }
+
+    internal void ChangePassword(DemoAccount actor, string current, string replacement)
+    {
+        if (Authenticate(actor.Email, current) != actor)
+            throw new ArgumentException("The current password is incorrect.");
+        SavePassword(actor.PersonId, replacement);
+    }
+
+    private void SavePassword(string id, string password)
+    {
+        var account = Accounts.FirstOrDefault(item => item.PersonId == id) ?? throw new ArgumentException("Select an active member.");
+        var credential = CreateCredential(account, password);
+        SaveAccess(access with { Members = access.Members.Select(item => item.Account.PersonId == id ? credential : item).ToArray() });
+    }
+
+    internal bool IsTeamLeader(DemoAccount actor) => actor.Role == DemoRole.Designer && Accounts.Contains(actor)
+        && access.Leaders.Any(leader => leader.PersonId == actor.PersonId);
+
+    internal DemoAccount[] DirectReports(DemoAccount actor)
+    {
+        var leader = IsTeamLeader(actor) ? access.Leaders.First(item => item.PersonId == actor.PersonId) : null;
+        return leader is null ? [] : Accounts.Where(member => leader.MemberIds.Contains(member.PersonId)).ToArray();
+    }
+
+    internal ScheduledCheckup RequestTeamCheckup(DemoAccount leader, string memberId, string projectId,
+        string title, DateOnly due, string expected)
+    {
+        var member = DirectReports(leader).FirstOrDefault(item => item.PersonId == memberId);
+        if (member is null || !CanSelectPerson(memberId, TeamRole.Design))
+            throw new ArgumentException("Choose an active designer you lead.");
+        var project = Projects.FirstOrDefault(item => item.Id == projectId && item.DeliveredOn is null &&
+            item.IsDesignAvailableTo(member.Name));
+        if (project is null)
+            throw new ArgumentException("Choose an open design project assigned to that team member.");
+        if (due < CairoToday())
+            throw new ArgumentException("Choose a check-up due date of today or later.");
+        return SaveCheckpoint(project.Id, null, title, member.Name, due, expected, leader.PersonId);
+    }
+
+    internal TeamLeader? LeadershipFor(string personId) => access.Leaders.FirstOrDefault(item => item.PersonId == personId);
+    internal TeamLeader? SupervisorOf(string personId) => access.Leaders.FirstOrDefault(item => item.MemberIds.Contains(personId));
+
+    internal void SetTeamLeader(DemoAccount actor, string id, IEnumerable<string>? reports)
+    {
+        RequireAccessAdmin(actor);
+        if (Accounts.All(member => member.PersonId != id || member.Role != DemoRole.Designer))
+            throw new ArgumentException("Choose an active designer as team leader.");
+        var leaders = access.Leaders.Where(leader => leader.PersonId != id).ToArray();
+        if (reports is not null)
+        {
+            string[] members = reports.Distinct().ToArray();
+            var designers = Accounts.Where(member => member.Role == DemoRole.Designer).Select(member => member.PersonId).ToHashSet();
+            if (members.Any(member => member == id || !designers.Contains(member)))
+                throw new ArgumentException("Choose active designers other than the team leader.");
+            if (leaders.Any(leader => leader.MemberIds.Intersect(members).Any()))
+                throw new ArgumentException("Remove a designer from their current leader before reassigning them.");
+
+            var pending = new Stack<string>(members);
+            var seen = new HashSet<string>();
+            while (pending.TryPop(out string? member))
+            {
+                if (member == id)
+                    throw new ArgumentException("That assignment would create a reporting loop.");
+                if (seen.Add(member) && leaders.FirstOrDefault(leader => leader.PersonId == member) is { } downstream)
+                    foreach (var report in downstream.MemberIds)
+                        pending.Push(report);
+            }
+            leaders = [.. leaders, new(id, members)];
+        }
+
+        SaveAccess(access with { Leaders = leaders });
+    }
+}

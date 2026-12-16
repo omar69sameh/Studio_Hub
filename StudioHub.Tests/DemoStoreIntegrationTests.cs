@@ -28,7 +28,7 @@ public sealed class DemoStoreIntegrationTests : IDisposable
         string projectId;
         var due = new DateOnly(2026, 12, 30);
 
-        using (var store = new DemoStore(storePath))
+        using (var store = TestAccounts.Open(storePath))
         {
             var created = store.Create(
                 title: "Winter Campaign",
@@ -63,7 +63,7 @@ public sealed class DemoStoreIntegrationTests : IDisposable
         }
 
         // Reload from disk in a fresh DemoStore instance
-        using (var reloaded = new DemoStore(storePath))
+        using (var reloaded = TestAccounts.Open(storePath))
         {
             var project = reloaded.Projects.Single(p => p.Id == projectId);
             Assert.Equal("Delivered", project.Status);
@@ -77,7 +77,7 @@ public sealed class DemoStoreIntegrationTests : IDisposable
     [Fact]
     public void UpdateAccounting_UsesRegionalCurrencyAndCalculatesRemaining()
     {
-        using var store = new DemoStore(storePath);
+        using var store = TestAccounts.Open(storePath);
         var project = store.Create(
             title: "Riyadh Pavilion",
             client: "Gulf Co",
@@ -100,7 +100,7 @@ public sealed class DemoStoreIntegrationTests : IDisposable
     [Fact]
     public void Create_ThrowsOnMissingRequiredFields()
     {
-        using var store = new DemoStore(storePath);
+        using var store = TestAccounts.Open(storePath);
 
         Assert.Throws<ArgumentException>(() =>
             store.Create("", "Client", "Egypt", false, "Brief", "", [], null, null));
@@ -115,8 +115,8 @@ public sealed class DemoStoreIntegrationTests : IDisposable
     [Fact]
     public void CreativeFirstRouting_BlocksDesignerAccessUntilApproved()
     {
-        using var store = new DemoStore(storePath);
-        var admin = DemoAccount.Find("admin@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
         var project = store.Create(
             title: "Creative Launch",
             client: "Cairo Arts",
@@ -146,7 +146,7 @@ public sealed class DemoStoreIntegrationTests : IDisposable
         byte[] payload = Enumerable.Range(0, 4096).Select(i => (byte)(i % 251)).ToArray();
         string projectId;
 
-        using (var store = new DemoStore(storePath))
+        using (var store = TestAccounts.Open(storePath))
         {
             var created = store.Create(
                 title: "Blob Storage Check",
@@ -169,7 +169,7 @@ public sealed class DemoStoreIntegrationTests : IDisposable
         Assert.True(Directory.Exists(attachmentsDir));
         Assert.NotEmpty(Directory.GetFiles(attachmentsDir, "*.bin"));
 
-        using (var reloaded = new DemoStore(storePath))
+        using (var reloaded = TestAccounts.Open(storePath))
         {
             var project = reloaded.Projects.Single(p => p.Id == projectId);
             Assert.Single(project.Attachments);

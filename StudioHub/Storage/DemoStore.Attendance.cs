@@ -121,12 +121,9 @@ internal sealed partial class DemoStore
         var monthStart = new DateOnly(month.Year, month.Month, 1);
         var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(month.Year, month.Month) - 1);
 
-        // Combine Team profiles + DemoAccount examples so every team member appears
         var people = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var person in Team)
             people[person.Id] = person.Name;
-        foreach (var account in DemoAccount.Examples)
-            people.TryAdd(account.PersonId, account.Name);
         foreach (var record in Attendance)
             people.TryAdd(record.PersonId, record.PersonName);
 

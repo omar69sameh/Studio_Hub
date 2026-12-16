@@ -33,7 +33,7 @@ internal sealed partial class DemoStore
         project.Routing is CreativeRouting routing && (routing.LeadId == personId || routing.ContributorIds.Contains(personId));
 
     internal static bool CanReviewCreative(Project project, DemoAccount actor) =>
-        actor.Role == DemoRole.Admin && actor.PersonId == DemoAccount.AdminId
+        actor.Role == DemoRole.Admin
         || actor.Role == DemoRole.Reviewer && project.Routing?.ReviewerIds.Contains(actor.PersonId) == true;
 
     internal static bool CanOpenCreative(Project project, DemoAccount actor) =>
@@ -68,35 +68,39 @@ internal sealed partial class DemoStore
                 Replace(recorded);
             return;
         }
+        var updated = ApplyCreativeRouting(project, routing, actor.PersonId, now);
+        Replace(RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Routing, now, actor.PersonId, leadId, team, due, note));
+    }
+
+    private static Project ApplyCreativeRouting(Project project, CreativeRouting routing, string actorId, DateTimeOffset now)
+    {
+        var previous = project.Routing;
         var updated = project with
         {
             Routing = routing,
-            RoutingHistory = [.. project.RoutingHistory ?? [], new RoutingChange(now, actor.PersonId, project.EffectiveRoute, routing)]
+            RoutingHistory = [.. project.RoutingHistory ?? [], new RoutingChange(now, actorId, project.EffectiveRoute, routing)]
         };
         var notices = new List<ProjectNotice>();
-        if (route == ProductionRoute.CreativeFirst)
+        if (routing.Route == ProductionRoute.CreativeFirst)
         {
-            foreach (string member in team.Concat(leadId is null ? [] : [leadId]))
+            foreach (string member in routing.ContributorIds.Concat(routing.LeadId is string lead ? [lead] : []))
             {
-                if (project.EffectiveRoute != route || !IsOnCreativeTeam(project, member))
+                if (project.EffectiveRoute != routing.Route || !IsOnCreativeTeam(project, member))
                     notices.Add(CreativeNotice(ProjectNoticeKind.CreativeAssigned, member, DemoRole.Creative,
-                        $"You were assigned creative direction. Due: {Project.FormatDate(due)}.", now));
-                else if (previous?.Due != due)
+                        routing.Due is DateOnly due ? $"You were assigned creative direction. Due: {Project.FormatDate(due)}."
+                            : "You were assigned creative direction.", now));
+                else if (previous?.Due != routing.Due)
                     notices.Add(CreativeNotice(ProjectNoticeKind.CreativeScheduleChanged, member, DemoRole.Creative,
-                        $"The creative direction deadline changed to {Project.FormatDate(due)}.", now));
+                        $"The creative direction deadline changed to {Project.FormatDate(routing.Due)}.", now));
             }
         }
         if (!project.DesignReleased && updated.DesignReleased)
             AddDesignReleaseNotices(updated, notices, "Design is ready to start after a routing change.", now);
-        if (routeChanged && routing.ScheduleReviewRequired)
+        if (project.EffectiveRoute != routing.Route && routing.ScheduleReviewRequired)
             notices.Add(CreativeNotice(ProjectNoticeKind.CreativeScheduleChanged, DemoAccount.AdminId, DemoRole.Admin,
                 "The production route changed. Review the project schedule.", now));
 
-        updated = updated with
-        {
-            Notices = [.. project.Notices ?? [], .. notices]
-        };
-        Replace(RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Routing, now, actor.PersonId, leadId, team, due, note));
+        return updated with { Notices = [.. project.Notices ?? [], .. notices] };
     }
 
     internal void ConfirmCreativeSchedule(string projectId, DemoAccount actor)

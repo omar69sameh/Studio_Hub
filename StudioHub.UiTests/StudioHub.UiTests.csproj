@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\StudioHub\StudioHub.csproj" />
+    <Compile Include="..\StudioHub.Tests\TestAccounts.cs" Link="TestAccounts.cs" />
   </ItemGroup>
 </Project>

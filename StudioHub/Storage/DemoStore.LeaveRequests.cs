@@ -1,6 +1,6 @@
 namespace StudioHub;
 
-public sealed record LeaveRequest(Guid Id, DateOnly From, DateOnly Through, string Note, BriefAttachment Evidence,
+public sealed record LeaveRequest(Guid Id, DateOnly From, DateOnly Through, string Note, BriefAttachment? Evidence,
     DateTimeOffset SentAt, bool AdminRead = false, bool? Approved = null, DateTimeOffset? DecidedAt = null,
     string? DecisionNote = null, bool MemberRead = false)
 {
@@ -12,7 +12,7 @@ public sealed record LeaveRequestRow(string PersonId, string Name, LeaveRequest 
 {
     public string Period => Request.Period;
     public string Status => Request.Status;
-    public string EvidenceName => Request.Evidence.Name;
+    public string EvidenceName => Request.Evidence?.Name ?? "";
 }
 
 internal sealed partial class DemoStore
@@ -28,7 +28,7 @@ internal sealed partial class DemoStore
             ?? throw new ArgumentException("An active team profile is required to request days off.");
         if (through < from)
             throw new ArgumentException("The last day off must be on or after the first.");
-        if (evidence is null || evidence.Content.Length == 0 || evidence.Content.Length > AttachmentLimit)
+        if (evidence is not null && (evidence.Content.Length == 0 || evidence.Content.Length > AttachmentLimit))
             throw new ArgumentException("Attach a reason file up to 10 MB.");
         if (person.LeaveRequests?.Any(item => item.Approved != false && item.From <= through && item.Through >= from) == true)
             throw new ArgumentException("These dates overlap a pending or approved request.");

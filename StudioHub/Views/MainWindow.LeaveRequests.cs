@@ -40,6 +40,7 @@ public partial class MainWindow
         AttachFiles(files, [path]);
         leaveEvidence = files.Single();
         LeaveEvidenceLabel.Text = leaveEvidence.Name;
+        RemoveEvidenceButton.Visibility = Visibility.Visible;
     }
 
     private void SubmitLeaveRequest(object sender, RoutedEventArgs e) => TryAction(() =>
@@ -49,11 +50,17 @@ public partial class MainWindow
         var request = store.RequestLeave(account, from, through, RequestLeaveNote.Text, leaveEvidence);
         RequestLeaveFrom.Date = RequestLeaveThrough.Date = null;
         RequestLeaveNote.Clear();
-        leaveEvidence = null;
-        LeaveEvidenceLabel.Text = "Required · up to 10 MB";
+        RemoveLeaveEvidence(sender, e);
         LoadLeaveRequests(request.Id);
         return "Request sent to the admin.";
     });
+
+    private void RemoveLeaveEvidence(object sender, RoutedEventArgs e)
+    {
+        leaveEvidence = null;
+        LeaveEvidenceLabel.Text = "Up to 10 MB";
+        RemoveEvidenceButton.Visibility = Visibility.Collapsed;
+    }
 
     private void LeaveRequestChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -61,6 +68,7 @@ public partial class MainWindow
         LeaveRequestDetails.Visibility = VisibleWhen(request is not null);
         LeaveReviewActions.Visibility = VisibleWhen(account.Role == DemoRole.Admin && request is { DecidedAt: null });
         LeaveDecisionNote.Clear();
+        DownloadEvidenceButton.Visibility = VisibleWhen(request?.Evidence is not null);
         if (request is null)
             return;
         var parts = new List<string> { $"{request.Period} · {request.Status}" };
@@ -74,8 +82,9 @@ public partial class MainWindow
     private void DownloadLeaveReason(object sender, RoutedEventArgs e)
     {
         if (LeaveRequestsGrid.SelectedItem is LeaveRequestRow row
-            && store.LeaveRequestsFor(account).FirstOrDefault(item => item.Request.Id == row.Request.Id) is LeaveRequestRow allowed)
-            SaveAttachment(allowed.Request.Evidence, "Save a copy of the days-off reason file");
+            && store.LeaveRequestsFor(account).FirstOrDefault(item => item.Request.Id == row.Request.Id) is LeaveRequestRow allowed
+            && allowed.Request.Evidence is BriefAttachment file)
+            SaveAttachment(file, "Save a copy of the days-off reason file");
     }
 
     private void ApproveLeaveRequest(object sender, RoutedEventArgs e) => DecideSelectedLeave(true);

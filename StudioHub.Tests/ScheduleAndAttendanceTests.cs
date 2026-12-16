@@ -26,9 +26,9 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
     [Fact]
     public void CreativeMyDay_AndStudioAgendaFilters_ReturnExpectedBucketsAndActivities()
     {
-        using var store = new DemoStore(storePath);
-        var admin = DemoAccount.Find("admin@studiohub.example")!;
-        var creative = DemoAccount.Find("creative@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
+        var creative = TestAccounts.Find("creative@studiohub.example")!;
         var today = DemoStore.CairoToday();
 
         var project = store.Create("Expo Pavilion", "Oasis Agency", "UAE", false, "Creative booth.", "", [], "Booth", null);
@@ -47,11 +47,11 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
     [Fact]
     public void Attendance_RecordsLocalArrivalDepartureAndPersistsAcrossReload()
     {
-        var creative = DemoAccount.Find("creative@studiohub.example")!;
+        var creative = TestAccounts.Find("creative@studiohub.example")!;
         var arrivalTime = new DateTimeOffset(2026, 12, 14, 10, 30, 45, TimeSpan.FromHours(2));
         var departureTime = new DateTimeOffset(2026, 12, 14, 18, 15, 10, TimeSpan.FromHours(2));
 
-        using (var store = new DemoStore(storePath))
+        using (var store = TestAccounts.Open(storePath))
         {
             var arrived = store.RecordArrival(creative, arrivalTime);
             Assert.Equal("10:30:45", arrived.ArrivalLabel);
@@ -63,7 +63,7 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
             Assert.Equal("18:15:10", departed.DepartureLabel);
         }
 
-        using (var reloaded = new DemoStore(storePath))
+        using (var reloaded = TestAccounts.Open(storePath))
         {
             var todayRecord = reloaded.TodayAttendanceFor(creative, new DateOnly(2026, 12, 14));
             Assert.NotNull(todayRecord);
@@ -75,9 +75,9 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
     [Fact]
     public void MonthlyAttendanceWorkbook_UsesScheduledDaysAndPreservesTypedDatesAndTimes()
     {
-        using var store = new DemoStore(storePath);
-        var admin = DemoAccount.Find("admin@studiohub.example")!;
-        var designer = DemoAccount.Find("designer@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
+        var designer = TestAccounts.Find("designer@studiohub.example")!;
 
         // 1 day on time (09:50:00), 1 day 1h 30m late (11:30:00), 1 day 30m late (10:30:00) => 2 days late, 2.00 hours late
         store.RecordArrival(designer, new DateTimeOffset(2026, 12, 1, 9, 50, 0, TimeSpan.FromHours(2)));

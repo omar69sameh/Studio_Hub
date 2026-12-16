@@ -84,6 +84,8 @@
                         <RadioButton x:Name="CreativeNav" Tag="&#xE790;" GroupName="Views" Content="Handoffs" Style="{StaticResource NavItem}"
                                      Checked="Navigate" Visibility="Collapsed"/>
                     </StackPanel>
+                    <RadioButton x:Name="MyCheckupsNav" Tag="&#xE9D5;" GroupName="Views" Content="Check-ups"
+                                 Visibility="Collapsed" Style="{StaticResource NavItem}" Checked="Navigate"/>
                     <RadioButton x:Name="DesignerNav" Tag="&#xE8B7;" GroupName="Views" Content="My work" Style="{StaticResource NavItem}"
                                  Checked="Navigate"/>
                     <RadioButton x:Name="TeamNav" Tag="&#xE716;" GroupName="Views" Content="Team" Style="{StaticResource NavItem}"
@@ -102,6 +104,15 @@
                     </StackPanel>
                     <RadioButton x:Name="AccountingNav" Tag="&#xE8C7;" GroupName="Views" Content="Accounting" Style="{StaticResource NavItem}"
                                  Checked="Navigate"/>
+                    <Button x:Name="TeamCheckupsNav" Click="OpenTeamCheckups" Visibility="Collapsed" Style="{StaticResource Quiet}"
+                            Content="Team check-ups" HorizontalContentAlignment="Left" Padding="10,10"/>
+                    <Button x:Name="AgenciesNav" Click="OpenAgencies" Visibility="Collapsed" Style="{StaticResource Quiet}"
+                            HorizontalContentAlignment="Left" Padding="10,10" AutomationProperties.Name="Agencies">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Width="27" FontSize="16" Text="&#xE8A5;" VerticalAlignment="Center"/>
+                            <TextBlock Text="Agencies" FontWeight="Normal"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ReportsNav" Click="OpenMonthlyReports" Visibility="Collapsed" Style="{StaticResource Quiet}"
                             HorizontalContentAlignment="Left" Padding="10,10" AutomationProperties.Name="Monthly reports">
                         <StackPanel Orientation="Horizontal">
@@ -129,6 +140,7 @@
                         <Button x:Name="DepartureButton" Content="_Departure" Click="RecordDeparture" Padding="4,5" MinHeight="32"/>
                     </UniformGrid>
                     <TextBlock x:Name="AttendanceStatusText" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <Button Content="Change password" Click="ChangeOwnPassword" Style="{StaticResource Quiet}"/>
                     <Button x:Name="SignOutButton" Style="{StaticResource Quiet}" Content="Sign _out" Click="SignOut"/>
                 </StackPanel>
             </Border>
@@ -157,7 +169,7 @@
                     <TextBlock x:Name="PageDescription" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
                 </StackPanel>
             </DockPanel>
-            <ScrollViewer Grid.Row="1" x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <local:PageScrollViewer Grid.Row="1" x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid Margin="0,0,8,0">
                     <StackPanel x:Name="HomePage" Visibility="Collapsed">
                         <Grid>
@@ -227,18 +239,19 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <Label Content="_Client or agency" Target="{Binding ElementName=ClientName}"/>
-                                    <TextBox x:Name="ClientName" MaxLength="120"/>
+                                    <ComboBox x:Name="ClientName"/>
+                                    <StackPanel x:Name="IntakeOtherClientFields" Visibility="Collapsed">
+                                        <Label Content="Client or agency name" Target="{Binding ElementName=IntakeOtherClientName}" Margin="0,8,0,0"/>
+                                        <TextBox x:Name="IntakeOtherClientName" MaxLength="120"/>
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <Label Content="_Region" Target="{Binding ElementName=RegionBox}"/>
                                     <ComboBox x:Name="RegionBox"/>
                                 </StackPanel>
                             </Grid>
-                            <Label Content="_Freelance project?" Target="{Binding ElementName=FreelanceBox}"/>
-                            <ComboBox x:Name="FreelanceBox" HorizontalAlignment="Left" Width="176" Margin="0,0,0,13">
-                                <ComboBoxItem Content="Yes"/>
-                                <ComboBoxItem Content="No"/>
-                            </ComboBox>
+                            <TextBlock x:Name="IntakeProjectType" Style="{StaticResource MutedText}" Margin="0,4,0,12"
+                                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                             <Expander x:Name="IntakeNotesPanel" Header="Paste brief text or add notes" Margin="0,0,0,10">
                                 <StackPanel Margin="0,8,0,0">
                                     <Label Content="_Brief text" Target="{Binding ElementName=BriefText}"/>
@@ -393,6 +406,24 @@
                                     Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,13,0,0" IsEnabled="False"/>
                         </StackPanel>
                     </Border>
+                    <StackPanel x:Name="MyCheckupsPage" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="MyCheckupsSummary" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+                                <DataGrid x:Name="MyCheckupsGrid" MaxHeight="210" SelectionChanged="MyCheckupChanged"
+                                          AutomationProperties.Name="My check-ups">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Project" Binding="{Binding Project.Title}" Width="2*" ElementStyle="{StaticResource TableText}"/>
+                                        <DataGridTextColumn Header="Check-up" Binding="{Binding Request.Title}" Width="1.6*" ElementStyle="{StaticResource TableText}"/>
+                                        <DataGridTextColumn Header="From" Binding="{Binding Requester}" Width="*" ElementStyle="{StaticResource TableText}"/>
+                                        <DataGridTextColumn Header="Due" Binding="{Binding Request.DueLabel}" Width="*" ElementStyle="{StaticResource TableText}"/>
+                                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="1.4*" ElementStyle="{StaticResource TableText}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Decorator x:Name="MyCheckupHost"/>
+                    </StackPanel>
                     <StackPanel x:Name="DesignerPage" Visibility="Collapsed">
                         <Border Style="{StaticResource Card}" Margin="0,0,0,13">
                             <StackPanel>
@@ -421,7 +452,7 @@
                                         <WrapPanel Margin="0,0,0,12">
                                             <Button x:Name="DesignerFinalShortcut" Style="{StaticResource Primary}" Content="Go to _final submission" Click="OpenDesignerFinal"
                                                     Margin="0,0,8,0"/>
-                                            <Button x:Name="DesignerCheckupShortcut" Content="Go to _check-up or revision" Click="OpenDesignerCheckup"
+                                            <Button x:Name="DesignerCheckupShortcut" Content="Go to client _revision" Click="OpenDesignerCheckup"
                                                     Visibility="{Binding Visibility, ElementName=DesignerCheckupPanel}"/>
                                         </WrapPanel>
                                         <TextBlock Text="Brief" FontWeight="SemiBold" Margin="0,0,0,4"/>
@@ -498,14 +529,15 @@
                                                 HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="False"/>
                                 </StackPanel>
                                 </Border>
+                                <Decorator x:Name="ProjectCheckupHost">
                                 <Border x:Name="DesignerCheckupPanel" Style="{StaticResource Card}"
                                         Margin="0,18,0,0" Visibility="Collapsed">
                                     <StackPanel>
                                         <TextBlock x:Name="DesignerCheckupHeading" Text="Scheduled check-ups" Style="{StaticResource SectionTitle}"/>
-                                        <Label x:Name="DesignerCheckpointLabel" Content="_Check-up or client revision" Target="{Binding ElementName=DesignerCheckpointBox}"/>
+                                        <Label x:Name="DesignerCheckpointLabel" Content="Client _revision" Target="{Binding ElementName=DesignerCheckpointBox}"/>
                                         <ComboBox x:Name="DesignerCheckpointBox" DisplayMemberPath="Label" SelectionChanged="DesignerCheckpointChanged"
                                                   Margin="0,0,0,10"/>
-                                        <TextBlock x:Name="DesignerCheckpointExpected" Style="{StaticResource MutedText}" Margin="0,0,0,10" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="DesignerCheckpointExpected" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,10" Visibility="Collapsed"/>
                                         <TextBlock x:Name="DesignerClientComments" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
                                         <TextBlock x:Name="DesignerCheckupStatus" Style="{StaticResource MutedText}" Margin="0,0,0,12"/>
                                         <ComboBox x:Name="DesignerCheckupBox" DisplayMemberPath="Label" SelectionChanged="DesignerCheckupChanged"
@@ -533,6 +565,7 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+                                </Decorator>
                                 <Border x:Name="DesignerFinalPanel" Style="{StaticResource Card}" Margin="0,16,0,0">
                                     <StackPanel>
                                         <TextBlock Text="Final submission" Style="{StaticResource SectionTitle}"/>
@@ -541,6 +574,7 @@
                                         <StackPanel x:Name="FinalDraftEditor">
                                             <WrapPanel>
                                                 <Button Content="Add final _files…" Click="AddFinalFiles" Margin="0,0,8,8"/>
+                                                <Button Content="Use final submission folder" Click="UseDesktopFinal" Margin="0,0,8,8"/>
                                                 <Button Content="Add final fol_der…" Click="AddFinalFolder" Margin="0,0,8,8"/>
                                                 <Button x:Name="RemoveFinalButton" Content="Remove selected" Click="RemoveFinalFile"
                                                         IsEnabled="False" Margin="0,0,8,8"/>
@@ -745,6 +779,8 @@
                             <DockPanel x:Name="ProjectListHeader" Margin="0,0,0,10">
                                 <Button x:Name="NewProjectButton" VerticalAlignment="Center" DockPanel.Dock="Right" Content="_New project" Click="OpenNewProject"
                                         Style="{StaticResource Primary}"/>
+                                <Button x:Name="BulkContractsButton" Visibility="Collapsed" DockPanel.Dock="Right" Content="Assign contracts…" Click="AssignProjectContracts"
+                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <TextBlock x:Name="ProjectsTotals" FontSize="16" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             </DockPanel>
                             <DataGrid x:Name="ProjectsGrid" MouseDoubleClick="FocusProject" MaxHeight="235" SelectionChanged="AdminProjectChanged">
@@ -849,6 +885,7 @@
                                             <StackPanel Grid.Column="2">
                                                 <TextBlock Text="Details" Style="{StaticResource SectionTitle}"/>
                                                 <TextBlock x:Name="OverviewDetails" TextWrapping="Wrap" LineHeight="23" Margin="0,0,0,12"/>
+                                                <Button x:Name="ProjectContractButton" Content="Change contract" Visibility="Collapsed" Click="LinkProjectContract" Style="{StaticResource Quiet}" HorizontalAlignment="Left"/>
                                                 <TextBlock x:Name="ProjectsDetail" Style="{StaticResource MutedText}"/>
                                                 <Button Content="Project _meetings" Click="OpenProjectMeetings" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                                                 <Button x:Name="EditDeadlineButton" Content="Edit assignment or _deadline" Click="EditSelectedAssignment"
@@ -1156,7 +1193,7 @@
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource Card}" VerticalAlignment="Top" Padding="14">
                                 <StackPanel>
-                                    <Button x:Name="NewTeamProfileButton" Content="_Add team member" Click="NewTeamProfile"
+                                    <Button x:Name="AccountsButton" Content="Accounts &amp; leaders" Click="OpenTeamAccounts"
                                             Style="{StaticResource Primary}" Margin="0,0,0,8"/>
                                     <Button Content="Attendance _Excel…" Click="ExportAttendanceWorkbook"
                                             Margin="0,0,0,12"/>
@@ -1211,7 +1248,7 @@
                                                     <local:CalendarDatePicker x:Name="LeaveThroughBox"/>
                                                 </StackPanel>
                                             </UniformGrid>
-                                            <Label Content="Leave _note (optional)" Target="{Binding ElementName=LeaveNoteBox}"/>
+                                            <Label Content="Leave _note" Target="{Binding ElementName=LeaveNoteBox}"/>
                                             <TextBox x:Name="LeaveNoteBox" MaxLength="200"/>
                                             <WrapPanel Margin="0,10,0,0">
                                                 <Button x:Name="SaveLeaveButton" Content="_Add leave" Click="SaveTeamLeave"
@@ -1391,11 +1428,12 @@
                                             <local:CalendarDatePicker x:Name="RequestLeaveThrough"/>
                                         </StackPanel>
                                     </UniformGrid>
-                                    <Label Content="_Note (optional)" Target="{Binding ElementName=RequestLeaveNote}"/>
+                                    <Label Content="_Note" Target="{Binding ElementName=RequestLeaveNote}"/>
                                     <TextBox x:Name="RequestLeaveNote" MaxLength="600" TextWrapping="Wrap"/>
                                     <WrapPanel Margin="0,10,0,0">
                                         <Button Content="_Attach reason file…" Click="AttachLeaveReason" Margin="0,0,8,0"/>
-                                        <TextBlock x:Name="LeaveEvidenceLabel" Text="Required · up to 10 MB" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                                        <Button x:Name="RemoveEvidenceButton" Content="Remove" Visibility="Collapsed" Click="RemoveLeaveEvidence" Margin="0,0,8,0"/>
+                                        <TextBlock x:Name="LeaveEvidenceLabel" Text="Up to 10 MB" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
                                     </WrapPanel>
                                     <Button x:Name="SubmitLeaveRequestButton" Content="_Send request to admin" Click="SubmitLeaveRequest"
                                             Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
@@ -1415,9 +1453,9 @@
                                     </DataGrid>
                                     <StackPanel x:Name="LeaveRequestDetails" Margin="0,14,0,0" Visibility="Collapsed">
                                         <TextBlock x:Name="LeaveRequestNotes" Style="{StaticResource MutedText}" Margin="0,0,0,9"/>
-                                        <Button Content="_Save reason file…" Click="DownloadLeaveReason" HorizontalAlignment="Left"/>
+                                        <Button x:Name="DownloadEvidenceButton" Content="_Save reason file…" Click="DownloadLeaveReason" HorizontalAlignment="Left"/>
                                         <StackPanel x:Name="LeaveReviewActions" Margin="0,14,0,0" Visibility="Collapsed">
-                                            <Label Content="_Decision note (optional)" Target="{Binding ElementName=LeaveDecisionNote}"/>
+                                            <Label Content="_Decision note" Target="{Binding ElementName=LeaveDecisionNote}"/>
                                             <TextBox x:Name="LeaveDecisionNote" MaxLength="600" TextWrapping="Wrap"/>
                                             <WrapPanel Margin="0,9,0,0">
                                                 <Button x:Name="ApproveLeaveButton" Content="_Approve days off" Click="ApproveLeaveRequest"
@@ -1536,6 +1574,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <WrapPanel Margin="0,16,0,0">
+                                        <Button Content="Download invoice PDF" Click="DownloadInvoicePdf" Margin="0,0,8,0"/>
                                         <Button x:Name="SaveAccountingButton" Content="_Save opening figures" Click="SaveAccounting" Margin="0,0,8,0"/>
                                         <Button x:Name="FinanceRecordsButton" Content="_Finance records…" Click="OpenFinanceRecords" Style="{StaticResource Primary}"/>
                                     </WrapPanel>
@@ -1560,7 +1599,7 @@
                         </StackPanel>
                     </Border>
                 </Grid>
-            </ScrollViewer>
+            </local:PageScrollViewer>
             <TextBlock Grid.Row="2" x:Name="StatusText" Style="{StaticResource MutedText}" Margin="0,11,0,0"
                        MinHeight="22" AutomationProperties.LiveSetting="Polite"/>
             <Border x:Name="UnreadPopup" Grid.RowSpan="3" Panel.ZIndex="3" HorizontalAlignment="Right" VerticalAlignment="Bottom"

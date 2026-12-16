@@ -3,6 +3,7 @@ using System.IO;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Tools;
+using FlaUI.Core.Input;
 using FlaUI.UIA3;
 
 namespace StudioHub.UiTests;
@@ -13,11 +14,13 @@ public sealed class StudioHubAppSession : IDisposable
     public Application App { get; }
     public UIA3Automation Automation { get; }
 
-    public StudioHubAppSession()
+    public StudioHubAppSession(bool useStudioAccounts = false, Action<string>? prepare = null)
     {
         tempDir = Path.Combine(Path.GetTempPath(), $"studiohub-ui-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string dataFile = Path.Combine(tempDir, "projects.json");
+        if (!useStudioAccounts) TestAccounts.Seed(dataFile);
+        prepare?.Invoke(dataFile);
 
         string exePath = Path.Combine(AppContext.BaseDirectory, "StudioHub.exe");
         if (!File.Exists(exePath))
@@ -45,11 +48,14 @@ public sealed class StudioHubAppSession : IDisposable
         return result.Result ?? throw new TimeoutException($"Window starting with '{titlePrefix}' did not appear.");
     }
 
-    public void SignIn(string email)
+    public void SignIn(string email, string password = TestAccounts.Password)
     {
         var login = WaitForWindow("Studio Hub — Sign in");
         var emailBox = login.FindFirstDescendant(cf => cf.ByAutomationId("EmailBox"))!.AsTextBox();
         emailBox.Text = email;
+        var passwordBox = login.FindFirstDescendant(cf => cf.ByAutomationId("PasswordBox"))!;
+        passwordBox.Focus();
+        Keyboard.Type(password);
         var signInButton = login.FindFirstDescendant(cf => cf.ByAutomationId("SignInButton"))!.AsButton();
         signInButton.Invoke();
     }

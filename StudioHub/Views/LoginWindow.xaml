@@ -13,34 +13,16 @@
                       Fill="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <TextBlock Text="Studio Hub" FontSize="30" FontWeight="SemiBold"/>
             </StackPanel>
-            <TextBlock Text="Choose or enter a sample email to sign in."
+            <TextBlock Text="Sign in with your Studio Hub account."
                        Style="{StaticResource MutedText}" Margin="0,6,0,22"/>
             <Label Content="_Email address" Target="{Binding ElementName=EmailBox}"/>
             <TextBox x:Name="EmailBox" MaxLength="160" TextChanged="EmailChanged"/>
+            <Label Content="_Password" Target="{Binding ElementName=PasswordBox}" Margin="0,8,0,0"/>
+            <PasswordBox x:Name="PasswordBox" MaxLength="128" Padding="10,8" PasswordChanged="PasswordChanged"/>
             <Button x:Name="SignInButton" Content="_Sign in" IsDefault="True" Click="SignIn"
                     Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
             <TextBlock x:Name="LoginStatus" Foreground="#9E352C" TextWrapping="Wrap" MinHeight="21"
                        Margin="0,7,0,8" AutomationProperties.LiveSetting="Polite"/>
-            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,15,0,0">
-                <StackPanel>
-                    <TextBlock Text="Sample accounts" Style="{StaticResource SectionTitle}" FontSize="16" Margin="0,0,0,7"/>
-                    <ItemsControl x:Name="SampleAccounts">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,3">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="104"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding RoleLabel}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="{Binding Email}" Click="ChooseSampleEmail"
-                                            HorizontalContentAlignment="Left" MinHeight="32" Padding="10,5"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
         </StackPanel>
     </Border>
     </ScrollViewer>

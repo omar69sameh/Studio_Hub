@@ -7,8 +7,8 @@ namespace StudioHub.Tests;
 public sealed class FinanceAndMonthlyReportTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("studiohub-reports-").FullName;
-    private static readonly DemoAccount Accountant = DemoAccount.Find("accountant@studiohub.example")!;
-    private static readonly DemoAccount Admin = DemoAccount.Find("admin@studiohub.example")!;
+    private static readonly DemoAccount Accountant = TestAccounts.Find("accountant@studiohub.example")!;
+    private static readonly DemoAccount Admin = TestAccounts.Find("admin@studiohub.example")!;
     private static readonly DateOnly Day = DemoStore.CairoToday();
     private static readonly DateOnly Month = new(Day.Year, Day.Month, 1);
     private string StorePath => Path.Combine(directory, "projects.json");
@@ -134,6 +134,96 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
         Assert.Equal(original, snapshots[0].Revises);
         Assert.Equal("", snapshots[1].Report.Rows.Single().Values[14]);
         Assert.Empty(reloaded.ReportSnapshots(Accountant));
+    }
+
+    [Fact]
+    public void ContractReportTracksSeparateContractsAndRetainsLinkedHistory()
+    {
+        Seed(new Project("SH-001", "Earlier project", "BigBuzz", "Egypt", "", "", Month.AddDays(-1), []),
+             new Project("SH-002", "New project", " bigbuzz ", "Egypt", "", "", Month, [], DeliveredOn: Day),
+             new Project("SH-003", "Legacy project", "BigBuzz", "Egypt", "", "", Month, []),
+             new Project("SH-004", "Other agency", "Another agency", "Egypt", "", "", Month, []));
+        var filter = new MonthlyReportFilter(MonthlyReportKind.Contracts, Month, Day, Agency: "BigBuzz");
+        Guid retained;
+        using (var store = new DemoStore(StorePath))
+        {
+            Assert.Throws<ArgumentException>(() => store.SaveContract(Accountant, null, "BigBuzz", "Retainer"));
+            store.SaveContract(Admin, null, "BigBuzz", "Retainer");
+            store.SaveContract(Admin, null, "BigBuzz", "Launch");
+            store.SaveContract(Admin, null, "BigBuzz", "Unused");
+            var retainer = store.Contracts.Single(contract => contract.Name == "Retainer");
+            var launch = store.Contracts.Single(contract => contract.Name == "Launch");
+            var unused = store.Contracts.Single(contract => contract.Name == "Unused");
+            retained = retainer.Id;
+            store.SetProjectContract(Admin, "SH-001", retained);
+            store.SetProjectContract(Admin, "SH-002", launch.Id);
+            Assert.Throws<ArgumentException>(() => store.SetProjectContract(Admin, "SH-004", retained));
+            Assert.Throws<ArgumentException>(() => store.SaveContract(Admin, retained, "Another agency", "Retainer"));
+            store.SaveContract(Admin, retained, "BigBuzz", "Annual retainer");
+            store.DeleteContract(Admin, retained);
+            store.DeleteContract(Admin, unused.Id);
+            Assert.Throws<ArgumentException>(() => store.SetProjectContract(Admin, "SH-003", retained));
+            var created = store.Create("Intake project", "BigBuzz", "Egypt", false, "Brief", "", [], null, null,
+                contractId: launch.Id);
+            Assert.Equal(launch.Id, created.ContractId);
+        }
+
+        using var reloaded = new DemoStore(StorePath);
+        Assert.Equal(2, reloaded.Contracts.Count);
+        Assert.True(reloaded.Contracts.Single(contract => contract.Id == retained).Archived);
+        var report = reloaded.BuildMonthlyReport(Admin, filter);
+        Assert.Equal(4, report.Rows.Length);
+        Assert.Contains(report.Overview!.Groups, group => group.Name.Contains("Annual retainer (archived)") &&
+            group.Counts.SequenceEqual([0, 1, 0, 1]));
+        Assert.Contains(report.Overview.Groups, group => group.Name.EndsWith("Launch") && group.Counts.SequenceEqual([2, 0, 1, 1]));
+        Assert.Contains(report.Overview.Groups, group => group.Name.EndsWith("No contract linked") && group.Counts[0] == 1);
+        Assert.Equal(retained.ToString(), report.Rows.Single(row => row.ProjectId == "SH-001").GroupKey);
+    }
+
+    [Fact]
+    public void BulkAssignmentValidatesEveryProjectBeforeSaving()
+    {
+        Seed(new Project("SH-001", "First", "BigBuzz", "Egypt", "", "", Month, []),
+             new Project("SH-002", "Second", " bigbuzz ", "Egypt", "", "", Month, []),
+             new Project("SH-003", "Other agency", "Other", "Egypt", "", "", Month, []));
+        Guid id;
+        using (var store = new DemoStore(StorePath))
+        {
+            store.SaveContract(Admin, null, "BigBuzz", "Annual retainer");
+            id = Assert.Single(store.Contracts).Id;
+            Assert.Throws<ArgumentException>(() => store.SetProjectContracts(Admin, ["SH-001", "SH-003"], id));
+            Assert.Null(store.Projects.Single(project => project.Id == "SH-001").ContractId);
+            Assert.Throws<ArgumentException>(() => store.SetProjectContracts(Accountant, ["SH-001"], id));
+            store.SetProjectContracts(Admin, ["SH-001", "SH-002"], id);
+        }
+
+        using var reloaded = new DemoStore(StorePath);
+        var report = reloaded.BuildMonthlyReport(Admin, new(MonthlyReportKind.Contracts, Month, Day, Agency: "BigBuzz"));
+        Assert.Equal(2, Assert.Single(report.Overview!.Groups).Counts[0]);
+        Assert.Null(reloaded.Projects.Single(project => project.Id == "SH-003").ContractId);
+    }
+
+    [Theory]
+    [InlineData(" cubes ", "Cubes", true)]
+    [InlineData("TEB", "TEB", true)]
+    [InlineData("Big Buzz", "BigBuzz", false)]
+    [InlineData("Deal", "Deal", false)]
+    [InlineData("Target", "Target", false)]
+    public void AgencyIntakeRoutesOnlyCubesAndTebToTheCreativeLead(string agency, string label, bool creative)
+    {
+        Seed();
+        using var store = new DemoStore(StorePath);
+        var project = store.Create("New project", agency, "Egypt", false, "Brief", "", [], null, null);
+        Assert.Equal(label, project.Client);
+        Assert.Equal(creative ? ProductionRoute.CreativeFirst : ProductionRoute.Undecided, project.EffectiveRoute);
+        if (creative)
+        {
+            Assert.Equal("person-harhash", project.Routing!.LeadId);
+            Assert.Null(project.Routing.Due);
+            Assert.Single(project.RoutingHistory!);
+            Assert.Contains(project.Notices!, notice => notice.Kind == ProjectNoticeKind.CreativeAssigned);
+            Assert.True(DemoStore.CanOpenCreative(project, TestAccounts.Find("creative@studiohub.example")!));
+        }
     }
 
     private void Seed(params Project[] projects) => File.WriteAllText(StorePath, JsonSerializer.Serialize(projects));

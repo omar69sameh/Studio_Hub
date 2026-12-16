@@ -10,10 +10,13 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="StudioHub.Tests" />
+    <InternalsVisibleTo Include="StudioHub.UiTests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="PDFtoImage" Version="5.4.0" />
+    <EmbeddedResource Include="Templates/*.xml" />
+    <EmbeddedResource Include="Templates/Notice.wav" />
     <None Update="ThirdPartyNotices/**" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
