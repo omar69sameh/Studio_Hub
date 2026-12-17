@@ -227,7 +227,7 @@ public partial class MainWindow
                 }
                 return "";
             }
-            if (account.Can(P.Creative))
+            if (account.Can(P.Creative) && (!account.Can(P.Work) || item.CreativeVersion.HasValue || item.Activity == "Creative handoff"))
             {
                 CreativeNav.IsChecked = true;
                 LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
@@ -242,7 +242,7 @@ public partial class MainWindow
 
     private string OpenDesignerProject(string projectId, Guid? checkpointId, int? version, bool showCheckup, Guid? clientFeedbackId = null)
     {
-        if (!store.Projects.Any(project => project.Id == projectId && project.IsDesignAvailableTo(account.Name)))
+        if (!account.Can(P.Work) || showCheckup && !account.Can(P.Checkups) || !store.Projects.Any(project => project.Id == projectId && project.IsDesignAvailableTo(account.Name)))
             return "This project is unavailable in your design workspace.";
 
         if (showCheckup && checkpointId is Guid id && clientFeedbackId is null)

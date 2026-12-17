@@ -19,7 +19,7 @@ internal enum Permission : long
     Payments = 1L << 34, Void = 1L << 35, FinanceExport = 1L << 36,
     Reports = 1L << 37, FinanceReports = 1L << 38, Reviews = 1L << 39, Snapshots = 1L << 40,
     ReportExport = 1L << 41, Notifications = 1L << 42, Rules = 1L << 43,
-    ScheduleCheckups = 1L << 44, Holds = 1L << 45, Memory = 1L << 46, ConfirmBrief = 1L << 47
+    ScheduleCheckups = 1L << 44, Holds = 1L << 45, Memory = 1L << 46, ConfirmBrief = 1L << 47, ReviewDepartures = 1L << 48
 }
 
 internal static class Permissions
@@ -44,6 +44,7 @@ internal static class Permissions
         ("People", P.EditTeam, "Edit profiles and availability", P.Team),
         ("People", P.Capacity, "View capacity", P.None),
         ("People", P.Attendance, "Record own attendance", P.None),
+        ("People", P.ReviewDepartures, "Approve departure corrections", P.None),
         ("People", P.AttendanceExport, "Export team attendance", P.None),
         ("People", P.Leave, "View and request days off", P.None),
         ("People", P.ApproveLeave, "Manage team leave", P.Leave),
@@ -83,7 +84,7 @@ internal static class Permissions
         {
             DemoRole.Admin => common | P.Projects | P.Intake | P.Assign | P.Rules | P.Brief | P.ConfirmBrief |
                 P.Memory | P.Updates | P.ReviewFinal | P.ScheduleCheckups | P.ReviewCheckups | P.ClientFeedback |
-                P.Agencies | P.Contracts | P.Team | P.EditTeam | P.Capacity | P.ApproveLeave | P.AttendanceExport |
+                P.Agencies | P.Contracts | P.Team | P.EditTeam | P.Capacity | P.ApproveLeave | P.ReviewDepartures | P.AttendanceExport |
                 P.StudioAgenda | P.ManageMeetings | P.Creative | P.ReviewCreative | P.Reports | P.Reviews |
                 P.Snapshots | P.ReportExport | P.Holds,
             DemoRole.Accountant => common | P.Finance | P.Fees | P.Quotes | P.Invoices | P.Payments | P.Void |

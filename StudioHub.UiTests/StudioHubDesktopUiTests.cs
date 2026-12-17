@@ -79,6 +79,12 @@ public class StudioHubDesktopUiTests
         Assert.NotNull(details.FindFirstDescendant(cf => cf.ByName("Manager")));
         Assert.NotNull(details.FindFirstDescendant(cf => cf.ByName("New manager")));
         details.Close();
+        var arrival = main.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton"))!.AsButton();
+        var departure = main.FindFirstDescendant(cf => cf.ByAutomationId("DepartureButton"))!.AsButton();
+        arrival.Invoke();
+        Assert.True(Retry.WhileTrue(() => !departure.IsEnabled, TimeSpan.FromSeconds(4)).Success);
+        departure.Invoke();
+        Assert.True(Retry.WhileTrue(() => departure.IsEnabled, TimeSpan.FromSeconds(4)).Success);
         foreach (var id in new[] { "AccountingNav", "HomeNew", "TeamNav", "IntakeNav", "ProjectsNav" })
             Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId(id)));
         main.FindFirstDescendant(cf => cf.ByAutomationId("SystemNav"))!.AsButton().Invoke();
@@ -464,6 +470,40 @@ public class StudioHubDesktopUiTests
         Retry.WhileTrue(() => confirmBtn.IsEnabled, TimeSpan.FromSeconds(5));
         var diffBox = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefDiffBox"))!.AsTextBox();
         Assert.Contains("Confirmed", diffBox.Text);
+    }
+
+    [Fact]
+    public void EmployeeSubmitsDepartureAndManagerEditsAndApproves()
+    {
+        using var session = new StudioHubAppSession(false, path =>
+        {
+            var employee = TestAccounts.Find("designer@studiohub.example")!;
+            var start = new DateTimeOffset(DateTime.Today.AddDays(-2).AddHours(10));
+            var row = new AttendanceRecord(employee.PersonId, employee.Name, DateOnly.FromDateTime(start.DateTime), start, null);
+            System.IO.File.WriteAllText(path + ".attendance.json", System.Text.Json.JsonSerializer.Serialize(new[] { row }));
+        });
+        session.SignIn("designer@studiohub.example");
+        var employeeWindow = session.WaitForWindow("Studio Hub");
+        var popup = Retry.WhileNull(() => employeeWindow.ModalWindows.FirstOrDefault(w => w.Title == "Missing departure"),
+            TimeSpan.FromSeconds(8)).Result;
+        Assert.NotNull(popup);
+        popup.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!.AsTextBox().Text = "6:30 PM";
+        popup.FindFirstDescendant(cf => cf.ByName("Submit"))!.AsButton().Invoke();
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("admin@studiohub.example");
+        main = session.WaitForWindow("Studio Hub");
+        var review = Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByName("Review departures (1)")),
+            TimeSpan.FromSeconds(5)).Result!;
+        review.AsButton().Invoke();
+        var approval = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Review departure"),
+            TimeSpan.FromSeconds(8)).Result;
+        Assert.NotNull(approval);
+        var input = approval.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!.AsTextBox();
+        Assert.Equal("6:30 PM", input.Text);
+        input.Text = "7:00 PM";
+        approval.FindFirstDescendant(cf => cf.ByName("Approve"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => review.Properties.IsOffscreen.ValueOrDefault, TimeSpan.FromSeconds(5)).Result);
     }
 
     [Fact]

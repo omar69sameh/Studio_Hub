@@ -141,6 +141,7 @@ public partial class DeveloperWindow
             var sections = new StackPanel();
             panel.Children.Add(new ScrollViewer { Content = sections, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             var boxes = new Dictionary<P, CheckBox>();
+            int lastIndex = -1;
             var loading = false;
             foreach (var group in Permissions.List.GroupBy(item => item.Group))
             {
@@ -179,7 +180,26 @@ public partial class DeveloperWindow
                 role.SelectedItem = selected.Role;
                 LoadValues(selected.EffectivePermissions);
             }
-            person.SelectionChanged += (_, _) => SelectMember();
+            person.SelectionChanged += (_, _) =>
+            {
+                if (loading) return;
+                if (lastIndex >= 0)
+                {
+                    var old = people[lastIndex].Account;
+                    if ((old.Role != (DemoRole)role.SelectedItem || boxes.Any(pair => pair.Value.IsChecked != old.Can(pair.Key))) &&
+                        MessageBox.Show(owner, "Discard unsaved permission changes?", "Switch member", MessageBoxButton.YesNo,
+                            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    {
+                        loading = true;
+                        person.SelectedIndex = lastIndex;
+                        loading = false;
+                        return;
+                    }
+                }
+                lastIndex = person.SelectedIndex;
+                SelectMember();
+            };
+            lastIndex = person.SelectedIndex;
             role.SelectionChanged += (_, _) => LoadValues(Permissions.Defaults((DemoRole)role.SelectedItem));
             reset.Click += (_, _) => LoadValues(Permissions.Defaults((DemoRole)role.SelectedItem));
             SelectMember();

@@ -9,7 +9,7 @@ namespace StudioHub;
 
 public partial class DeveloperWindow
 {
-    private sealed record AccountRow(DemoAccount Account, string Name, string Role, string Leader, string DirectReports)
+    private sealed record AccountRow(DemoAccount Account, string EmployeeId, string Name, string Role, string Leader, string DirectReports)
     {
         public string Email => Account.Email;
     }
@@ -49,6 +49,7 @@ public partial class DeveloperWindow
             Header = title, Binding = new Binding(path), Width = new DataGridLength(weight, DataGridLengthUnitType.Star),
             ElementStyle = (Style)FindResource("TableText")
         });
+        Column("Employee ID", nameof(AccountRow.EmployeeId), 1);
         Column("Name", nameof(AccountRow.Name), 1);
         Column("Sign-in email", nameof(AccountRow.Email), 2.3);
         Column("Role", nameof(AccountRow.Role), 1.4);
@@ -62,7 +63,7 @@ public partial class DeveloperWindow
             {
                 var leader = store.LeadershipFor(member.PersonId);
                 var supervisor = store.SupervisorOf(member.PersonId);
-                return new AccountRow(member, store.PersonName(member.PersonId), leader is null ? member.RoleLabel : "Design team leader",
+                return new AccountRow(member, store.EmployeeId(member.PersonId), store.PersonName(member.PersonId), leader is null ? member.RoleLabel : "Design team leader",
                     supervisor is null ? "" : store.PersonName(supervisor.PersonId),
                     leader is null ? "" : string.Join(", ", leader.MemberIds.Select(store.PersonName)));
             }).ToArray();

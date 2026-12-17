@@ -9,7 +9,7 @@ public partial class MainWindow
 {
     private void RefreshAttendanceStatus()
     {
-        var today = store.TodayAttendanceFor(account);
+        var today = store.ClockRecord(account, DateTime.Now);
         ArrivalButton.IsEnabled = today?.ArrivalAt is null;
         DepartureButton.IsEnabled = today?.ArrivalAt is not null && today?.DepartureAt is null;
 
@@ -79,6 +79,7 @@ public partial class MainWindow
         panel.Children.Add(date);
         panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled arrival (e.g. 9:30 AM)", Target = start });
         panel.Children.Add(start);
+        panel.Children.Add(new TextBlock { Text = "Overtime starts after 8 hours worked on any day.", Margin = new Thickness(0, 8, 0, 0) });
         panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled workdays" });
         var weekdays = new WrapPanel();
         var choices = Enum.GetValues<DayOfWeek>().Select(day => new CheckBox

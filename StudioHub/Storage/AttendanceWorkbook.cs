@@ -51,23 +51,28 @@ internal static class AttendanceWorkbook
         {
             Row(Text($"Attendance · {report.Month.ToString("MMMM yyyy", Invariant)}")),
             Row(Text("Scheduled start"), Time(report.ShiftStart.ToTimeSpan()), Text("Workdays"),
-                Text(string.Join(", ", report.Workdays.Order().Select(day => day.ToString()[..3])))),
-            Header("Person ID", "Team member", "Days present", "Days off", "Days late", "Hours late", "Late duration")
+                Text(string.Join(", ", report.Workdays.Order().Select(day => day.ToString()[..3]))),
+                Text("Overtime after"), Duration(DemoStore.RegularDay), Text("Every day")),
+            Header("Employee ID", "Team member", "Days present", "Days off", "Days late", "Hours late", "Late duration",
+                "Hours worked", "Overtime", "Missing departures")
         };
-        summary.AddRange(report.Summary.Select(person => Row(Text(person.PersonId), Text(person.PersonName),
+        summary.AddRange(report.Summary.Select(person => Row(Text(report.EmployeeIds[person.PersonId]), Text(person.PersonName),
             Number(person.DaysPresent), Number(person.DaysOff), Number(person.DaysLate),
-            Number(person.TotalLate.TotalHours, 5), Duration(person.TotalLate))));
-        Add(archive, "xl/worksheets/sheet1.xml", Worksheet(summary, 3, [24, 22, 16, 23, 14, 14, 18]));
+            Number(person.TotalLate.TotalHours, 5), Duration(person.TotalLate),
+            Duration(person.TotalWorked), Duration(person.TotalOvertime), Number(person.MissingExits))));
+        Add(archive, "xl/worksheets/sheet1.xml", Worksheet(summary, 3, [24, 22, 16, 23, 19, 14, 18, 18, 16, 23]));
 
         var daily = new List<XElement>
         {
-            Header("Person ID", "Team member", "Date", "Arrival (local)", "Departure (local)", "Day type", "Late duration")
+            Header("Employee ID", "Team member", "Date", "Arrival (local)", "Departure (local)", "Day type", "Late duration",
+                "Hours worked", "Overtime", "Status")
         };
-        daily.AddRange(report.Days.Select(day => Row(Text(day.PersonId), Text(day.PersonName),
+        daily.AddRange(report.Days.Select(day => Row(Text(report.EmployeeIds[day.PersonId]), Text(day.PersonName),
             Number(day.Date.ToDateTime(TimeOnly.MinValue).ToOADate(), 2),
             Time(day.Arrival?.TimeOfDay), Time(day.Departure?.TimeOfDay),
-            Text(day.DayOff ? "Approved leave" : day.Scheduled ? "Workday" : "Non-workday"), Duration(day.Late))));
-        Add(archive, "xl/worksheets/sheet2.xml", Worksheet(daily, 1, [24, 24, 15, 19, 19, 19, 18]));
+            Text(day.DayOff ? "Approved leave" : day.Scheduled ? "Workday" : "Non-workday"), Duration(day.Late),
+            Duration(day.Worked), Duration(day.Overtime), Text(day.Status ?? ""))));
+        Add(archive, "xl/worksheets/sheet2.xml", Worksheet(daily, 1, [24, 24, 15, 19, 19, 19, 18, 18, 16, 24]));
     }
 
     private static XElement Worksheet(List<XElement> rows, int header, int[] widths) =>
@@ -78,7 +83,7 @@ internal static class AttendanceWorkbook
                 new XAttribute("min", index + 1), new XAttribute("max", index + 1),
                 new XAttribute("width", width), new XAttribute("customWidth", 1)))),
             new XElement(Sheet + "sheetData", rows),
-            new XElement(Sheet + "autoFilter", new XAttribute("ref", $"A{header}:G{rows.Count}")));
+            new XElement(Sheet + "autoFilter", new XAttribute("ref", $"A{header}:{(char)('A' + widths.Length - 1)}{rows.Count}")));
 
     private static XElement Content(string name, string type) => new(Types + "Override",
         new XAttribute("PartName", "/" + name), new XAttribute("ContentType", $"application/vnd.openxmlformats-officedocument.spreadsheetml.{type}+xml"));

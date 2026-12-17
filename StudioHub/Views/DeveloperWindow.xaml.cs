@@ -22,13 +22,42 @@ public partial class DeveloperWindow : Window
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
-        DeveloperName.Text = account.Name;
+        DeveloperName.Text = $"{account.Name} · {store.EmployeeId(account.PersonId)}";
         DeveloperInitial.Text = account.Name[..1];
         InitializeAccounts();
+        new DeparturePrompts(this, CorrectionActions, store, account, RefreshActivity);
+        RefreshAttendance();
+        var clock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        clock.Tick += (_, _) => RefreshAttendance();
+        Activated += (_, _) => RefreshAttendance();
+        Closed += (_, _) => clock.Stop();
+        clock.Start();
         Day.SelectedDate = DemoStore.CairoToday().ToDateTime(TimeOnly.MinValue);
         Day.SelectedDateChanged += (_, _) => RefreshActivity();
         People.SelectionChanged += (_, _) => { if (!loading) Filter(); };
         RefreshActivity();
+    }
+
+    private void RefreshAttendance()
+    {
+        var record = store.ClockRecord(account, DateTime.Now);
+        ArrivalButton.IsEnabled = record?.ArrivalAt == null;
+        DepartureButton.IsEnabled = record?.ArrivalAt != null && record.DepartureAt == null;
+        AttendanceStatus.Text = record == null ? "Not clocked in today" :
+            $"In {record.ArrivalLabel} · Out {record.DepartureLabel}";
+    }
+
+    private void ClockAttendance(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender == ArrivalButton) store.RecordArrival(account);
+            else store.RecordDeparture(account);
+            RefreshAttendance();
+            RefreshActivity();
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
+        { MessageBox.Show(this, error.Message, "Attendance"); }
     }
 
     private void RefreshActivity()
@@ -139,6 +168,9 @@ public partial class DeveloperWindow : Window
             ViewDetails(sender, e);
     }
 
+    private string ActivityId(string id) => id == account.PersonId || store.Accounts.Any(member => member.PersonId == id)
+        ? store.EmployeeId(id) : id;
+
     private void ViewDetails(object sender, RoutedEventArgs e)
     {
         if (ActivityGrid.SelectedItem is not ActivityEntry row) return;
@@ -150,7 +182,7 @@ public partial class DeveloperWindow : Window
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
         header.Children.Add(new TextBlock { Text = row.Action, Style = (Style)FindResource("SectionTitle"), TextWrapping = TextWrapping.Wrap });
-        header.Children.Add(new TextBlock { Text = $"{row.AccountLabel}   ·   {row.ActorId}   ·   {DemoStore.InCairo(row.At):dd MMM yyyy}   ·   {row.Time} Cairo",
+        header.Children.Add(new TextBlock { Text = $"{row.AccountLabel}   ·   {ActivityId(row.ActorId)}   ·   {DemoStore.InCairo(row.At):dd MMM yyyy}   ·   {row.Time} Cairo",
             Style = (Style)FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
         if (row.Changes is { Length: > 0 })
         {
@@ -190,7 +222,7 @@ public partial class DeveloperWindow : Window
             writer.WriteLine("Cairo date,Cairo time,Account,Email,Account ID,Activity,Field,Before,After");
             foreach (var row in visible)
             {
-                var prefix = $"{DemoStore.InCairo(row.At):yyyy-MM-dd},{row.Time},{Cell(row.Actor)},{Cell(row.Email ?? "")},{Cell(row.ActorId)},{Cell(row.Action)}";
+                var prefix = $"{DemoStore.InCairo(row.At):yyyy-MM-dd},{row.Time},{Cell(row.Actor)},{Cell(row.Email ?? "")},{Cell(ActivityId(row.ActorId))},{Cell(row.Action)}";
                 if (row.Changes is not { Length: > 0 }) writer.WriteLine(prefix + ",,,");
                 else foreach (var change in row.Changes)
                     writer.WriteLine($"{prefix},{Cell(change.Field)},{Cell(change.BeforeLabel)},{Cell(change.AfterLabel)}");

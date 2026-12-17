@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace StudioHub;
 
-internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false, bool MustChangePassword = false);
+internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false, bool MustChangePassword = false, int EmployeeNumber = 0);
 internal sealed record TeamLeader(string PersonId, string[] MemberIds);
 internal sealed record TeamAccess(MemberAccess[] Members, TeamLeader[] Leaders);
 
@@ -54,6 +54,7 @@ internal sealed partial class DemoStore
                     ? m with { Account = m.Account with { PersonId = DemoAccount.DeveloperId, Role = DemoRole.Developer, FinanceViewer = false } } : m).ToArray() });
                 Audit("Developer account separated from studio roles");
             }
+            if (access.Members.Any(item => item.EmployeeNumber == 0)) SaveAccess(access);
             return;
         }
 
@@ -63,10 +64,23 @@ internal sealed partial class DemoStore
 
     private void SaveAccess(TeamAccess updated)
     {
+        // Assign once per person, including retired numbers so they are never reused.
+        var numbers = access.Members.Concat(updated.Members).Where(item => item.EmployeeNumber > 0)
+            .GroupBy(item => item.Account.PersonId).ToDictionary(group => group.Key, group => group.First().EmployeeNumber);
+        int next = numbers.Values.DefaultIfEmpty().Max();
+        updated = updated with { Members = updated.Members.Select(item =>
+        {
+            if (!numbers.TryGetValue(item.Account.PersonId, out int number))
+                numbers[item.Account.PersonId] = number = ++next;
+            return item with { EmployeeNumber = number };
+        }).ToArray() };
         WriteData(AccessPath, updated);
         access = updated;
 
     }
+
+    internal string EmployeeId(string personId) =>
+        $"EMP-{access.Members.First(item => item.Account.PersonId == personId).EmployeeNumber:D3}";
 
     private static byte[] HashPassword(string password, byte[] salt) =>
         Rfc2898DeriveBytes.Pbkdf2(password, salt, PasswordIterations, HashAlgorithmName.SHA256, 32);

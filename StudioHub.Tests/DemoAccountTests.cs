@@ -11,6 +11,29 @@ public sealed class DemoAccountTests : IDisposable
     private const string Initial = "TDB_123@";
 
     [Fact]
+    public void OldProfilesCannotCreateAttendanceOrAssignmentsAndEmployeeIdsSurvivePasswordChanges()
+    {
+        var stale = new TeamProfile("person-mariam", "Mariam", "Mariam", "", TeamRole.Design,
+            Leave: [new(Guid.NewGuid(), new(2026, 12, 1), new(2026, 12, 3), "")]);
+        File.WriteAllText(DataPath + ".team.json", System.Text.Json.JsonSerializer.Serialize(new[] { stale }));
+        string identifier;
+        using (var store = new DemoStore(DataPath))
+        {
+            var member = store.Accounts.First();
+            identifier = store.EmployeeId(member.PersonId);
+            store.ChangePassword(member, Initial, "changed password");
+            Assert.DoesNotContain(store.Team, person => person.Id == stale.Id);
+            Assert.DoesNotContain(store.Projects, item => item.Lead is "Mariam" or "Nour");
+        }
+        using var reopened = new DemoStore(DataPath);
+        var report = reopened.BuildAttendanceReport(new(2026, 12, 1), new(10, 0), DemoStore.DefaultAttendanceDays);
+        Assert.Equal(9, report.EmployeeIds.Values.Distinct().Count());
+        Assert.Equal(identifier, reopened.EmployeeId(reopened.Accounts.First().PersonId));
+        Assert.DoesNotContain(report.Summary, row => row.PersonId == stale.Id);
+        Assert.Empty(report.Days);
+    }
+
+    [Fact]
     public void DeveloperOverridesPersistAndBlockDeniedWritesAcrossRoles()
     {
         var dev = new DemoAccount("dev@example.com", "Developer", DemoRole.Developer, DemoAccount.DeveloperId);
@@ -100,7 +123,13 @@ public sealed class DemoAccountTests : IDisposable
             Assert.False(recovered.NeedsPasswordChange(owner));
             Assert.DoesNotContain(store.Team, member => member.Id == owner.PersonId);
             Assert.Empty(DemoStore.ReportKinds(owner));
-            Assert.Throws<ArgumentException>(() => store.RecordArrival(owner));
+            var id = store.EmployeeId(owner.PersonId);
+            Assert.StartsWith("EMP-", id);
+            var arrival = store.RecordArrival(owner);
+            store.RecordDeparture(owner, arrival.ArrivalAt!.Value.AddSeconds(1));
+            var attendance = store.BuildAttendanceReport(arrival.Date, new TimeOnly(10, 0), DemoStore.DefaultAttendanceDays);
+            Assert.Equal(1, attendance.Summary.Single(row => row.PersonId == owner.PersonId).DaysPresent);
+            Assert.Equal(id, attendance.EmployeeIds[owner.PersonId]);
             Assert.Throws<ArgumentException>(() => store.ActivityFor(admin, DemoStore.CairoToday()));
             Assert.Throws<ArgumentException>(() => store.SetAccess(owner, admin.PersonId, DemoRole.Developer, false));
             store.BeginSession(owner);

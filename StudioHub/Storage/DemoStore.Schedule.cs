@@ -111,13 +111,14 @@ internal sealed partial class DemoStore
     internal MyDayItem[] MyDayFor(DemoAccount actor, DateOnly today)
     {
         if (!actor.Can(P.Agenda)) return [];
-        if (actor.Can(P.Work) && !actor.Can(P.StudioAgenda))
-            return MyDayFor(actor.Name, today);
 
         if (actor.Can(P.StudioAgenda))
             return StudioAgenda(today, viewer: actor);
 
         var items = new List<MyDayItem>();
+        if (actor.Can(P.Work))
+            items.AddRange(MyDayFor(actor.Name, today).Where(item => item.MeetingId == null &&
+                (item.CheckpointId == null || actor.Can(P.Checkups))));
         if (actor.Can(P.SubmitCreative))
         {
             foreach (var project in Projects.Where(p => p.DeliveredOn is null && p.EffectiveRoute == ProductionRoute.CreativeFirst
@@ -142,7 +143,7 @@ internal sealed partial class DemoStore
             }
         }
 
-        AddMeetingItems(items, actor.PersonId, actor.Name, today);
+        if (actor.Can(P.Meetings)) AddMeetingItems(items, actor.PersonId, actor.Name, today);
         return OrderAgenda(items);
     }
 

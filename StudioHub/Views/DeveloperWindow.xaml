@@ -28,7 +28,13 @@
                                 <TextBlock Text="Developer" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,2,0,10"/>
                             </StackPanel>
                         </DockPanel>
-                        <Button Content="Change password" Click="ChangePassword" Style="{StaticResource Quiet}"/>
+                        <UniformGrid Columns="2" Margin="0,2,0,6">
+                            <Button x:Name="ArrivalButton" Content="Arrival" Click="ClockAttendance" Padding="4,5" Margin="0,0,6,0"/>
+                            <Button x:Name="DepartureButton" Content="Departure" Click="ClockAttendance" Padding="4,5"/>
+                        </UniformGrid>
+                        <TextBlock x:Name="AttendanceStatus" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <StackPanel x:Name="CorrectionActions"/>
+                    <Button Content="Change password" Click="ChangePassword" Style="{StaticResource Quiet}"/>
                         <Button Content="Sign out" Click="SignOut" x:Name="SignOutButton" Style="{StaticResource Quiet}"/>
                     </StackPanel>
                 </Border>

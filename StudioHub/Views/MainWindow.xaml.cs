@@ -32,7 +32,9 @@ public partial class MainWindow : Window
         };
         RefreshSessionName();
         ApplyPermissions();
-        SearchButton.Visibility = HomeNav.Visibility = Visibility.Visible;
+        HomeNav.Visibility = Visibility.Visible;
+        SearchButton.Visibility = VisibleWhen(account.Can(P.Projects) || account.Can(P.Work) ||
+            account.Can(P.Finance) || account.Can(P.Creative));
         InputBindings.Add(new KeyBinding(ApplicationCommands.Find, Key.K, ModifierKeys.Control));
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Find, SearchProjects,
             (_, args) => args.CanExecute = SearchButton.Visibility == Visibility.Visible));
@@ -62,6 +64,12 @@ public partial class MainWindow : Window
             ClientName.SelectionChanged += (_, _) => UpdateIntakeClientFields();
             RefreshIntakeClients();
         }
+        var prompts = new DeparturePrompts(this, CorrectionActions, store, account, () =>
+        {
+            RefreshAttendanceStatus();
+            if (account.Can(P.Notifications)) LoadNotifications();
+        });
+        DepartureNotice.Click += (_, _) => prompts.Review();
         RefreshAttendanceStatus();
         var attendanceClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         attendanceClock.Tick += (_, _) => RefreshAttendanceStatus();
@@ -227,11 +235,14 @@ public partial class MainWindow : Window
     private void LoadNotifications(ReviewNotification? selected = null)
     {
         var notices = store.NotificationsFor(account);
-        int unread = notices.Count(notice => !notice.IsRead);
+        int corrections = store.PendingReviews(account).Length;
+        DepartureNotice.Visibility = VisibleWhen(corrections > 0);
+        DepartureNotice.Content = $"Review departure requests ({corrections})";
+        int unread = notices.Count(notice => !notice.IsRead) + corrections;
         NotificationsNav.Content = unread == 0 ? "Notifications" : $"Notifications ({unread})";
         NotificationsGrid.ItemsSource = notices;
         NotificationsGrid.Visibility = VisibleWhen(notices.Count > 0);
-        NotificationsEmpty.Visibility = VisibleWhen(notices.Count == 0);
+        NotificationsEmpty.Visibility = VisibleWhen(notices.Count == 0 && corrections == 0);
         var matching = selected is null ? null : notices.FirstOrDefault(notice =>
             notice.ProjectId == selected.ProjectId && notice.Version == selected.Version && notice.NoticeId == selected.NoticeId);
         NotificationsGrid.SelectedItem = matching ?? notices.FirstOrDefault();

@@ -73,6 +73,46 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
     }
 
     [Fact]
+    public void MissingDepartureRequiresIndependentReviewAndCountsOnlyApprovedTime()
+    {
+        var employee = TestAccounts.Find("designer@studiohub.example")!;
+        var manager = TestAccounts.Find("admin@studiohub.example")!;
+        var start = new DateTimeOffset(new DateTime(2025, 12, 31, 10, 0, 0));
+        var cutoff = start.AddHours(21);
+        using (var store = TestAccounts.Open(storePath))
+        {
+            var row = store.RecordArrival(employee, start);
+            Assert.Throws<ArgumentException>(() => store.CorrectDeparture(employee, row, new(18, 0), false, cutoff.AddSeconds(-1)));
+            Assert.Throws<ArgumentException>(() => store.CorrectDeparture(employee, row, new(9, 0), false, cutoff));
+            store.CorrectDeparture(employee, row, new(18, 0), false, cutoff);
+            Assert.Throws<ArgumentException>(() => store.CorrectDeparture(employee, row, new(19, 0), false, cutoff));
+        }
+        using var reopened = TestAccounts.Open(storePath);
+        var request = Assert.Single(reopened.PendingReviews(manager));
+        AttendanceReportDay Day() => reopened.BuildAttendanceReport(request.Date, new(10, 0), DemoStore.DefaultAttendanceDays)
+            .Days.Single(d => d.PersonId == employee.PersonId && d.Date == request.Date);
+        Assert.Equal("Pending approval", Day().Status);
+        Assert.Null(Day().Worked);
+        Assert.Throws<ArgumentException>(() => reopened.CorrectDeparture(employee, request, new(19, 0), true, cutoff));
+        Assert.Throws<ArgumentException>(() => reopened.CorrectDeparture(employee with { Role = DemoRole.Admin }, request, new(19, 0), true, cutoff));
+        reopened.CorrectDeparture(manager, request, new(19, 0), true, cutoff);
+        Assert.Empty(reopened.PendingReviews(manager));
+        Assert.Equal(TimeSpan.FromHours(9), Day().Worked);
+        Assert.Equal(TimeSpan.FromHours(1), Day().Overtime);
+        Assert.Throws<ArgumentException>(() => reopened.CorrectDeparture(manager, request, new(18, 0), true, cutoff));
+    }
+
+    [Fact]
+    public void OvernightClockOutBeforeSevenBelongsToPreviousShift()
+    {
+        using var store = TestAccounts.Open(storePath);
+        var employee = TestAccounts.Find("designer@studiohub.example")!;
+        var start = new DateTimeOffset(new DateTime(2025, 12, 31, 20, 0, 0));
+        var row = store.RecordArrival(employee, start);
+        Assert.Equal(row.Date, store.RecordDeparture(employee, start.AddHours(6)).Date);
+    }
+
+    [Fact]
     public void MonthlyAttendanceWorkbook_UsesScheduledDaysAndPreservesTypedDatesAndTimes()
     {
         using var store = TestAccounts.Open(storePath);
@@ -90,6 +130,11 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         store.RecordArrival(designer, new DateTimeOffset(2026, 12, 9, 15, 0, 0, TimeSpan.FromHours(2)));
         store.RecordArrival(designer, new DateTimeOffset(2026, 12, 11, 15, 0, 0, TimeSpan.FromHours(2)));
 
+        store.RecordDeparture(designer, new DateTimeOffset(2026, 12, 1, 19, 20, 0, TimeSpan.FromHours(2)));
+        store.RecordDeparture(designer, new DateTimeOffset(2026, 12, 2, 18, 30, 0, TimeSpan.FromHours(2)));
+        store.RecordDeparture(designer, new DateTimeOffset(2026, 12, 9, 17, 0, 0, TimeSpan.FromHours(2)));
+        store.RecordDeparture(designer, new DateTimeOffset(2026, 12, 11, 22, 0, 0, TimeSpan.FromHours(2)));
+
         var report = store.BuildAttendanceReport(new DateOnly(2026, 12, 18), new TimeOnly(10, 0), DemoStore.DefaultAttendanceDays);
         var mariam = report.Summary.Single(r => r.PersonId == designer.PersonId);
         Assert.Equal(5, mariam.DaysPresent);
@@ -98,6 +143,17 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         Assert.Equal(2.00, mariam.HoursLate);
         Assert.Equal("02:00:00", mariam.LateFormatted);
 
+        Assert.Equal(TimeSpan.FromHours(25.5), mariam.TotalWorked);
+        Assert.Equal(TimeSpan.FromHours(1.5), mariam.TotalOvertime);
+        Assert.Equal(1, mariam.MissingExits);
+        var days = report.Days.Where(d => d.PersonId == designer.PersonId).ToDictionary(d => d.Date.Day);
+        Assert.Equal(TimeSpan.Zero, days[2].Overtime);
+        Assert.Null(days[3].Worked);
+        Assert.Null(days[3].Overtime);
+        Assert.Null(days[10].Worked);
+        Assert.Equal(TimeSpan.Zero, days[9].Overtime);
+        Assert.Equal(TimeSpan.Zero, days[11].Overtime);
+
         string workbook = Path.Combine(tempDir, "attendance.xlsx");
         AttendanceWorkbook.Write(workbook, report);
         AttendanceWorkbook.Write(workbook, report);
@@ -105,14 +161,21 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         using var summary = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
         var cells = XDocument.Load(summary).Descendants(ns + "row")
-            .Single(row => row.Elements().First().Value == designer.PersonId).Elements().ToArray();
+            .Single(row => row.Elements().First().Value == store.EmployeeId(designer.PersonId)).Elements().ToArray();
         Assert.Equal("Mariam", cells[1].Value);
         Assert.Equal("2", cells[3].Value);
         Assert.Equal("2", cells[4].Value);
         Assert.Equal("2", cells[5].Value);
         Assert.Equal("4", cells[6].Attribute("s")?.Value);
+        Assert.Equal(25.5, (double)cells[7].Element(ns + "v")! * 24, 6);
+        Assert.Equal(1.5, (double)cells[8].Element(ns + "v")! * 24, 6);
+        Assert.Equal("1", cells[9].Value);
         using var daily = archive.GetEntry("xl/worksheets/sheet2.xml")!.Open();
-        Assert.Contains(XDocument.Load(daily).Descendants(ns + "c"),
+        var sheet = XDocument.Load(daily);
+        var first = sheet.Descendants(ns + "row").First(row => row.Elements().First().Value == store.EmployeeId(designer.PersonId)).Elements().ToArray();
+        Assert.Equal(9.5, (double)first[7].Element(ns + "v")! * 24, 6);
+        Assert.Equal(1.5, (double)first[8].Element(ns + "v")! * 24, 6);
+        Assert.Contains(sheet.Descendants(ns + "c"),
             cell => cell.Attribute("s")?.Value == "3" && cell.Element(ns + "v") is not null);
     }
 }

@@ -315,6 +315,7 @@ public partial class MainWindow
         });
         open.Click += (_, _) => Handle(() =>
         {
+            if (!account.Can(P.Finance) && !account.Can(P.Projects)) return;
             var project = SelectedProject();
             if (account.Can(P.Projects))
             {

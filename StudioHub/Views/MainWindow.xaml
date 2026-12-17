@@ -141,6 +141,7 @@
                         <Button x:Name="DepartureButton" Content="_Departure" Click="RecordDeparture" Padding="4,5" MinHeight="32"/>
                     </UniformGrid>
                     <TextBlock x:Name="AttendanceStatusText" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <StackPanel x:Name="CorrectionActions"/>
                     <Button Content="Change password" Click="ChangeOwnPassword" Style="{StaticResource Quiet}"/>
                     <Button x:Name="SignOutButton" Style="{StaticResource Quiet}" Content="Sign _out" Click="SignOut"/>
                 </StackPanel>
@@ -1472,6 +1473,7 @@
                     <Border x:Name="NotificationsPage" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="Recent updates" Style="{StaticResource SectionTitle}"/>
+                            <Button x:Name="DepartureNotice" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,10"/>
                             <TextBlock x:Name="NotificationsEmpty" Text="You’re up to date. New activity will appear here." Style="{StaticResource MutedText}"/>
                             <DataGrid x:Name="NotificationsGrid" MaxHeight="410" Visibility="Collapsed" SelectionChanged="NotificationSelectionChanged">
                                 <DataGrid.RowStyle>

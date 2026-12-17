@@ -197,6 +197,10 @@ internal sealed partial class DemoStore : IDisposable
             LoadSettings();
             LoadAccess();
             LoadTeam();
+            if (!File.Exists(filePath))
+                Projects = Projects.Select(project => project.Lead != null && !IsActiveDesigner(project.Lead)
+                    ? project with { Lead = null, Contributors = [], AssignedOn = null, AssignmentReason = null }
+                    : project).ToArray();
             LoadAdviserRules();
             LoadAttendance();
             Audit("Workspace opened");
@@ -451,11 +455,14 @@ internal sealed partial class DemoStore : IDisposable
                     notice.IsRead, message, account.Role == DemoRole.Designer ? submission.ReviewComment : null));
             }
         }
-        return notifications.Concat(LeaveNotices(account)).OrderByDescending(notice => notice.CreatedAt).ToArray();
+        return notifications.Concat(account.Can(P.Leave) ? LeaveNotices(account) : []).OrderByDescending(notice => notice.CreatedAt).ToArray();
     }
 
     private static bool CanSeeNotice(DemoAccount account, Project project, ProjectNotice notice)
     {
+        if (!account.Can(P.Checkups) && notice.Designer != null &&
+            (notice.CheckpointId != null || notice.ClientFeedbackId != null || notice.Kind == ProjectNoticeKind.CheckupReviewed))
+            return false;
         if (notice.Kind == ProjectNoticeKind.FeesReady)
             return account.Can(P.Finance) && project.DeliveredOn is not null;
         if (notice.MeetingId is Guid meetingId)

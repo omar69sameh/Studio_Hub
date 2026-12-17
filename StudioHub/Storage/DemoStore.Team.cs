@@ -44,7 +44,8 @@ internal sealed partial class DemoStore
             return profile with { Roles = profile.Roles | role, DesignKey = key ?? profile.DesignKey,
                 Active = !member.Removed && (account.Role == DemoRole.Admin || profile.Active) };
         }).ToArray();
-        Team = managed.Concat(profiles.Where(profile => profile.Id is not (DemoAccount.DeveloperId or DemoAccount.LegacyDeveloperId) && managed.All(person => person.Id != profile.Id))
+        Team = managed.Concat(profiles.Where(profile => profile.Id is not (DemoAccount.DeveloperId or DemoAccount.LegacyDeveloperId
+                or "person-accounting" or "person-mariam" or "person-nour" or "person-omar" or "person-reviewer") && managed.All(person => person.Id != profile.Id))
                 .Select(profile => profile with { Active = false }))
             .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
