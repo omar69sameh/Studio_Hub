@@ -104,6 +104,7 @@
                     </StackPanel>
                     <RadioButton x:Name="AccountingNav" Tag="&#xE8C7;" GroupName="Views" Content="Accounting" Style="{StaticResource NavItem}"
                                  Checked="Navigate"/>
+                    <Button x:Name="AttendanceExportNav" Content="Attendance Excel" Click="ExportAttendanceWorkbook" Visibility="Collapsed" Style="{StaticResource Quiet}"/>
                     <Button x:Name="TeamCheckupsNav" Click="OpenTeamCheckups" Visibility="Collapsed" Style="{StaticResource Quiet}"
                             Content="Team check-ups" HorizontalContentAlignment="Left" Padding="10,10"/>
                     <Button x:Name="AgenciesNav" Click="OpenAgencies" Visibility="Collapsed" Style="{StaticResource Quiet}"
@@ -187,7 +188,7 @@
                             <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
                                 <StackPanel>
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Calendar" Click="OpenCalendar"/>
+                                        <Button x:Name="GateOpenCalendar0" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Calendar" Click="OpenCalendar"/>
                                         <TextBlock Text="Today" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
                                     </DockPanel>
                                     <StackPanel x:Name="HomeAgenda"/>
@@ -294,7 +295,7 @@
                             <Border Background="{StaticResource Paper}" CornerRadius="6" Padding="12" Margin="0,0,0,16">
                                 <StackPanel>
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="Edit adviser _rules…" Click="EditAdviserRules" Margin="8,0,0,0"/>
+                                        <Button x:Name="GateEditAdviserRules1" DockPanel.Dock="Right" Content="Edit adviser _rules…" Click="EditAdviserRules" Margin="8,0,0,0"/>
                                         <TextBlock Text="Assignment adviser" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     </DockPanel>
                                     <Expander Header="Concept status and complexity (optional)" Margin="0,9,0,9">
@@ -385,7 +386,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             </Expander>
-                            <Button Content="_Save assignment" Style="{StaticResource Primary}" HorizontalAlignment="Left"
+                            <Button x:Name="GateSaveAssignment2" Content="_Save assignment" Style="{StaticResource Primary}" HorizontalAlignment="Left"
                                     Click="SaveAssignment" Margin="0,17,0,0"/>
                         </StackPanel>
                     </Border>
@@ -553,8 +554,8 @@
                                                  AcceptsReturn="True" TextWrapping="Wrap" MaxLength="2000" MinHeight="54" MaxHeight="108"
                                                  VerticalScrollBarVisibility="Auto" Margin="0,0,0,10"/>
                                         <WrapPanel>
-                                            <Button Content="Add source _files…" Click="AddCheckupFiles" Margin="0,0,8,8"/>
-                                            <Button Content="Add source fol_der…" Click="AddCheckupFolder" Margin="0,0,8,8"/>
+                                            <Button x:Name="GateAddCheckupFiles3" Content="Add source _files…" Click="AddCheckupFiles" Margin="0,0,8,8"/>
+                                            <Button x:Name="GateAddCheckupFolder4" Content="Add source fol_der…" Click="AddCheckupFolder" Margin="0,0,8,8"/>
                                             <Button x:Name="RemoveCheckupSourceButton" Content="Remove selected" Click="RemoveCheckupSource"
                                                     IsEnabled="False" Margin="0,0,8,8"/>
                                         </WrapPanel>
@@ -573,9 +574,9 @@
                                         <TextBlock x:Name="DesignerFeedback" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
                                         <StackPanel x:Name="FinalDraftEditor">
                                             <WrapPanel>
-                                                <Button Content="Add final _files…" Click="AddFinalFiles" Margin="0,0,8,8"/>
-                                                <Button Content="Use final submission folder" Click="UseDesktopFinal" Margin="0,0,8,8"/>
-                                                <Button Content="Add final fol_der…" Click="AddFinalFolder" Margin="0,0,8,8"/>
+                                                <Button x:Name="GateAddFinalFiles5" Content="Add final _files…" Click="AddFinalFiles" Margin="0,0,8,8"/>
+                                                <Button x:Name="GateUseDesktopFinal6" Content="Use final submission folder" Click="UseDesktopFinal" Margin="0,0,8,8"/>
+                                                <Button x:Name="GateAddFinalFolder7" Content="Add final fol_der…" Click="AddFinalFolder" Margin="0,0,8,8"/>
                                                 <Button x:Name="RemoveFinalButton" Content="Remove selected" Click="RemoveFinalFile"
                                                         IsEnabled="False" Margin="0,0,8,8"/>
                                             </WrapPanel>
@@ -708,8 +709,8 @@
                                             </StackPanel>
                                         </Expander>
                                         <WrapPanel Margin="0,10,0,0">
-                                            <Button Content="Add direction _files…" Click="AddCreativeFiles" Margin="0,0,8,0"/>
-                                            <Button Content="Add direction f_older…" Click="AddCreativeFolder" Margin="0,0,8,0"/>
+                                            <Button x:Name="GateAddCreativeFiles8" Content="Add direction _files…" Click="AddCreativeFiles" Margin="0,0,8,0"/>
+                                            <Button x:Name="GateAddCreativeFolder9" Content="Add direction f_older…" Click="AddCreativeFolder" Margin="0,0,8,0"/>
                                             <Button Content="Remove selected" Click="RemoveCreativeFile"/>
                                         </WrapPanel>
                                         <ListBox x:Name="CreativeDraftSources" DisplayMemberPath="Name" MaxHeight="110" Margin="0,8,0,0"/>
@@ -815,8 +816,8 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </StackPanel.Style>
-                                        <Button Content="Send back" Click="WriteReviewComments" Margin="0,0,8,0"/>
-                                        <Button Content="Approve" Click="ConfirmOverviewApproval" Style="{StaticResource Primary}"/>
+                                        <Button x:Name="OverviewReturn" Content="Send back" Click="WriteReviewComments" Margin="0,0,8,0"/>
+                                        <Button x:Name="OverviewApprove" Content="Approve" Click="ConfirmOverviewApproval" Style="{StaticResource Primary}"/>
                                     </StackPanel>
                                     <Button DockPanel.Dock="Right" x:Name="FocusButton" Content="Open details  →" Click="FocusProject"
                                             Style="{StaticResource Quiet}" VerticalAlignment="Center"/>
@@ -887,7 +888,7 @@
                                                 <TextBlock x:Name="OverviewDetails" TextWrapping="Wrap" LineHeight="23" Margin="0,0,0,12"/>
                                                 <Button x:Name="ProjectContractButton" Content="Change contract" Visibility="Collapsed" Click="LinkProjectContract" Style="{StaticResource Quiet}" HorizontalAlignment="Left"/>
                                                 <TextBlock x:Name="ProjectsDetail" Style="{StaticResource MutedText}"/>
-                                                <Button Content="Project _meetings" Click="OpenProjectMeetings" HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                                                <Button x:Name="GateOpenProjectMeetings10" Content="Project _meetings" Click="OpenProjectMeetings" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                                                 <Button x:Name="EditDeadlineButton" Content="Edit assignment or _deadline" Click="EditSelectedAssignment"
                                                         HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="False" Padding="8,7"/>
                                             </StackPanel>
@@ -1151,8 +1152,8 @@
                                                                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                                                      Text="{Binding Details, UpdateSourceTrigger=PropertyChanged}"/>
                                                             <WrapPanel Margin="0,8,0,0">
-                                                                <Button Content="Attach revised _files…" Click="PickProjectUpdateFiles" Margin="0,0,8,0"/>
-                                                                <Button Content="Attach revised f_older…" Click="PickProjectUpdateFolder" Margin="0,0,8,0"/>
+                                                                <Button x:Name="GatePickProjectUpdateFiles11" Content="Attach revised _files…" Click="PickProjectUpdateFiles" Margin="0,0,8,0"/>
+                                                                <Button x:Name="GatePickProjectUpdateFolder12" Content="Attach revised f_older…" Click="PickProjectUpdateFolder" Margin="0,0,8,0"/>
                                                                 <Button Content="Remove selected" Click="RemoveProjectUpdateFile"/>
                                                             </WrapPanel>
                                                             <ListBox x:Name="UpdateFiles" ItemsSource="{Binding Attachments}" DisplayMemberPath="Name"
@@ -1193,9 +1194,7 @@
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource Card}" VerticalAlignment="Top" Padding="14">
                                 <StackPanel>
-                                    <Button x:Name="AccountsButton" Content="Accounts &amp; leaders" Click="OpenTeamAccounts"
-                                            Style="{StaticResource Primary}" Margin="0,0,0,8"/>
-                                    <Button Content="Attendance _Excel…" Click="ExportAttendanceWorkbook"
+                                    <Button x:Name="GateExportAttendanceWorkbook13" Content="Attendance _Excel…" Click="ExportAttendanceWorkbook"
                                             Margin="0,0,0,12"/>
                                     <ListBox x:Name="TeamProfilesBox" ItemContainerStyle="{StaticResource TeamListItem}" DisplayMemberPath="Label" SelectionChanged="TeamProfileChanged"
                                              AutomationProperties.Name="Team members" MaxHeight="400"/>
@@ -1203,7 +1202,9 @@
                             </Border>
                             <Border Style="{StaticResource Card}" Grid.Column="2">
                                 <StackPanel>
-                                    <TextBlock x:Name="TeamEditorTitle" Style="{StaticResource SectionTitle}"/>
+                                    <WrapPanel>
+                                        <TextBlock x:Name="TeamEditorTitle" Style="{StaticResource SectionTitle}" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                                    </WrapPanel>
                                     <UniformGrid Columns="2">
                                         <StackPanel Margin="0,0,12,10">
                                             <Label Content="_Name" Target="{Binding ElementName=TeamNameBox}"/>
@@ -1232,7 +1233,7 @@
                                     <Label Content="Project types and _experience" Target="{Binding ElementName=TeamExperienceBox}"/>
                                     <TextBox x:Name="TeamExperienceBox" MaxLength="900" AcceptsReturn="True" TextWrapping="Wrap"
                                              Height="66" VerticalScrollBarVisibility="Auto" Margin="0,0,0,13"/>
-                                    <Button x:Name="SaveTeamProfileButton" Content="_Save profile" Click="SaveTeamProfile"
+                                    <Button x:Name="SaveTeamProfileButton" Content="_Save changes" Click="SaveTeamProfile"
                                             Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,14,0,0"/>
                                     <Expander x:Name="TeamLeavePanel" Header="Leave and unavailability" Margin="0,16,0,0" Visibility="Collapsed">
                                         <StackPanel Margin="0,8,0,0">
@@ -1373,13 +1374,13 @@
                                                     <Label Content="Notes or _transcript"/>
                                                     <TextBox x:Name="MeetingNotesBox" MaxLength="24000" Height="120" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                                                     <WrapPanel Margin="0,8,0,0">
-                                                        <Button Content="_Import transcript…" Click="ImportMeetingNotes" Margin="0,0,8,0"/>
+                                                        <Button x:Name="GateImportMeetingNotes14" Content="_Import transcript…" Click="ImportMeetingNotes" Margin="0,0,8,0"/>
                                                         <Button x:Name="DraftMinutesButton" Content="Draft with _Qwen" Click="DraftMeetingMinutes"/>
                                                     </WrapPanel>
                                                     <Label Content="_Draft minutes" Margin="0,8,0,0"/>
                                                     <TextBox x:Name="MeetingRecapBox" MaxLength="18000" Height="135" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                                                     <WrapPanel Margin="0,8,0,0">
-                                                        <Button Content="Save draft minutes" Click="SaveMinutesDraft" Margin="0,0,8,0"/>
+                                                        <Button x:Name="GateSaveMinutesDraft15" Content="Save draft minutes" Click="SaveMinutesDraft" Margin="0,0,8,0"/>
                                                         <Button x:Name="ConfirmMinutesButton" Content="_Confirm minutes" Click="ConfirmMinutes" Style="{StaticResource Primary}"/>
                                                     </WrapPanel>
                                                 </StackPanel>
@@ -1487,7 +1488,7 @@
                                     <DataGridTextColumn ElementStyle="{StaticResource TableText}" Header="Status" Binding="{Binding StatusLabel}" Width="75"/>
                                     <DataGridTextColumn ElementStyle="{StaticResource TableText}" Header="Item" Binding="{Binding ProjectTitle}" Width="*" MinWidth="145"/>
                                     <DataGridTextColumn ElementStyle="{StaticResource TableText}" Header="Update" Binding="{Binding Message}" Width="2*" MinWidth="185"/>
-                                    <DataGridTextColumn ElementStyle="{StaticResource TableText}" Header="Time (Cairo)" Binding="{Binding TimeLabel}" Width="155"/>
+                                    <DataGridTextColumn ElementStyle="{StaticResource TableText}" Header="Time (Cairo)" Binding="{Binding TimeLabel}" Width="202"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock Text="{Binding SelectedItem.Message, ElementName=NotificationsGrid}" TextWrapping="Wrap" Margin="0,12,0,0" FontWeight="SemiBold"/>
@@ -1515,9 +1516,9 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
-                                            <Button Content="Attendance _Excel…" Click="ExportAttendanceWorkbook"
+                                            <Button x:Name="GateExportAttendanceWorkbook16" Content="Attendance _Excel…" Click="ExportAttendanceWorkbook"
                                                     Margin="0,0,8,0"/>
-                                            <Button Content="_Download CSV…" Click="ExportAccountingCsv"
+                                            <Button x:Name="GateExportAccountingCsv17" Content="_Download CSV…" Click="ExportAccountingCsv"
                                                     Style="{StaticResource Primary}"/>
                                         </WrapPanel>
                                     </DockPanel>
@@ -1574,7 +1575,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <WrapPanel Margin="0,16,0,0">
-                                        <Button Content="Download invoice PDF" Click="DownloadInvoicePdf" Margin="0,0,8,0"/>
+                                        <Button x:Name="GateDownloadInvoicePdf18" Content="Download invoice PDF" Click="DownloadInvoicePdf" Margin="0,0,8,0"/>
                                         <Button x:Name="SaveAccountingButton" Content="_Save opening figures" Click="SaveAccounting" Margin="0,0,8,0"/>
                                         <Button x:Name="FinanceRecordsButton" Content="_Finance records…" Click="OpenFinanceRecords" Style="{StaticResource Primary}"/>
                                     </WrapPanel>

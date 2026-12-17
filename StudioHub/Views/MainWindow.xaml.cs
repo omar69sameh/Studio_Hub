@@ -18,6 +18,7 @@ public partial class MainWindow : Window
 
     internal MainWindow(DemoStore store, DemoAccount account, Action signOut)
     {
+        if (account.Role == DemoRole.Developer) throw new ArgumentException("Use the developer dashboard.");
         this.store = store;
         this.account = account;
         this.signOut = signOut;
@@ -29,8 +30,8 @@ public partial class MainWindow : Window
             briefChatRequest?.Cancel();
             ClearAssignmentAnalysis();
         };
-        SessionName.Text = account.Name;
-        Initial.Text = account.Name[..1];
+        RefreshSessionName();
+        ApplyPermissions();
         SearchButton.Visibility = HomeNav.Visibility = Visibility.Visible;
         InputBindings.Add(new KeyBinding(ApplicationCommands.Find, Key.K, ModifierKeys.Control));
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Find, SearchProjects,
@@ -38,23 +39,29 @@ public partial class MainWindow : Window
         SessionRole.Text = store.IsTeamLeader(account) ? "Design team leader" : account.RoleLabel;
         TeamCheckupsNav.Visibility = VisibleWhen(store.IsTeamLeader(account));
 
-        IntakeNav.Visibility = VisibleWhen(account.Role == DemoRole.Admin);
-        UnassignedNav.Visibility = IntakeNav.Visibility;
-        ProjectsNav.Visibility = IntakeNav.Visibility;
-        TeamNav.Visibility = IntakeNav.Visibility;
-        CapacityNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Accountant);
-        CreativeNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Creative or DemoRole.Reviewer);
-        MyCheckupsNav.Visibility = DesignerNav.Visibility = VisibleWhen(account.Role == DemoRole.Designer);
-        MyDayNav.Visibility = Visibility.Visible;
-        MyDayNav.Content = account.Role is DemoRole.Admin or DemoRole.Accountant ? "Studio Agenda" : "My Day";
-        AccountingNav.Visibility = VisibleWhen(account.Role == DemoRole.Accountant);
-        AgenciesNav.Visibility = VisibleWhen(account.Role == DemoRole.Admin);
-        if (account.Role == DemoRole.Admin)
+        IntakeNav.Visibility = VisibleWhen(account.Can(P.Intake) || account.Can(P.Assign));
+        IntakeStep.Visibility = VisibleWhen(account.Can(P.Intake));
+        AssignmentStep.Visibility = UnassignedNav.Visibility = VisibleWhen(account.Can(P.Assign));
+        ProjectsNav.Visibility = VisibleWhen(account.Can(P.Projects));
+        TeamNav.Visibility = VisibleWhen(account.Can(P.Team));
+        CapacityNav.Visibility = VisibleWhen(account.Can(P.Capacity));
+        CreativeNav.Visibility = VisibleWhen(account.Can(P.Creative));
+        DesignerNav.Visibility = VisibleWhen(account.Can(P.Work));
+        MyCheckupsNav.Visibility = VisibleWhen(account.Can(P.Checkups));
+        MyDayNav.Visibility = VisibleWhen(account.Can(P.Agenda));
+        MyDayNav.Content = account.Can(P.StudioAgenda) ? "Studio Agenda" : "My Day";
+        MeetingsNav.Visibility = VisibleWhen(account.Can(P.Meetings));
+        LeaveRequestsNav.Visibility = VisibleWhen(account.Can(P.Leave));
+        AccountingNav.Visibility = VisibleWhen(account.CanViewFinance);
+        AgenciesNav.Visibility = VisibleWhen(account.Can(P.Agencies));
+        ReportsNav.Visibility = VisibleWhen(DemoStore.ReportKinds(account).Length > 0);
+        NotificationsNav.Visibility = VisibleWhen(account.Can(P.Notifications));
+        AttendanceStatusText.Visibility = ArrivalButton.Visibility = DepartureButton.Visibility = VisibleWhen(account.Can(P.Attendance));
+        if (account.Can(P.Intake))
         {
             ClientName.SelectionChanged += (_, _) => UpdateIntakeClientFields();
             RefreshIntakeClients();
         }
-        ReportsNav.Visibility = VisibleWhen(account.Role is DemoRole.Admin or DemoRole.Accountant);
         RefreshAttendanceStatus();
         var attendanceClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         attendanceClock.Tick += (_, _) => RefreshAttendanceStatus();
@@ -65,44 +72,37 @@ public partial class MainWindow : Window
         if (account.Role is DemoRole.Admin or DemoRole.Designer)
             OllamaChat.WarmupInBackground();
 
-        switch (account.Role)
+        if (account.CanViewFinance)
         {
-            case DemoRole.Admin:
-                RegionBox.ItemsSource = DemoStore.Regions;
-                IntakeFiles.ItemsSource = intakeAttachments;
-                ProductionRouteBox.ItemsSource = RouteChoices;
-                AdviserScope.ItemsSource = AssignmentRulesWindow.ScopeChoices;
-                AdviserComplexity.ItemsSource = new[] { "", "Simple", "Standard", "Complex" };
-                RefreshAssignmentProjects();
-                HomeNav.IsChecked = true;
-                ResumeSavedBriefSummaries();
-                break;
-            case DemoRole.Designer:
-                LoadDesignerProjects();
-                HomeNav.IsChecked = true;
-                break;
-            case DemoRole.Creative:
-            case DemoRole.Reviewer:
-                HomeNav.IsChecked = true;
-                break;
-            case DemoRole.Accountant:
-                var currentMonth = StartOfMonth(DemoStore.CairoToday());
-                AccountingMonthBox.ItemsSource = store.Projects.Select(project => StartOfMonth(project.Received))
-                    .Append(currentMonth).Distinct().OrderDescending().ToArray();
-                AccountingMonthBox.SelectedItem = currentMonth;
-                HomeNav.IsChecked = true;
-                break;
+            var currentMonth = StartOfMonth(DemoStore.CairoToday());
+            AccountingMonthBox.ItemsSource = store.Projects.Select(project => StartOfMonth(project.Received))
+                .Append(currentMonth).Distinct().OrderDescending().ToArray();
+            AccountingMonthBox.SelectedItem = currentMonth;
         }
 
-        TryAction(() =>
+        if (account.Can(P.Projects) || account.Can(P.Intake))
         {
-            if (account.Role == DemoRole.Designer)
+            RegionBox.ItemsSource = DemoStore.Regions;
+            IntakeFiles.ItemsSource = intakeAttachments;
+            ProductionRouteBox.ItemsSource = RouteChoices;
+            AdviserScope.ItemsSource = AssignmentRulesWindow.ScopeChoices;
+            AdviserComplexity.ItemsSource = new[] { "", "Simple", "Standard", "Complex" };
+            if (account.Can(P.Projects)) RefreshAssignmentProjects();
+            if (account.Can(P.Brief)) ResumeSavedBriefSummaries();
+            if (!account.Can(P.Intake) && account.Can(P.Assign)) AssignmentStep.IsChecked = true;
+        }
+        if (account.Can(P.Work)) LoadDesignerProjects();
+        HomeNav.IsChecked = true;
+
+        if (account.Can(P.Notifications)) TryAction(() =>
+        {
+            if (account.Can(P.Checkups))
                 store.EnsureCheckupReminders(account.Name);
             LoadNotifications();
             return "";
         });
-        Loaded += (_, _) => StartWorkspaceAlerts();
-        if (account.Role == DemoRole.Designer && Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is null)
+        if (account.Can(P.Notifications)) Loaded += (_, _) => StartWorkspaceAlerts();
+        if (account.Can(P.Downloads) && Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is null)
             Loaded += (_, _) => TryAction(() =>
             {
                 DesignerStartup.Register(account);
@@ -118,13 +118,13 @@ public partial class MainWindow : Window
 
         HomePage.Visibility = HomeDate.Visibility = VisibleWhen(sender == HomeNav);
         PageTitle.Visibility = Visibility.Visible;
-        HomeNew.Visibility = VisibleWhen(sender == HomeNav && account.Role == DemoRole.Admin);
+        HomeNew.Visibility = VisibleWhen(sender == HomeNav && account.Can(P.Intake));
         PageDescription.Visibility = VisibleWhen(sender != HomeNav);
-        ProjectLinks.Visibility = VisibleWhen(account.Role != DemoRole.Admin || sender == ProjectsNav ||
+        ProjectLinks.Visibility = VisibleWhen(!account.Can(P.Projects) || sender == ProjectsNav ||
             sender == IntakeNav || sender == UnassignedNav || sender == CreativeNav);
-        TeamLinks.Visibility = VisibleWhen(account.Role != DemoRole.Admin || sender == TeamNav ||
+        TeamLinks.Visibility = VisibleWhen(!account.Can(P.Team) || sender == TeamNav ||
             sender == CapacityNav || sender == LeaveRequestsNav);
-        CalendarLinks.Visibility = VisibleWhen(sender == MyDayNav || sender == MeetingsNav);
+        CalendarLinks.Visibility = VisibleWhen(!account.Can(P.Agenda) || sender == MyDayNav || sender == MeetingsNav);
         IntakeAssignmentPage.Visibility = VisibleWhen(sender == IntakeNav);
         UnassignedPage.Visibility = VisibleWhen(sender == UnassignedNav);
         ProjectsPage.Visibility = VisibleWhen(sender == ProjectsNav);
@@ -149,7 +149,7 @@ public partial class MainWindow : Window
         MeetingsPage.Visibility = VisibleWhen(sender == MeetingsNav);
         (PageTitle.Text, PageDescription.Text) = sender switch
         {
-            var nav when nav == HomeNav => ($"Hello, {account.Name}", ""),
+            var nav when nav == HomeNav => ($"Hello, {SessionName.Text}", ""),
             var nav when nav == IntakeNav => ("Intake & Assignment", "Save a brief, then assign a lead now or return to it later."),
             var nav when nav == UnassignedNav => ("Unassigned Projects", "Choose a saved project that is waiting for a lead."),
             var nav when nav == ProjectsNav => ("Projects", "Select a project to view its details or open a review."),
@@ -161,12 +161,12 @@ public partial class MainWindow : Window
             }),
             var nav when nav == MyCheckupsNav => ("Check-ups", "Select a request to send files or view feedback."),
             var nav when nav == DesignerNav => ("My assignments", "View your briefs and submit final files for review."),
-            var nav when nav == MyDayNav => account.Role is DemoRole.Admin or DemoRole.Accountant
+            var nav when nav == MyDayNav => account.Can(P.StudioAgenda)
                 ? ("Studio Agenda", "Filter studio deadlines, handoffs, check-ups, reviews, meetings, and actions.")
                 : ("My Day", "Open meetings, actions, check-ups, and deadlines."),
             var nav when nav == MeetingsNav => ("Meetings", "Review project meetings, minutes, and follow-up actions."),
             var nav when nav == NotificationsNav => ("Notifications", "Open project assignments, submissions, and review decisions."),
-            var nav when nav == TeamNav => ("Team", "Manage profiles and leave."),
+            var nav when nav == TeamNav => ("Team", "Manage profiles, availability and leave."),
             var nav when nav == LeaveRequestsNav => ("Days off", "View requests and supporting documents."),
             var nav when nav == CapacityNav => ("Capacity", "Choose a period for capacity or select a person to see project history."),
             _ => ("Accounting", "Review fees, payments, and balances by project intake month.")
@@ -200,7 +200,7 @@ public partial class MainWindow : Window
             LoadLeaveRequests();
         if (sender == MeetingsNav)
             LoadMeetings();
-        if (account.Role == DemoRole.Designer && (sender == MyDayNav || sender == NotificationsNav))
+        if (account.Can(P.Checkups) && (sender == MyDayNav || sender == NotificationsNav))
         {
             TryAction(() =>
             {
@@ -271,7 +271,7 @@ public partial class MainWindow : Window
     {
         store.MarkNotificationRead(account, notice);
         LoadNotifications(notice);
-        if (notice.Kind == ProjectNoticeKind.FeesReady && account.Role == DemoRole.Accountant)
+        if (notice.Kind == ProjectNoticeKind.FeesReady && account.Can(P.Finance))
         {
             var delivered = store.Projects.FirstOrDefault(project => project.Id == notice.ProjectId && project.DeliveredOn is not null);
             if (delivered is null)
@@ -298,7 +298,7 @@ public partial class MainWindow : Window
             var project = store.Projects.FirstOrDefault(item => item.Id == notice.ProjectId);
             if (project is null)
                 return "This project is no longer available.";
-            if (account.Role == DemoRole.Admin && notice.Kind == ProjectNoticeKind.CreativeScheduleChanged)
+            if (account.Can(P.Assign) && notice.Kind == ProjectNoticeKind.CreativeScheduleChanged)
             {
                 RefreshAssignmentProjects(project.Id);
                 ShowAssignment(project);
@@ -313,7 +313,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(new Action(() => CreativeVersionDetails.BringIntoView()));
             return "";
         }
-        if (account.Role == DemoRole.Admin)
+        if (account.Can(P.Projects))
         {
             ProjectsNav.IsChecked = true;
             RefreshAssignmentProjects(notice.ProjectId);
@@ -431,7 +431,8 @@ public partial class MainWindow : Window
         MissingText.Clear();
         intakeAttachments.Clear();
         UpdateIntakeFiles();
-        RefreshAssignmentProjects(project.Id);
+        if (account.Can(P.Projects)) RefreshAssignmentProjects(project.Id);
+        if (!account.Can(P.Assign)) return $"{project.Id} saved.";
         ShowAssignment(project);
         if (project.EffectiveRoute == ProductionRoute.CreativeFirst)
         {
@@ -840,14 +841,15 @@ public partial class MainWindow : Window
         CurrencyBox.Text = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
         PaidBox.Text = project.Finance is null ? project.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "" :
             project.EffectivePaid.ToString("0.00", CultureInfo.InvariantCulture);
-        FeeBox.IsReadOnly = CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = project.Finance is not null;
-        SaveAccountingButton.Visibility = VisibleWhen(project.Finance is null);
+        FeeBox.IsReadOnly = CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = !account.Can(P.Fees) || project.Finance is not null;
+        SaveAccountingButton.Visibility = VisibleWhen(account.Can(P.Fees) && project.Finance is null);
         RemainingAmountText.Text = project.RemainingLabel;
     }
 
     private void SaveAccounting(object sender, RoutedEventArgs e) => TryAction(() =>
     {
         var project = AccountingGrid.SelectedItem as Project ?? throw new ArgumentException("Select a project.");
+        if (!account.Can(P.Fees)) throw new ArgumentException("Only Accounting can edit fees.");
         store.UpdateAccounting(project.Id, ReadAmount(FeeBox.Text, "total fee"), CurrencyBox.Text,
             ReadAmount(PaidBox.Text, "paid amount"));
         LoadAccountingProjects(project.Id);

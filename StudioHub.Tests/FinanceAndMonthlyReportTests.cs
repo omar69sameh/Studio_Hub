@@ -116,9 +116,9 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
             Assert.Equal(2, team.Overview!.Groups.Length);
             Assert.All(team.Overview.Groups, member => Assert.Equal(1, member.Counts[0]));
             var lead = Assert.Single(team.Overview.Groups, member => member.Counts[4] == 1);
-            Assert.Contains("(0/1)", lead.Rates[0]);
+            Assert.Equal(new[] { "—", "—" }, lead.Rates);
             var timing = store.BuildMonthlyReport(Admin, filter with { Kind = MonthlyReportKind.Kpis });
-            Assert.Contains("(1/1)", timing.Overview!.Groups.Single().Rates[1]);
+            Assert.Single(timing.Overview!.Groups.Single().Rates);
             Assert.Single(team.Rows, row => row.Values[13] == "Yes");
             Assert.Throws<ArgumentException>(() => store.BuildMonthlyReport(Accountant, filter));
             original = store.SaveReportSnapshot(Admin, filter, pipeline, null, "").Id;

@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     private sealed record AdviceHistoryRow(AssignmentAdvice Advice)
     {
-        public string Label => $"{DemoStore.InCairo(Advice.CreatedAt):dd MMM yyyy, HH:mm:ss} · "
+        public string Label => $"{DemoStore.InCairo(Advice.CreatedAt):dd MMM yyyy, h:mm:ss tt} · "
             + (Advice.DismissedAt is not null ? "Dismissed" : Advice.Decisions is { Length: > 0 } ? "Decision recorded" : "Suggested");
     }
 

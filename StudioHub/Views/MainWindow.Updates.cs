@@ -105,7 +105,7 @@ public partial class MainWindow
         if (project is null || project.Updates?.Any(note => note.Id == notice.ProjectUpdateId) != true)
             return "This project update is unavailable.";
 
-        if (account.Role == DemoRole.Designer)
+        if (account.Can(P.Work) && project.IsDesignAvailableTo(account.Name))
         {
             var status = OpenDesignerProject(project.Id, null, null, false);
             if (status.Length > 0)

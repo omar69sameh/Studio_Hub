@@ -122,7 +122,7 @@ public partial class MainWindow
             grid.Columns.Clear();
             projects.Visibility = overview is null ? Visibility.Collapsed : Visibility.Visible;
             back.Visibility = details && report.Overview != null ? Visibility.Visible : Visibility.Collapsed;
-            open.Visibility = overview is null ? Visibility.Visible : Visibility.Collapsed;
+            open.Visibility = overview is null && (account.Can(P.Projects) || account.Can(P.Finance)) ? Visibility.Visible : Visibility.Collapsed;
             if (overview != null)
             {
                 headline.Text = overview.Headline;
@@ -161,6 +161,9 @@ public partial class MainWindow
         grid.SelectionChanged += (_, _) => projects.Content = grid.SelectedItem is ReportGroup ? "View projects" : "All projects";
         back.Click += (_, _) => ShowTable();
 
+        var review = WorkspaceButton("Feedback & notes");
+        review.Visibility = Visibility.Collapsed;
+
         void Display(MonthlyReportFilter filter, MonthlyReport report, MonthlyReportSnapshot? snapshot)
         {
             if (snapshot != null)
@@ -192,6 +195,9 @@ public partial class MainWindow
             currentFilter = filter;
             currentReport = report;
             currentSnapshot = snapshot;
+            review.Visibility = VisibleWhen(snapshot == null && store.CanReviewMonth(account)
+                && filter.Kind is MonthlyReportKind.Team or MonthlyReportKind.Pipeline);
+            review.IsEnabled = report.Rows.Length > 0;
             summary.Text = string.Join("\n", report.Summary.Concat(report.Definitions));
             snapshotLabel.Text = snapshot is null
                 ? $"{filter.Month:MMMM yyyy}   ·   Through {filter.Cutoff:dd MMM}"
@@ -216,6 +222,8 @@ public partial class MainWindow
 
         void Button(string label, Action callback)
         {
+            if (label == "Export CSV…" && !account.Can(P.ReportExport)) return;
+            if (label is "Save snapshot" or "Revise snapshot…" && !account.Can(P.Snapshots)) return;
             var button = WorkspaceButton(label);
             if (label == "Run report") button.Style = (Style)FindResource("Primary");
             (label is "Run report" or "Export CSV…" or "Export Excel…" ? actions : tools).Children.Add(button);
@@ -227,7 +235,18 @@ public partial class MainWindow
             : throw new ArgumentException("Select a project row.");
 
         Button("Run report", RunReport);
-        if (account.Role == DemoRole.Admin)
+        actions.Children.Add(review);
+        review.Click += (_, _) => Handle(() =>
+        {
+            if (currentFilter == null || currentSnapshot != null) return;
+            var editor = new MonthlyReviewWindow(store, account, currentFilter) { Owner = window };
+            if (editor.ShowDialog() == true)
+            {
+                RunReport();
+                status.Text = "Feedback and notes saved.";
+            }
+        });
+        if (account.Can(P.Reports | P.ReportExport))
             Button("Export Excel…", () =>
             {
                 if (currentSnapshot != null) throw new ArgumentException("Run a live report to export the monthly Excel template.");
@@ -241,7 +260,7 @@ public partial class MainWindow
                 };
                 if (picker.ShowDialog(window) != true) return;
                 store.ExportMonthlyExcel(account, filter, picker.FileName);
-                status.Text = $"Saved {picker.SafeFileName}. Add your notes in Excel.";
+                status.Text = $"Saved {picker.SafeFileName}.";
             });
         Button("Export CSV…", () =>
         {
@@ -297,7 +316,7 @@ public partial class MainWindow
         open.Click += (_, _) => Handle(() =>
         {
             var project = SelectedProject();
-            if (account.Role == DemoRole.Admin)
+            if (account.Can(P.Projects))
             {
                 ProjectsNav.IsChecked = true;
                 RefreshAssignmentProjects(project.Id);
@@ -310,7 +329,7 @@ public partial class MainWindow
             }
             window.Close();
         });
-        if (account.Role == DemoRole.Admin)
+        if (account.Can(P.Holds))
             Button("Record project hold…", () =>
             {
                 var project = SelectedProject();
@@ -324,7 +343,7 @@ public partial class MainWindow
                 status.Text = "Run the report again or revise a saved snapshot to include new hold information.";
             });
 
-        if (account.Role == DemoRole.Admin && store.Contracts.Count > 0)
+        if (account.Can(P.Contracts) && store.Contracts.Count > 0)
             Button("Manage legacy contracts…", () => OpenLegacyContracts(window));
 
         var explain = WorkspaceButton("Explain report…");
@@ -369,6 +388,7 @@ public partial class MainWindow
         void RefreshReport()
         {
             if (syncing) return;
+            review.Visibility = Visibility.Collapsed;
             currentFilter = null;
             currentReport = null;
             currentSnapshot = null;

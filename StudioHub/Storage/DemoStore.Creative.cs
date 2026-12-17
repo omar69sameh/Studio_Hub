@@ -33,17 +33,16 @@ internal sealed partial class DemoStore
         project.Routing is CreativeRouting routing && (routing.LeadId == personId || routing.ContributorIds.Contains(personId));
 
     internal static bool CanReviewCreative(Project project, DemoAccount actor) =>
-        actor.Role == DemoRole.Admin
-        || actor.Role == DemoRole.Reviewer && project.Routing?.ReviewerIds.Contains(actor.PersonId) == true;
+        actor.Can(P.ReviewCreative) && (actor.Can(P.Projects) || project.Routing?.ReviewerIds.Contains(actor.PersonId) == true);
 
     internal static bool CanOpenCreative(Project project, DemoAccount actor) =>
         (project.EffectiveRoute == ProductionRoute.CreativeFirst || project.CreativeDirections is { Length: > 0 })
-        && (CanReviewCreative(project, actor) || actor.Role == DemoRole.Creative && IsOnCreativeTeam(project, actor.PersonId));
+        && (actor.Can(P.Creative) && (actor.Can(P.Projects) || IsOnCreativeTeam(project, actor.PersonId) || project.Routing?.ReviewerIds.Contains(actor.PersonId) == true));
 
     internal void SaveCreativeRouting(string projectId, ProductionRoute route, string? leadId, IEnumerable<string> contributors,
         DateOnly? due, IEnumerable<string> reviewers, DemoAccount actor, Guid? adviceId = null, string? note = null)
     {
-        if (actor.Role != DemoRole.Admin)
+        if (!actor.Can(P.Assign))
             throw new ArgumentException("Only the admin can set the production route.");
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         var team = contributors.Distinct().ToArray();
@@ -105,7 +104,7 @@ internal sealed partial class DemoStore
 
     internal void ConfirmCreativeSchedule(string projectId, DemoAccount actor)
     {
-        if (actor.Role != DemoRole.Admin)
+        if (!actor.Can(P.Assign))
             throw new ArgumentException("Only the admin can confirm the project schedule.");
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         if (project.Routing is CreativeRouting routing && routing.ScheduleReviewRequired)
@@ -116,7 +115,7 @@ internal sealed partial class DemoStore
         string designerBrief, IReadOnlyList<CheckupSource> sources, string? designerBriefPath = null)
     {
         var project = Projects.FirstOrDefault(item => item.Id == projectId && item.EffectiveRoute == ProductionRoute.CreativeFirst
-            && actor.Role == DemoRole.Creative && IsOnCreativeTeam(item, actor.PersonId))
+            && actor.Can(P.SubmitCreative) && IsOnCreativeTeam(item, actor.PersonId))
             ?? throw new ArgumentException("Select a Creative First project assigned to you.");
         if (designerBriefPath is not null)
         {

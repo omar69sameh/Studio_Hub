@@ -76,7 +76,7 @@ public partial class MainWindow
 {
     private void DownloadInvoicePdf(object sender, System.Windows.RoutedEventArgs e) => TryAction(() =>
     {
-        if (account.Role != DemoRole.Accountant || AccountingGrid.SelectedItem is not Project selected)
+        if (!account.Can(P.FinanceExport) || AccountingGrid.SelectedItem is not Project selected)
             throw new ArgumentException("Select a project in Accounting.");
         if (selected.Finance is null && (FeeBox.Text != (selected.Fee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
             PaidBox.Text != (selected.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||

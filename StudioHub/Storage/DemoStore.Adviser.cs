@@ -63,25 +63,26 @@ internal sealed partial class DemoStore
 
     internal void SaveAdviserRules(IEnumerable<AssignmentRule> rules, DemoAccount admin)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.Rules);
         var validated = rules.Select(rule => rule with { Agency = rule.Agency.Trim() }).ToArray();
         if (validated.Any(rule => rule.Route == ProductionRoute.Undecided || rule.Scope == ConceptStatus.Conflicting
             || rule.Agency.Length == 0 && !rule.FreelanceOnly && rule.Scope == ConceptStatus.Unspecified))
             throw new ArgumentException("Each rule needs a route and a specific agency, freelance condition, or concept status.");
         WriteData(AdviserRulesPath, validated);
+        Audit("Assignment rules saved", admin.PersonId, Changes(AdviserRules, validated, "Rule"));
         AdviserRules = validated;
     }
 
     internal void RecordAssignmentAdvice(string projectId, AssignmentAdvice advice, DemoAccount admin)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.Assign);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         Replace(project with { AdviserHistory = [.. project.AdviserHistory ?? [], advice] });
     }
 
     internal void DismissAssignmentAdvice(string projectId, Guid id, DemoAccount admin)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.Assign);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         Replace(project with { AdviserHistory = project.AdviserHistory?.Select(item => item.Id == id
             ? item with { DismissedAt = DateTimeOffset.UtcNow } : item).ToArray() });

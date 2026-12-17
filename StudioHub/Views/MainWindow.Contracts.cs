@@ -52,8 +52,22 @@ public partial class MainWindow
         layout.Children.Add(header);
         header.Children.Add(new TextBlock { Text = "Agencies", Style = (Style)FindResource("SectionTitle") });
         var add = WorkspaceButton("Add agency");
-        header.Children.Add(add);
+        var delete = WorkspaceButton("Delete agency");
+        delete.IsEnabled = false;
+        header.Children.Add(new WrapPanel { Children = { add, delete } });
         var list = new ListBox { ItemsSource = store.AgencyChoices() };
+        list.SelectionChanged += (_, _) => delete.IsEnabled = list.SelectedItem is string;
+        delete.Click += (_, _) => TryAction(() =>
+        {
+            if (list.SelectedItem is string agency && MessageBox.Show(window,
+                $"Delete {agency} from the agency list? Existing projects and reports will keep this name.",
+                "Delete agency", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            {
+                store.DeleteAgency(account, agency);
+                list.ItemsSource = store.AgencyChoices();
+            }
+            return "";
+        });
         layout.Children.Add(list);
         window.Content = layout;
         add.Click += (_, _) =>

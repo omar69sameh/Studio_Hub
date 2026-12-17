@@ -65,7 +65,7 @@ public partial class MainWindow
             AgendaPeriod.ItemsSource = new[] { "All dates", "Today", "This week", "Upcoming", "Overdue" };
             AgendaPeriod.SelectedIndex = 0;
         }
-        bool isManagement = account.Role is DemoRole.Admin or DemoRole.Accountant;
+        bool isManagement = account.Can(P.StudioAgenda);
         AgendaFiltersPanel.Visibility = VisibleWhen(isManagement);
 
         MyDayItem[] items;
@@ -187,7 +187,7 @@ public partial class MainWindow
         {
             if (item.MeetingId is Guid meetingId)
                 return OpenMeeting(meetingId, item.MeetingActionId);
-            if (account.Role == DemoRole.Accountant)
+            if (account.Can(P.Finance) && !account.Can(P.Projects))
             {
                 var project = store.Projects.FirstOrDefault(row => row.Id == item.ProjectId);
                 if (project is null)
@@ -197,7 +197,7 @@ public partial class MainWindow
                 LoadAccountingProjects(project.Id);
                 return "";
             }
-            if (account.Role == DemoRole.Admin)
+            if (account.Can(P.Projects))
             {
                 if (item.CreativeVersion.HasValue || item.Activity == "Creative handoff")
                 {
@@ -227,7 +227,7 @@ public partial class MainWindow
                 }
                 return "";
             }
-            if (account.Role is DemoRole.Creative or DemoRole.Reviewer)
+            if (account.Can(P.Creative))
             {
                 CreativeNav.IsChecked = true;
                 LoadCreativeWorkspace(item.ProjectId, item.CreativeVersion);
@@ -283,16 +283,17 @@ public partial class MainWindow
         void Check()
         {
             if (packageOperationRunning) return;
-            if (account.Role == DemoRole.Designer) store.EnsureCheckupReminders(account.Name);
+            if (account.Can(P.Checkups)) store.EnsureCheckupReminders(account.Name);
             var fresh = store.NotificationsFor(account).Where(item => !item.IsRead &&
                 announced.Add((item.ProjectId, item.NoticeId, item.Version, item.CreatedAt))).ToArray();
             if (fresh.Length == 0) return;
             LoadNotifications(NotificationsGrid.SelectedItem as ReviewNotification);
             ShowUnreadPopup();
         }
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(store.Settings.AlertSeconds) };
         timer.Tick += (_, _) =>
         {
+            timer.Interval = TimeSpan.FromSeconds(store.Settings.AlertSeconds);
             try { Check(); }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
             { StatusText.Text = error.Message; }
@@ -315,6 +316,7 @@ public partial class MainWindow
         UnreadPopupTitle.Text = unread.Length == 1 ? "1 unread notification" : $"{unread.Length} unread notifications";
         UnreadPopupItems.ItemsSource = unread.Take(3);
         UnreadPopup.Visibility = Visibility.Visible;
+        if (!store.Settings.Sound) return;
         try { noticeSound.Play(); }
         catch (Exception error) when (error is InvalidOperationException or System.IO.IOException or TimeoutException)
         { System.Media.SystemSounds.Asterisk.Play(); }

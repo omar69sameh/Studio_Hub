@@ -20,7 +20,7 @@ public partial class MainWindow
 
     private void LoadMeetings(Guid? selected = null)
     {
-        bool admin = account.Role == DemoRole.Admin;
+        bool admin = account.Can(P.ManageMeetings);
         NewMeetingButton.Visibility = VisibleWhen(admin);
         var meetings = store.MeetingsFor(account);
         selected ??= (MeetingsGrid.SelectedItem as MeetingRow)?.Meeting.Id;
@@ -86,7 +86,7 @@ public partial class MainWindow
         if (row is null)
             MeetingsGrid.SelectedIndex = -1;
         var item = row?.Meeting;
-        bool admin = account.Role == DemoRole.Admin;
+        bool admin = account.Can(P.ManageMeetings);
         bool scheduled = item is { Confirmed: true, Cancelled: false };
         MeetingDetails.Visibility = VisibleWhen(row is not null || admin);
         MeetingHeading.Text = item?.Title ?? "New meeting";
@@ -115,8 +115,8 @@ public partial class MainWindow
         MeetingProjectBox.IsEnabled = row is null;
         MeetingTypeBox.ItemsSource = new[] { "Briefing", "Creative review", "Internal design review", "Client checkpoint", "Other" };
         MeetingTypeBox.SelectedItem = item?.Type ?? "Briefing";
-        MeetingTimeBox.ItemsSource = Enumerable.Range(0, 48).Select(i => new TimeOnly(i / 2, i % 2 * 30).ToString("HH:mm", CultureInfo.InvariantCulture));
-        MeetingTimeBox.Text = item?.Time.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "10:00";
+        MeetingTimeBox.ItemsSource = Enumerable.Range(0, 48).Select(i => new TimeOnly(i / 2, i % 2 * 30).ToString("h:mm tt", CultureInfo.InvariantCulture));
+        MeetingTimeBox.Text = item?.Time.ToString("h:mm tt", CultureInfo.InvariantCulture) ?? "10:00 AM";
         MeetingNameBox.Text = item?.Title ?? "";
         MeetingDateBox.Date = item?.Day ?? DemoStore.CairoToday();
         MeetingDurationBox.Text = (item?.Minutes ?? 30).ToString(CultureInfo.InvariantCulture);
@@ -148,9 +148,9 @@ public partial class MainWindow
     {
         var project = MeetingProjectBox.SelectedItem as Project ?? throw new ArgumentException("Choose a project.");
         var day = MeetingDateBox.Date ?? throw new ArgumentException("Choose a meeting date.");
-        if (!TimeOnly.TryParseExact(MeetingTimeBox.Text.Trim(), ["HH:mm", "H:mm"], CultureInfo.InvariantCulture,
+        if (!TimeOnly.TryParseExact(MeetingTimeBox.Text.Trim(), ["h:mm tt", "hh:mm tt", "HH:mm", "H:mm"], CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var time) || !int.TryParse(MeetingDurationBox.Text, out var minutes))
-            throw new ArgumentException("Use HH:mm for Cairo time and enter the duration in minutes.");
+            throw new ArgumentException("Use a Cairo time like 2:30 PM and enter the duration in minutes.");
         var current = (MeetingsGrid.SelectedItem as MeetingRow)?.Meeting;
         var item = store.SaveMeeting(account, project.Id, new(current?.Id ?? Guid.NewGuid(), MeetingNameBox.Text,
             MeetingTypeBox.SelectedItem as string ?? "Other", account.PersonId,
@@ -250,7 +250,7 @@ public partial class MainWindow
         var row = MeetingsGrid.SelectedItem as MeetingRow;
         CompleteMeetingActionButton.Visibility = VisibleWhen(row?.Meeting is { Cancelled: false }
             && MeetingActionsGrid.SelectedItem is ActionRow { Action.Done: false } item
-            && (account.Role == DemoRole.Admin || account.PersonId == item.Action.OwnerId));
+            && (account.Can(P.ManageMeetings) || account.PersonId == item.Action.OwnerId));
     }
 
     private void CompleteMeetingAction(object sender, RoutedEventArgs e) => TryAction(() =>

@@ -45,7 +45,7 @@ internal sealed partial class DemoStore
         Guid? updateId = null,
         Guid? meetingId = null)
     {
-        if (actor.Role is not (DemoRole.Admin or DemoRole.Creative or DemoRole.Reviewer))
+        if (!actor.Can(P.Brief) && !actor.Can(P.Creative))
             throw new ArgumentException("Only admin, creative, or reviewer can draft a brief change.");
 
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
@@ -86,7 +86,7 @@ internal sealed partial class DemoStore
         string? affectedOutputs = null,
         DateOnly? impactedDeadline = null)
     {
-        if (actor.Role is not (DemoRole.Admin or DemoRole.Reviewer))
+        if (!actor.Can(P.ConfirmBrief) && !actor.Can(P.ReviewCreative))
             throw new ArgumentException("Only an admin or authorized reviewer can confirm a brief version.");
 
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
@@ -201,6 +201,7 @@ internal sealed partial class DemoStore
         DemoAccount actor,
         Guid? supersedesId = null)
     {
+        RequireSession(P.Memory);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         if (string.IsNullOrWhiteSpace(topic))
@@ -244,6 +245,7 @@ internal sealed partial class DemoStore
 
     internal ProjectMemoryItem UpdateMemoryItemState(string projectId, Guid itemId, MemoryItemState newState)
     {
+        RequireSession(P.Memory);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         var items = (project.MemoryItems ?? []).ToArray();

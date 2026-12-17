@@ -18,7 +18,7 @@ public sealed record MyDayItem(string ProjectId, string ProjectTitle, string Tas
     string PersonName = "", string Agency = "", string Activity = "Task", string? PersonId = null,
     int? CreativeVersion = null, int? FinalVersion = null, int? CheckupVersion = null, string[]? AttendeeNames = null)
 {
-    public string DueLabel => Project.FormatDate(Due) + (Time is TimeOnly time ? $" · {time:HH:mm} Cairo" : "");
+    public string DueLabel => Project.FormatDate(Due) + (Time is TimeOnly time ? $" · {time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} Cairo" : "");
     internal IEnumerable<string> FilterPeople => AttendeeNames is { Length: > 0 } ? AttendeeNames : [PersonName];
 }
 
@@ -31,6 +31,7 @@ internal sealed partial class DemoStore
     private ScheduledCheckup SaveCheckpoint(string projectId, Guid? checkpointId, string title,
         string? designer, DateOnly due, string expected, string? requestedById)
     {
+        RequireSession(requestedById == null ? P.ScheduleCheckups : P.RequestCheckups);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         if (project.DeliveredOn is not null)
             throw new ArgumentException("This project has already been delivered.");
@@ -109,14 +110,15 @@ internal sealed partial class DemoStore
 
     internal MyDayItem[] MyDayFor(DemoAccount actor, DateOnly today)
     {
-        if (actor.Role == DemoRole.Designer)
+        if (!actor.Can(P.Agenda)) return [];
+        if (actor.Can(P.Work) && !actor.Can(P.StudioAgenda))
             return MyDayFor(actor.Name, today);
 
-        if (actor.Role is DemoRole.Admin or DemoRole.Accountant)
+        if (actor.Can(P.StudioAgenda))
             return StudioAgenda(today, viewer: actor);
 
         var items = new List<MyDayItem>();
-        if (actor.Role == DemoRole.Creative)
+        if (actor.Can(P.SubmitCreative))
         {
             foreach (var project in Projects.Where(p => p.DeliveredOn is null && p.EffectiveRoute == ProductionRoute.CreativeFirst
                 && IsOnCreativeTeam(p, actor.PersonId) && p.ApprovedHandoff is null))
@@ -128,7 +130,7 @@ internal sealed partial class DemoStore
             }
         }
 
-        if (actor.Role == DemoRole.Reviewer)
+        if (actor.Can(P.ReviewCreative))
         {
             foreach (var project in Projects.Where(p => p.DeliveredOn is null && CanReviewCreative(p, actor)
                 && p.CreativeDirections?.LastOrDefault() is { Decision: null }))
@@ -148,6 +150,7 @@ internal sealed partial class DemoStore
         string? agencyFilter = null, string? activityFilter = null, DemoAccount? viewer = null)
     {
         var items = new List<MyDayItem>();
+        if (viewer != null && !viewer.Can(P.StudioAgenda)) return [];
         var admin = viewer is { Role: DemoRole.Admin } ? viewer : Accounts.FirstOrDefault(member => member.Role == DemoRole.Admin);
         foreach (var project in Projects.Where(p => p.DeliveredOn is null))
         {

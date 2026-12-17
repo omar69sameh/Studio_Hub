@@ -30,25 +30,21 @@ internal sealed partial class DemoStore
     {
         using var data = File.Exists(TeamPath) ? File.OpenRead(TeamPath) : null;
         var profiles = data is null ? [] : JsonSerializer.Deserialize<TeamProfile[]>(data, JsonOptions) ?? [];
-        var managed = access.Members.GroupBy(member => member.Account.PersonId).Select(group =>
+        var managed = access.Members.Where(member => !member.Account.IsSuperAdmin).GroupBy(member => member.Account.PersonId).Select(group =>
         {
             var member = group.FirstOrDefault(item => !item.Removed && item.Account.Role == DemoRole.Designer) ?? group.First();
             var account = member.Account;
-            var role = group.Aggregate((TeamRole)0, (roles, entry) => roles | (entry.Account.Role switch
-            {
-                DemoRole.Designer => TeamRole.Design,
-                DemoRole.Creative => TeamRole.Creative,
-                DemoRole.Reviewer => TeamRole.Reviewer,
-                DemoRole.Accountant => TeamRole.Accounting,
-                _ => TeamRole.Management
-            }));
-            string? key = account.Role == DemoRole.Designer ? account.Name : null;
+            var role = group.Aggregate((TeamRole)0, (roles, entry) => roles | ProfileRole(entry.Account.Role));
+            if (account.Can(P.Work)) role |= TeamRole.Design;
+            if (account.Can(P.SubmitCreative)) role |= TeamRole.Creative;
+            if (account.Can(P.ReviewCreative) && !account.Can(P.Projects)) role |= TeamRole.Reviewer;
+            string? key = account.Can(P.Work) || account.Role == DemoRole.Designer ? account.Name : null;
             var profile = profiles.FirstOrDefault(item => item.Id == account.PersonId)
                 ?? new TeamProfile(account.PersonId, account.Name, key, account.Email, role, Department: role.ToString());
             return profile with { Roles = profile.Roles | role, DesignKey = key ?? profile.DesignKey,
                 Active = !member.Removed && (account.Role == DemoRole.Admin || profile.Active) };
         }).ToArray();
-        Team = managed.Concat(profiles.Where(profile => managed.All(person => person.Id != profile.Id))
+        Team = managed.Concat(profiles.Where(profile => profile.Id is not (DemoAccount.DeveloperId or DemoAccount.LegacyDeveloperId) && managed.All(person => person.Id != profile.Id))
                 .Select(profile => profile with { Active = false }))
             .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
@@ -73,7 +69,8 @@ internal sealed partial class DemoStore
 
     internal TeamProfile SaveProfile(TeamProfile input, DemoAccount actor)
     {
-        RequireTeamAdmin(actor);
+        actor.Require(P.EditTeam);
+        ProtectDeveloper(input.Id);
         var existing = Team.FirstOrDefault(profile => profile.Id == input.Id);
         if (string.IsNullOrWhiteSpace(input.Name) || input.Roles == 0)
             throw new ArgumentException("Enter a name and select at least one role.");
@@ -93,7 +90,8 @@ internal sealed partial class DemoStore
 
     internal void SaveLeave(string personId, Guid? leaveId, DateOnly from, DateOnly through, string note, DemoAccount actor)
     {
-        RequireTeamAdmin(actor);
+        actor.Require(P.ApproveLeave);
+        ProtectDeveloper(personId);
         var person = Team.FirstOrDefault(item => item.Id == personId) ?? throw new ArgumentException("Select a team member.");
         if (through < from)
             throw new ArgumentException("The last day of leave must be on or after the first day.");
@@ -103,16 +101,19 @@ internal sealed partial class DemoStore
 
     internal void RemoveLeave(string personId, Guid leaveId, DemoAccount actor)
     {
-        RequireTeamAdmin(actor);
+        actor.Require(P.ApproveLeave);
+        ProtectDeveloper(personId);
         var person = Team.FirstOrDefault(item => item.Id == personId) ?? throw new ArgumentException("Select a team member.");
         SaveTeam(person with { Leave = (person.Leave ?? []).Where(item => item.Id != leaveId).ToArray() });
     }
 
-    private void SaveTeam(TeamProfile saved)
+    private void SaveTeam(TeamProfile saved, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
     {
         var profiles = Team.Where(person => person.Id != saved.Id).Append(saved)
             .OrderBy(person => person.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         WriteData(TeamPath, profiles);
+        if (action is not (nameof(SetAccess) or nameof(EditMember))) Audit($"{ActionLabel(action)} · {saved.Name}",
+            changes: Changes(Team.FirstOrDefault(item => item.Id == saved.Id), saved));
         LoadTeam();
     }
 

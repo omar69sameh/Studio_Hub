@@ -13,6 +13,7 @@ internal sealed partial class DemoStore
 {
     internal ClientFeedbackRound SendClientFeedback(string projectId, string title, string? designer, string comments)
     {
+        RequireSession(P.ClientFeedback);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         if (designer is null || !project.IsAssignedTo(designer))
             throw new ArgumentException("Choose an assigned designer.");

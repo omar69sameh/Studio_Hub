@@ -10,7 +10,7 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
-    private bool CreativeChat => account.Role == DemoRole.Creative;
+    private bool CreativeChat => account.Can(P.SubmitCreative) && CreativeNav.IsChecked == true;
     private Expander ChatPanel => CreativeChat ? CreativeBriefChatPanel : DesignerBriefChatPanel;
     private TextBox ChatQuestion => CreativeChat ? CreativeBriefChatQuestion : BriefChatQuestion;
     private TextBlock ChatStatus => CreativeChat ? CreativeBriefChatStatus : BriefChatStatus;
@@ -160,7 +160,7 @@ public partial class MainWindow
         }
     }
 
-    private bool CanChat(Project project) => account.Role == DemoRole.Designer && project.IsDesignAvailableTo(account.Name)
+    private bool CanChat(Project project) => account.Can(P.Work) && project.IsDesignAvailableTo(account.Name)
         || CreativeChat && DemoStore.CanOpenCreative(project, account);
 
     private void AttachChatImages(object sender, RoutedEventArgs e)

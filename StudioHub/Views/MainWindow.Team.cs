@@ -22,8 +22,10 @@ public partial class MainWindow
     private void LoadTeamProfiles(string? selectedId = null)
     {
         loadingTeam = true;
-        TeamProfilesBox.ItemsSource = store.Team;
-        TeamProfilesBox.SelectedItem = store.Team.FirstOrDefault(person => person.Id == selectedId) ?? store.Team.FirstOrDefault();
+        var ids = store.Accounts.Select(member => member.PersonId).ToHashSet();
+        var members = store.Team.Where(person => ids.Contains(person.Id)).ToArray();
+        TeamProfilesBox.ItemsSource = members;
+        TeamProfilesBox.SelectedItem = members.FirstOrDefault(person => person.Id == selectedId) ?? members.FirstOrDefault();
         loadingTeam = false;
         LoadTeamProfile(TeamProfilesBox.SelectedItem as TeamProfile);
     }
@@ -44,7 +46,7 @@ public partial class MainWindow
         TeamSkillsBox.Text = person?.Skills ?? "";
         TeamExperienceBox.Text = person?.Experience ?? "";
         TeamActiveBox.IsChecked = person?.Active ?? true;
-        TeamActiveBox.IsEnabled = person is not null && store.Accounts.Any(member => member.PersonId == person.Id && member.Role != DemoRole.Admin);
+        TeamActiveBox.IsEnabled = account.Can(P.EditTeam) && person is not null && store.Accounts.Any(member => member.PersonId == person.Id && member.Role != DemoRole.Admin);
         TeamRolesBox.SelectedItems.Clear();
         foreach (var role in Enum.GetValues<TeamRole>().Where(role => person?.Roles.HasFlag(role) == true))
             TeamRolesBox.SelectedItems.Add(role);
@@ -59,9 +61,10 @@ public partial class MainWindow
             roles, TeamActiveBox.IsChecked == true, TeamDepartmentBox.Text.Trim(), TeamLevelBox.SelectedItem as string ?? "",
             TeamSkillsBox.Text.Trim(), TeamExperienceBox.Text.Trim());
         var saved = store.SaveProfile(profile, account);
+        RefreshSessionName();
         LoadTeamProfiles(saved.Id);
         LoadAssignmentProject();
-        return $"Profile saved for {saved.Name}.";
+        return $"Changes saved for {saved.Name}.";
     });
 
     private void LoadTeamLeave(TeamProfile? person)

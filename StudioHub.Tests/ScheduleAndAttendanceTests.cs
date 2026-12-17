@@ -54,21 +54,21 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         using (var store = TestAccounts.Open(storePath))
         {
             var arrived = store.RecordArrival(creative, arrivalTime);
-            Assert.Equal("10:30:45", arrived.ArrivalLabel);
+            Assert.Equal("10:30:45 AM", arrived.ArrivalLabel);
             Assert.Equal("—", arrived.DepartureLabel);
 
             Assert.Throws<ArgumentException>(() => store.RecordArrival(creative, arrivalTime.AddMinutes(5)));
 
             var departed = store.RecordDeparture(creative, departureTime);
-            Assert.Equal("18:15:10", departed.DepartureLabel);
+            Assert.Equal("6:15:10 PM", departed.DepartureLabel);
         }
 
         using (var reloaded = TestAccounts.Open(storePath))
         {
             var todayRecord = reloaded.TodayAttendanceFor(creative, new DateOnly(2026, 12, 14));
             Assert.NotNull(todayRecord);
-            Assert.Equal("10:30:45", todayRecord!.ArrivalLabel);
-            Assert.Equal("18:15:10", todayRecord.DepartureLabel);
+            Assert.Equal("10:30:45 AM", todayRecord!.ArrivalLabel);
+            Assert.Equal("6:15:10 PM", todayRecord.DepartureLabel);
         }
     }
 

@@ -10,6 +10,7 @@ public partial class MainWindow
 
     private void OpenNewProject(object sender, RoutedEventArgs e)
     {
+        if (!account.Can(P.Intake)) return;
         IntakeNav.IsChecked = true;
         IntakeStep.IsChecked = true;
         PageScroll.ScrollToTop();
@@ -19,8 +20,8 @@ public partial class MainWindow
     {
         if (IntakePage is null || AssignmentPage is null)
             return;
-        IntakePage.Visibility = VisibleWhen(sender == IntakeStep);
-        AssignmentPage.Visibility = VisibleWhen(sender == AssignmentStep);
+        IntakePage.Visibility = VisibleWhen(sender == IntakeStep && account.Can(P.Intake));
+        AssignmentPage.Visibility = VisibleWhen(sender == AssignmentStep && account.Can(P.Assign));
         PageScroll.ScrollToTop();
         if (sender == AssignmentStep)
         {
@@ -31,21 +32,21 @@ public partial class MainWindow
             ClearAssignmentAnalysis();
     }
 
-    private static ProjectAction NextAction(Project project)
+    private ProjectAction NextAction(Project project)
     {
-        if (project.FinalSubmissions?.LastOrDefault() is { Decision: null })
+        if (account.Can(P.ReviewFinal) && project.FinalSubmissions?.LastOrDefault() is { Decision: null })
             return ProjectAction.ReviewFinal;
-        if (project.Checkups?.Any(checkup => checkup.Decision is null) == true)
+        if (account.Can(P.ReviewCheckups) && project.Checkups?.Any(checkup => checkup.Decision is null) == true)
             return ProjectAction.ReviewCheckup;
-        if (project.EffectiveRoute == ProductionRoute.CreativeFirst && project.CreativeDirections?.LastOrDefault() is { Decision: null })
+        if (DemoStore.CanReviewCreative(project, account) && project.EffectiveRoute == ProductionRoute.CreativeFirst && project.CreativeDirections?.LastOrDefault() is { Decision: null })
             return ProjectAction.ReviewCreative;
-        if (project.Routing?.ScheduleReviewRequired == true)
+        if (account.Can(P.Assign) && project.Routing?.ScheduleReviewRequired == true)
             return ProjectAction.ReviewSchedule;
-        if (project is { EffectiveRoute: ProductionRoute.CreativeFirst, Routing.LeadId: null, DeliveredOn: null })
+        if (account.Can(P.Assign) && project is { EffectiveRoute: ProductionRoute.CreativeFirst, Routing.LeadId: null, DeliveredOn: null })
             return ProjectAction.AssignCreative;
-        if (project is { Lead: null, DesignReleased: true })
+        if (account.Can(P.Assign) && project is { Lead: null, DesignReleased: true })
             return ProjectAction.AssignDesign;
-        return project.BriefSummaryPending && !project.BriefIsShared ? ProjectAction.OpenSummary : ProjectAction.None;
+        return account.Can(P.Brief) && project.BriefSummaryPending && !project.BriefIsShared ? ProjectAction.OpenSummary : ProjectAction.None;
     }
 
     private void UpdateProjectNextAction(Project? selected)

@@ -25,7 +25,7 @@ public partial class App : Application
 
         if (e.Args is [DesignerStartup.Command, var personId])
         {
-            var designer = store.Accounts.FirstOrDefault(item => item.PersonId == personId && item.Role == DemoRole.Designer);
+            var designer = store.Accounts.FirstOrDefault(item => item.PersonId == personId && item.Can(P.Downloads));
             if (designer != null)
             {
                 try { store.DownloadAssignments(designer, DemoStore.DesignerRoot(designer)); }
@@ -43,7 +43,17 @@ public partial class App : Application
     private void OpenWorkspace(DemoAccount account)
     {
         if (store is not null)
-            SwitchTo(() => new MainWindow(store, account, ShowLogin));
+        {
+            store.BeginSession(account);
+            void SignOut()
+            {
+                store.EndSession();
+                ShowLogin();
+            }
+            SwitchTo(() => account.IsSuperAdmin
+                ? new DeveloperWindow(store, account, SignOut)
+                : new MainWindow(store, account, SignOut));
+        }
     }
 
     private void SwitchTo(Func<Window> createWindow)
@@ -57,6 +67,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        store?.EndSession();
         store?.Dispose();
         base.OnExit(e);
     }

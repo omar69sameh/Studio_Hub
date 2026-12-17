@@ -6,7 +6,8 @@ internal enum DemoRole
     Designer,
     Accountant,
     Creative,
-    Reviewer
+    Reviewer,
+    Developer
 }
 
 public sealed record DemoPerson(string Id, string Name);
@@ -15,7 +16,20 @@ internal sealed record DemoAccount(string Email, string Name, DemoRole Role, str
 {
     internal const string AdminId = "person-ziad";
 
-    public string RoleLabel => Role.ToString();
+    internal const string DeveloperId = "app-developer";
+    internal const string LegacyDeveloperId = "studio-owner";
+    public bool IsSuperAdmin => Role == DemoRole.Developer && PersonId == DeveloperId;
+    public bool FinanceViewer { get; init; }
+    public P? CustomPermissions { get; init; }
+    internal P EffectivePermissions => IsSuperAdmin ? P.None : CustomPermissions ??
+        (Permissions.Defaults(Role) | (FinanceViewer && Role == DemoRole.Admin ? P.Finance | P.FinanceReports | P.FinanceExport : P.None));
+    internal bool Can(P permission) => (EffectivePermissions & permission) == permission;
+    internal void Require(P permission)
+    {
+        if (!Can(permission)) throw new ArgumentException("You do not have permission for this action.");
+    }
+    public bool CanViewFinance => Can(P.Finance);
+    public string RoleLabel => IsSuperAdmin ? "Developer" : Role.ToString();
 
     internal static string DesignerId(string name) => name switch
     {

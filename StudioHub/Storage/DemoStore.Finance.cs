@@ -74,11 +74,6 @@ internal sealed partial class DemoStore
         return code;
     }
 
-    private static void RequireFinanceWriter(DemoAccount actor)
-    {
-        if (actor.Role != DemoRole.Accountant)
-            throw new ArgumentException("Only Accounting can change finance records.");
-    }
 
     private Project FinanceProject(string id) =>
         Projects.FirstOrDefault(project => project.Id == id) ?? throw new ArgumentException("Select a project.");
@@ -104,7 +99,7 @@ internal sealed partial class DemoStore
     internal ProjectQuotation AddQuotation(DemoAccount actor, string projectId, string currency, string number, DateOnly date,
         string scope, QuoteLine[] lines, DateOnly? validThrough, BriefAttachment? document, Guid? revisionOf)
     {
-        RequireFinanceWriter(actor);
+        actor.Require(P.Quotes);
         var project = FinanceProject(projectId);
         var finance = FinanceRecords(project, currency);
         ValidateFinanceDate(date, project);
@@ -136,7 +131,7 @@ internal sealed partial class DemoStore
 
     internal void SetQuotationStatus(DemoAccount actor, string projectId, Guid id, QuotationStatus status, DateOnly date)
     {
-        RequireFinanceWriter(actor);
+        actor.Require(P.Quotes);
         var project = FinanceProject(projectId);
         var finance = project.Finance ?? throw new ArgumentException("Add a quotation first.");
         var quote = finance.Quotations.FirstOrDefault(row => row.Id == id) ?? throw new ArgumentException("Select a quotation.");
@@ -167,7 +162,7 @@ internal sealed partial class DemoStore
     internal ProjectInvoice AddInvoice(DemoAccount actor, string projectId, string currency, string number, DateOnly date,
         DateOnly? due, decimal amount, string note)
     {
-        RequireFinanceWriter(actor);
+        actor.Require(P.Invoices);
         var project = FinanceProject(projectId);
         var finance = FinanceRecords(project, currency);
         ValidateFinanceDate(date, project);
@@ -185,7 +180,7 @@ internal sealed partial class DemoStore
     internal ProjectPayment AddPayment(DemoAccount actor, string projectId, string currency, FinanceEntryKind kind,
         DateOnly date, decimal amount, string reference, string note, Guid? invoiceId, BriefAttachment? receipt)
     {
-        RequireFinanceWriter(actor);
+        actor.Require(P.Payments);
         var project = FinanceProject(projectId);
         var finance = FinanceRecords(project, currency);
         ValidateFinanceDate(date, project);
@@ -219,7 +214,7 @@ internal sealed partial class DemoStore
 
     internal void VoidFinanceEntry(DemoAccount actor, string projectId, Guid recordId, string reason)
     {
-        RequireFinanceWriter(actor);
+        actor.Require(P.Void);
         var project = FinanceProject(projectId);
         var finance = project.Finance ?? throw new ArgumentException("Select a finance record.");
         if (string.IsNullOrWhiteSpace(reason))

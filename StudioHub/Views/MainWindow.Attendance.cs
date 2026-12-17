@@ -37,7 +37,7 @@ public partial class MainWindow
 
     private void ExportAttendanceWorkbook(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        if (account.Role is not (DemoRole.Admin or DemoRole.Accountant))
+        if (!account.Can(P.AttendanceExport))
             throw new ArgumentException("Only Admin or Accountant can export the monthly attendance sheet.");
 
         var month = account.Role == DemoRole.Accountant && AccountingMonthBox.SelectedItem is DateOnly selectedMonth
@@ -74,10 +74,10 @@ public partial class MainWindow
         };
         panel.Children.Add(new TextBlock { Text = "Monthly attendance", Style = (Style)FindResource("SectionTitle") });
         var date = new CalendarDatePicker { Date = initialMonth };
-        var start = new TextBox { Text = DemoStore.DefaultShiftStart.ToString("HH:mm", CultureInfo.InvariantCulture) };
+        var start = new TextBox { Text = DemoStore.DefaultShiftStart.ToString("h:mm tt", CultureInfo.InvariantCulture) };
         panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Choose a date in the report month", Target = date });
         panel.Children.Add(date);
-        panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled arrival (24-hour HH:mm)", Target = start });
+        panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled arrival (e.g. 9:30 AM)", Target = start });
         panel.Children.Add(start);
         panel.Children.Add(new Label { Margin = new Thickness(0, 8, 0, 0), Content = "Scheduled workdays" });
         var weekdays = new WrapPanel();
@@ -99,10 +99,10 @@ public partial class MainWindow
         export.Click += (_, _) =>
         {
             var workdays = choices.Where(choice => choice.IsChecked == true).Select(choice => (DayOfWeek)choice.Tag).ToHashSet();
-            if (date.Date is not DateOnly dayInMonth || !TimeOnly.TryParseExact(start.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture,
+            if (date.Date is not DateOnly dayInMonth || !TimeOnly.TryParseExact(start.Text.Trim(), ["h:mm tt", "hh:mm tt", "HH:mm", "H:mm"], CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var shift) || workdays.Count == 0)
             {
-                feedback.Text = "Choose a month, enter a valid 24-hour arrival time and select at least one workday.";
+                feedback.Text = "Choose a month, enter an arrival time like 9:30 AM and select at least one workday.";
                 return;
             }
             result = store.BuildAttendanceReport(dayInMonth, shift, workdays);

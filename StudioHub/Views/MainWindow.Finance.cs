@@ -13,7 +13,7 @@ public partial class MainWindow
 
     private void OpenFinanceRecords(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        if (account.Role != DemoRole.Accountant || AccountingGrid.SelectedItem is not Project selected)
+        if (!account.CanViewFinance || AccountingGrid.SelectedItem is not Project selected)
             throw new ArgumentException("Select an Accounting project.");
         string id = selected.Id;
         Project Project() => store.Projects.First(project => project.Id == id);
@@ -51,6 +51,15 @@ public partial class MainWindow
 
         void Action(string label, Action callback)
         {
+            var needed = label switch
+            {
+                "New invoice…" => P.Invoices,
+                "Record transaction…" => P.Payments,
+                "Void record…" => P.Void,
+                "Save attachment…" => P.FinanceExport,
+                _ => P.Quotes
+            };
+            if (!account.Can(needed)) return;
             var button = WorkspaceButton(label);
             if (label == "Record transaction…") button.Style = (Style)FindResource("Primary");
             button.Click += (_, _) =>
@@ -64,33 +73,36 @@ public partial class MainWindow
         var projectRows = grid;
         FinanceRow Selected() => projectRows.SelectedItem as FinanceRow ?? throw new ArgumentException("Select a record.");
         grid.SelectionChanged += (_, _) => details.Text = (grid.SelectedItem as FinanceRow)?.Details ?? "";
-        Action("New quotation…", () => { EditQuotation(window, Project(), null); Refresh(); });
-        Action("New invoice…", () => { EditInvoice(window, Project()); Refresh(); });
-        Action("Record transaction…", () => { EditTransaction(window, Project()); Refresh(); });
-        Action("Revise quotation…", () =>
+        if (account.Can(P.Finance))
         {
-            var quote = Project().Finance?.Quotations.FirstOrDefault(row => row.Id == Selected().Id)
-                ?? throw new ArgumentException("Select a quotation to revise.");
-            EditQuotation(window, Project(), quote);
-            Refresh();
-        });
-        Action("Quotation status…", () =>
-        {
-            var quote = Project().Finance?.Quotations.FirstOrDefault(row => row.Id == Selected().Id)
-                ?? throw new ArgumentException("Select a quotation.");
-            ChangeQuoteStatus(window, Project(), quote);
-            Refresh();
-        });
-        Action("Void record…", () =>
-        {
-            var selectedRow = Selected();
-            WorkspaceForm(window, "Void finance record", form =>
+            Action("New quotation…", () => { EditQuotation(window, Project(), null); Refresh(); });
+            Action("New invoice…", () => { EditInvoice(window, Project()); Refresh(); });
+            Action("Record transaction…", () => { EditTransaction(window, Project()); Refresh(); });
+            Action("Revise quotation…", () =>
             {
-                var reason = FormText(form, "Correction reason");
-                return () => store.VoidFinanceEntry(account, id, selectedRow.Id, reason.Text);
+                var quote = Project().Finance?.Quotations.FirstOrDefault(row => row.Id == Selected().Id)
+                    ?? throw new ArgumentException("Select a quotation to revise.");
+                EditQuotation(window, Project(), quote);
+                Refresh();
             });
-            Refresh();
-        });
+            Action("Quotation status…", () =>
+            {
+                var quote = Project().Finance?.Quotations.FirstOrDefault(row => row.Id == Selected().Id)
+                    ?? throw new ArgumentException("Select a quotation.");
+                ChangeQuoteStatus(window, Project(), quote);
+                Refresh();
+            });
+            Action("Void record…", () =>
+            {
+                var selectedRow = Selected();
+                WorkspaceForm(window, "Void finance record", form =>
+                {
+                    var reason = FormText(form, "Correction reason");
+                    return () => store.VoidFinanceEntry(account, id, selectedRow.Id, reason.Text);
+                });
+                Refresh();
+            });
+        }
         Action("Save attachment…", () =>
         {
             var file = Selected().Attachment ?? throw new ArgumentException("This record has no attachment.");
@@ -215,20 +227,23 @@ public partial class MainWindow
     }
 
     private Window WorkspaceWindow(string title, double width, double height, Window? owner = null) =>
-        new() { Title = title, Owner = owner ?? this, Width = width, Height = height, Background = (System.Windows.Media.Brush)FindResource("Paper"), MinWidth = Math.Min(width, 450),
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontSize = 14, FontFamily = FontFamily };
+        DialogWindow(owner ?? this, title, width, height);
 
-    private void WorkspaceForm(Window owner, string title, Func<StackPanel, Action> configure)
+    internal static Window DialogWindow(Window owner, string title, double width, double height) =>
+        new() { Title = title, Owner = owner, Width = width, Height = height, Background = (System.Windows.Media.Brush)owner.FindResource("Paper"), MinWidth = Math.Min(width, 450),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontSize = 14, FontFamily = owner.FontFamily };
+
+    internal static void WorkspaceForm(Window owner, string title, Func<StackPanel, Action> configure)
     {
-        var window = WorkspaceWindow(title, 540, 630, owner);
+        var window = DialogWindow(owner, title, 540, 630);
         var panel = new StackPanel { Margin = new Thickness(20) };
         window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        panel.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("SectionTitle") });
+        panel.Children.Add(new TextBlock { Text = title, Style = (Style)owner.FindResource("SectionTitle") });
         var save = configure(panel);
         var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         panel.Children.Add(feedback);
         var button = WorkspaceButton("Save");
-        button.Style = (Style)FindResource("Primary");
+        button.Style = (Style)owner.FindResource("Primary");
         panel.Children.Add(button);
         button.Click += (_, _) =>
         {
@@ -239,22 +254,22 @@ public partial class MainWindow
         window.ShowDialog();
     }
 
-    private static Button WorkspaceButton(string label) =>
+    internal static Button WorkspaceButton(string label) =>
         new() { Content = label, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
 
-    private static T FormField<T>(Panel panel, string label, T field) where T : Control
+    internal static T FormField<T>(Panel panel, string label, T field) where T : Control
     {
         panel.Children.Add(new Label { Content = label, Target = field, Margin = new Thickness(0, 8, 0, 0) });
         panel.Children.Add(field);
         return field;
     }
 
-    private static ComboBox FormSelect<T>(Panel panel, string label, IEnumerable<T> choices) =>
+    internal static ComboBox FormSelect<T>(Panel panel, string label, IEnumerable<T> choices) =>
         FormField(panel, label, new ComboBox { ItemsSource = choices.ToArray(), SelectedIndex = 0 });
     private static CalendarDatePicker FormDate(Panel panel, string label, DateOnly? day = null) =>
         FormField(panel, label, new CalendarDatePicker { Date = day });
     private static DateOnly RequiredDate(CalendarDatePicker picker) => picker.Date ?? throw new ArgumentException("Choose a date.");
-    private static TextBox FormText(Panel panel, string label, string value = "", double height = 0) =>
+    internal static TextBox FormText(Panel panel, string label, string value = "", double height = 0) =>
         FormField(panel, label, new TextBox { Text = value, Height = height > 0 ? height : double.NaN,
             AcceptsReturn = height > 0, TextWrapping = height > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap });
 

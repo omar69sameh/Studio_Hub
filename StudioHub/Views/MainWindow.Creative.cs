@@ -109,7 +109,7 @@ public partial class MainWindow
         if (project.EffectiveRoute != ProductionRoute.CreativeFirst)
             return false;
         var latest = project.CreativeDirections?.LastOrDefault();
-        return account.Role == DemoRole.Creative
+        return account.Can(P.SubmitCreative)
             ? latest is null or { Decision: ReviewDecision.ChangesRequested }
             : latest is { Decision: null };
     }
@@ -133,7 +133,7 @@ public partial class MainWindow
         CreativeNoVersions.Visibility = VisibleWhen(versions.Length == 0);
         CreativeVersionBox.ItemsSource = versions;
         CreativeVersionBox.SelectedIndex = versions.Length > 0 ? 0 : -1;
-        bool canDraft = account.Role == DemoRole.Creative && project?.EffectiveRoute == ProductionRoute.CreativeFirst
+        bool canDraft = account.Can(P.SubmitCreative) && project?.EffectiveRoute == ProductionRoute.CreativeFirst
             && DemoStore.IsOnCreativeTeam(project, account.PersonId);
         CreativeDraftEditor.Visibility = VisibleWhen(canDraft);
         DirectionDraft? draft = null;
@@ -274,7 +274,7 @@ public partial class MainWindow
         var version = CreativeVersionBox.SelectedItem as CreativeDirection ?? throw new ArgumentException("Select a version.");
         store.DecideCreativeDirection(project.Id, version.Version, account, decision, CreativeReviewCommentsBox.Text);
         LoadCreativeWorkspace(project.Id, version.Version);
-        if (account.Role == DemoRole.Admin)
+        if (account.Can(P.Projects))
             RefreshAssignmentProjects(project.Id);
         return decision == ReviewDecision.Approved ? $"Creative handoff version {version.Version} approved."
             : $"Creative direction version {version.Version} returned with comments.";

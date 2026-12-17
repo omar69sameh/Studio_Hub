@@ -11,17 +11,17 @@ internal sealed partial class DemoStore
 
     internal void ExportMonthlyExcel(DemoAccount actor, MonthlyReportFilter filter, string path)
     {
-        if (actor.Role != DemoRole.Admin || filter.Kind is not (MonthlyReportKind.Team or MonthlyReportKind.Pipeline))
+        if (!actor.Can(P.ReportExport | P.Reports) || filter.Kind is not (MonthlyReportKind.Team or MonthlyReportKind.Pipeline))
             throw new ArgumentException("Choose Agencies & clients or Team performance for Excel export.");
         var report = BuildMonthlyReport(actor, filter);
         var projects = Projects.ToDictionary(project => project.Id);
         var sheets = new List<MonthlySheet>();
         bool team = filter.Kind == MonthlyReportKind.Team;
-        string Feedback(Project project) => string.Join(" · ", (project.ClientFeedback ?? [])
-            .Where(item => InPeriod(item.RecordedOn, filter)).Select(item => item.Comments));
+
 
         if (!team)
         {
+            var reviews = report.Rows.ToDictionary(row => row.ProjectId, row => row.Values);
             var items = report.Rows.Select(row => projects[row.ProjectId]).OrderBy(item => item.Received).ToArray();
             var agencies = items.Where(project => project.IsFreelance != true).Select(AgencyName);
             if (filter.Agency.Length == 0) agencies = AgencyChoices().Concat(agencies);
@@ -33,7 +33,7 @@ internal sealed partial class DemoStore
                     var submitted = project.FinalSubmissions?.LastOrDefault(item => item.SubmittedOn <= filter.Cutoff)?.SubmittedOn;
                     var deadline = project.InitialDeadline ?? project.PriorDesignTeam?.Due ?? project.Due;
                     int rounds = project.ClientFeedback?.Count(item => item.RecordedOn <= filter.Cutoff) ?? 0;
-                    sheet.Rows.Add([project.Title, project.Received, deadline, submitted, Feedback(project), rounds, null]);
+                    sheet.Rows.Add([project.Title, project.Received, deadline, submitted, reviews[project.Id][^2], rounds, reviews[project.Id][^1]]);
                 }
                 sheets.Add(sheet);
             }
@@ -42,7 +42,9 @@ internal sealed partial class DemoStore
             {
                 var deliverables = project.Analysis?.Findings.Where(item => item.Category == "Deliverables")
                     .Select(item => item.Statement) ?? [];
-                freelance.Rows.Add([project.Title, project.ClientLabel, string.Join(", ", deliverables), null]);
+                var values = reviews[project.Id];
+                var notes = string.Join(" · ", new[] { values[^2], values[^1] }.Where(value => value.Length > 0));
+                freelance.Rows.Add([project.Title, project.ClientLabel, string.Join(", ", deliverables), notes]);
             }
             if (filter.Agency.Length == 0 || freelance.Rows.Count > 0 || sheets.Count == 0) sheets.Add(freelance);
         }
@@ -81,7 +83,8 @@ internal sealed partial class DemoStore
                             _ => $"{ShortDate(start)} – {ShortDate(end)}"
                         };
                     }).Distinct());
-                    row[4] = Feedback(project);
+                    row[4] = group.First().Values[^2];
+                    row[5] = group.First().Values[^1];
                 }
                 i = 0;
                 var leave = (person.Leave ?? []).Where(item => item.From <= filter.Cutoff && item.Through >= filter.Month).ToArray();

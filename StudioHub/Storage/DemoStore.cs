@@ -194,10 +194,12 @@ internal sealed partial class DemoStore : IDisposable
             {
                 Projects = SampleProjects();
             }
+            LoadSettings();
             LoadAccess();
             LoadTeam();
             LoadAdviserRules();
             LoadAttendance();
+            Audit("Workspace opened");
         }
         catch
         {
@@ -210,6 +212,7 @@ internal sealed partial class DemoStore : IDisposable
         IReadOnlyList<BriefAttachment> attachments, string? summary, DateOnly? suggestedDeadline, bool summaryPending = false,
         BriefAnalysis? analysis = null, Guid? contractId = null, string actorId = DemoAccount.AdminId)
     {
+        RequireSession(P.Intake);
         if (string.IsNullOrWhiteSpace(title))
             throw new ArgumentException("Enter a project name.");
         if (string.IsNullOrWhiteSpace(client))
@@ -239,6 +242,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal void SaveBriefSummary(string projectId, string summary, DateOnly? suggestedDeadline, BriefAnalysis? analysis = null)
     {
+        RequireSession(P.Brief);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         if (project.BriefIsShared)
@@ -255,6 +259,8 @@ internal sealed partial class DemoStore : IDisposable
 
     internal void SaveBriefAnalysis(string projectId, BriefDraft draft, bool publishSummary)
     {
+        if (!publishSummary || !AllAccounts.Any(item => item.PersonId == sessionId && item.Can(P.Intake)))
+            RequireSession(P.Brief);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         bool usable = draft.Analysis.Status != "Brief analysis unavailable";
         Replace(project with
@@ -269,6 +275,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal void ConfirmBriefAnalysisDates(string projectId, BriefAnalysis previous, BriefAnalysis updated)
     {
+        RequireSession(P.Brief);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         if (!ReferenceEquals(previous, project.Analysis))
             throw new ArgumentException("The analysis has changed. Reopen it to review the latest dates.");
@@ -278,6 +285,7 @@ internal sealed partial class DemoStore : IDisposable
     internal Project Assign(string projectId, string? lead, IEnumerable<string> contributors,
         DateOnly? due, Guid? adviceId = null, string? note = null, string actorId = DemoAccount.AdminId)
     {
+        RequireSession(P.Assign);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         if (lead is null || lead != project.Lead && !IsActiveDesigner(lead))
@@ -334,6 +342,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal Project UpdateAccounting(string projectId, decimal? fee, string currency, decimal? paidAmount)
     {
+        RequireSession(P.Fees);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         if (project.Finance is not null)
@@ -356,6 +365,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal FinalSubmission SubmitFinal(string projectId, string designer, IReadOnlyList<BriefAttachment> files)
     {
+        RequireSession(P.Deliver);
         var project = Projects.FirstOrDefault(item => item.Id == projectId && item.IsDesignAvailableTo(designer))
             ?? throw new ArgumentException("Select a project assigned to you.");
         if (files.Count == 0)
@@ -377,6 +387,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal void DecideFinal(string projectId, int version, ReviewDecision decision, string comments)
     {
+        RequireSession(P.ReviewFinal);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         if (!project.DesignReleased)
@@ -415,6 +426,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal IReadOnlyList<ReviewNotification> NotificationsFor(DemoAccount account)
     {
+        if (!account.Can(P.Notifications)) return [];
         var notifications = new List<ReviewNotification>();
         foreach (var project in Projects)
         {
@@ -426,7 +438,7 @@ internal sealed partial class DemoStore : IDisposable
                     notice.IsRead, notice.Message, notice.Comments, notice.Id, notice.Kind, notice.CheckpointId, notice.ClientFeedbackId,
                     notice.ProjectUpdateId, MeetingId: notice.MeetingId, MeetingActionId: notice.MeetingActionId));
             }
-            foreach (var submission in account.Role == DemoRole.Designer && !project.DesignReleased ? [] : project.FinalSubmissions ?? [])
+            foreach (var submission in !account.Can(P.Projects) && (!account.Can(P.Work) || !project.DesignReleased) ? [] : project.FinalSubmissions ?? [])
             {
                 var notice = NoticeFor(account, submission);
                 if (notice is null)
@@ -445,22 +457,22 @@ internal sealed partial class DemoStore : IDisposable
     private static bool CanSeeNotice(DemoAccount account, Project project, ProjectNotice notice)
     {
         if (notice.Kind == ProjectNoticeKind.FeesReady)
-            return account.Role == DemoRole.Accountant && project.DeliveredOn is not null;
+            return account.Can(P.Finance) && project.DeliveredOn is not null;
         if (notice.MeetingId is Guid meetingId)
             return notice.RecipientPersonId == account.PersonId
                 && project.Meetings?.Any(meeting => meeting.Id == meetingId && CanOpenMeeting(meeting, account)) == true;
         if (notice.RecipientPersonId is not null)
         {
-            if (account.Role == DemoRole.Admin && notice.RecipientRole == nameof(DemoRole.Admin))
+            if (account.Can(P.Projects) && notice.RecipientRole == nameof(DemoRole.Admin))
                 return true;
             return account.PersonId == notice.RecipientPersonId && account.Role.ToString() == notice.RecipientRole
-                && (account.Role == DemoRole.Admin || account.Role == DemoRole.Designer && project.IsDesignAvailableTo(account.Name)
+                && (account.Can(P.Projects) || account.Can(P.Work) && project.IsDesignAvailableTo(account.Name)
                     || CanOpenCreative(project, account));
         }
         return account.Role switch
         {
-            DemoRole.Admin => notice.Designer is null,
-            DemoRole.Designer when account.Name == notice.Designer && project.DesignReleased => notice.Kind switch
+            DemoRole.Admin => account.Can(P.Projects) && notice.Designer is null,
+            DemoRole.Designer when account.Can(P.Work) && account.Name == notice.Designer && project.DesignReleased => notice.Kind switch
             {
                 ProjectNoticeKind.CheckupReminder => false,
                 ProjectNoticeKind.CheckpointDue or ProjectNoticeKind.CheckpointOverdue =>
@@ -515,15 +527,21 @@ internal sealed partial class DemoStore : IDisposable
         _ => null
     };
 
-    private void Replace(Project project)
+    private void Replace(Project project, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
     {
-        Save(Projects.Select(item => item.Id == project.Id ? project : item).ToArray());
+        Save(Projects.Select(item => item.Id == project.Id ? project : item).ToArray(), action);
     }
 
-    private void Save(IReadOnlyList<Project> projects)
+    private void Save(IReadOnlyList<Project> projects, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
     {
+        var previous = Projects.ToDictionary(item => item.Id);
+        var edits = projects.Where(item => !ReferenceEquals(item, previous.GetValueOrDefault(item.Id)))
+            .Select(item => (Project: item, Fields: Changes(previous.GetValueOrDefault(item.Id), item))).ToArray();
         WriteData(filePath, projects, projectJsonOptions);
         Projects = projects;
+        var automated = action is nameof(EnsureCheckupReminders) or nameof(SaveBriefAnalysis);
+        foreach (var edit in edits)
+            Audit($"{ActionLabel(action)} · {edit.Project.Id} · {edit.Project.Title}", automated ? "system" : null, edit.Fields);
     }
 
     private static void WriteData<T>(string path, T value, JsonSerializerOptions? options = null)
@@ -577,5 +595,5 @@ public sealed record ReviewNotification(string ProjectId, string ProjectTitle, i
     Guid? MeetingId = null, Guid? MeetingActionId = null)
 {
     public string StatusLabel => IsRead ? "Read" : "New";
-    public string TimeLabel => DemoStore.InCairo(CreatedAt).ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+    public string TimeLabel => DemoStore.InCairo(CreatedAt).ToString("dd MMM yyyy, h:mm tt", CultureInfo.InvariantCulture);
 }

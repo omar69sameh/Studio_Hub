@@ -12,8 +12,8 @@ public sealed record AttendanceRecord(
     DateTimeOffset? DepartureAt)
 {
     public string DateLabel => Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public string ArrivalLabel => ArrivalAt?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
-    public string DepartureLabel => DepartureAt?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
+    public string ArrivalLabel => ArrivalAt?.ToString("h:mm:ss tt", CultureInfo.InvariantCulture) ?? "—";
+    public string DepartureLabel => DepartureAt?.ToString("h:mm:ss tt", CultureInfo.InvariantCulture) ?? "—";
 
     public TimeSpan LateDuration(TimeOnly shiftStart)
     {
@@ -67,13 +67,15 @@ internal sealed partial class DemoStore
 
     internal AttendanceRecord RecordArrival(DemoAccount actor, DateTimeOffset? timestamp = null)
     {
+        actor.Require(P.Attendance);
+        ProtectDeveloper(actor.PersonId);
         var now = AtSecond(timestamp ?? DateTimeOffset.Now);
         var today = DateOnly.FromDateTime(now.DateTime);
         var list = Attendance.ToList();
         int idx = list.FindIndex(r => r.PersonId == actor.PersonId && r.Date == today);
 
         if (idx >= 0 && list[idx].ArrivalAt is DateTimeOffset existing)
-            throw new ArgumentException($"Arrival already recorded today at {existing:HH:mm:ss}.");
+            throw new ArgumentException($"Arrival already recorded today at {existing.ToString("h:mm:ss tt", CultureInfo.InvariantCulture)}.");
 
         var updated = idx >= 0
             ? list[idx] with { ArrivalAt = now }
@@ -85,11 +87,14 @@ internal sealed partial class DemoStore
             list.Add(updated);
 
         SaveAttendance(list);
+        Audit("Arrival recorded", actor.PersonId, [new("Arrival", null, updated.ArrivalLabel)]);
         return updated;
     }
 
     internal AttendanceRecord RecordDeparture(DemoAccount actor, DateTimeOffset? timestamp = null)
     {
+        actor.Require(P.Attendance);
+        ProtectDeveloper(actor.PersonId);
         var now = AtSecond(timestamp ?? DateTimeOffset.Now);
         var today = DateOnly.FromDateTime(now.DateTime);
         var list = Attendance.ToList();
@@ -98,13 +103,14 @@ internal sealed partial class DemoStore
         if (idx < 0 || list[idx].ArrivalAt is not DateTimeOffset arrival)
             throw new ArgumentException("Record your arrival before recording departure.");
         if (list[idx].DepartureAt is DateTimeOffset existing)
-            throw new ArgumentException($"Departure already recorded today at {existing:HH:mm:ss}.");
+            throw new ArgumentException($"Departure already recorded today at {existing.ToString("h:mm:ss tt", CultureInfo.InvariantCulture)}.");
         if (now < arrival)
             throw new ArgumentException("Departure cannot be earlier than arrival. Check the computer clock.");
 
         var updated = list[idx] with { DepartureAt = now };
         list[idx] = updated;
         SaveAttendance(list);
+        Audit("Departure recorded", actor.PersonId, [new("Departure", null, updated.DepartureLabel)]);
         return updated;
     }
 
@@ -124,7 +130,7 @@ internal sealed partial class DemoStore
         var people = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var person in Team)
             people[person.Id] = person.Name;
-        foreach (var record in Attendance)
+        foreach (var record in Attendance.Where(row => row.PersonId is not (DemoAccount.DeveloperId or DemoAccount.LegacyDeveloperId)))
             people.TryAdd(record.PersonId, record.PersonName);
 
         var rows = new List<MonthlyAttendanceRow>();
@@ -157,7 +163,7 @@ internal sealed partial class DemoStore
         var monthStart = new DateOnly(year, month, 1);
         var monthEnd = monthStart.AddDays(DateTime.DaysInMonth(year, month) - 1);
         return Attendance
-            .Where(r => r.Date >= monthStart && r.Date <= monthEnd)
+            .Where(r => r.PersonId is not (DemoAccount.DeveloperId or DemoAccount.LegacyDeveloperId) && r.Date >= monthStart && r.Date <= monthEnd)
             .OrderBy(r => r.Date)
             .ThenBy(r => r.PersonName, StringComparer.OrdinalIgnoreCase)
             .ToArray();

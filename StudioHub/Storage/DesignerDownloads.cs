@@ -26,7 +26,7 @@ internal sealed partial class DemoStore
 
     internal int DownloadAssignments(DemoAccount designer, string root)
     {
-        if (designer.Role != DemoRole.Designer || !Accounts.Contains(designer))
+        if (!designer.Can(P.Downloads) || !Accounts.Contains(designer))
             throw new ArgumentException("An active designer account is required.");
         int count = 0;
         var failed = new List<string>();

@@ -18,12 +18,13 @@ public sealed record LeaveRequestRow(string PersonId, string Name, LeaveRequest 
 internal sealed partial class DemoStore
 {
     internal LeaveRequestRow[] LeaveRequestsFor(DemoAccount actor) => Team
-        .Where(person => actor.Role == DemoRole.Admin || person.Id == actor.PersonId)
+        .Where(person => actor.Can(P.Leave) && (actor.Can(P.ApproveLeave) || person.Id == actor.PersonId))
         .SelectMany(person => (person.LeaveRequests ?? []).Select(request => new LeaveRequestRow(person.Id, person.Name, request)))
         .OrderBy(row => row.Request.DecidedAt.HasValue).ThenByDescending(row => row.Request.SentAt).ToArray();
 
     internal LeaveRequest RequestLeave(DemoAccount actor, DateOnly from, DateOnly through, string note, BriefAttachment? evidence)
     {
+        actor.Require(P.Leave);
         var person = Team.FirstOrDefault(item => item.Id == actor.PersonId && item.Active)
             ?? throw new ArgumentException("An active team profile is required to request days off.");
         if (through < from)
@@ -39,7 +40,7 @@ internal sealed partial class DemoStore
 
     internal void DecideLeave(DemoAccount actor, Guid id, bool approve, string note)
     {
-        RequireTeamAdmin(actor);
+        actor.Require(P.ApproveLeave);
         var row = LeaveRequestsFor(actor).FirstOrDefault(item => item.Request.Id == id && item.Request.DecidedAt is null)
             ?? throw new ArgumentException("Select a pending request.");
         var person = Team.First(item => item.Id == row.PersonId);
@@ -56,7 +57,7 @@ internal sealed partial class DemoStore
         foreach (var row in LeaveRequestsFor(actor))
         {
             var request = row.Request;
-            if (actor.Role == DemoRole.Admin)
+            if (actor.Can(P.ApproveLeave))
                 yield return new("", "Days off", null, request.SentAt, request.AdminRead,
                     $"{row.Name} requested days off · {request.Period}", null, request.Id, LeaveRequestId: request.Id);
             else if (request.DecidedAt is DateTimeOffset decided)
@@ -68,7 +69,7 @@ internal sealed partial class DemoStore
 
     private void MarkLeaveNoticeRead(DemoAccount actor, Guid id)
     {
-        bool admin = actor.Role == DemoRole.Admin;
+        bool admin = actor.Can(P.ApproveLeave);
         var row = LeaveRequestsFor(actor).FirstOrDefault(item => item.Request.Id == id
             && (admin ? !item.Request.AdminRead : item.Request.DecidedAt.HasValue && !item.Request.MemberRead));
         if (row is null)

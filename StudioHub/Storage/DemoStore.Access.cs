@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace StudioHub;
 
-internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false);
+internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false, bool MustChangePassword = false);
 internal sealed record TeamLeader(string PersonId, string[] MemberIds);
 internal sealed record TeamAccess(MemberAccess[] Members, TeamLeader[] Leaders);
 
@@ -37,16 +37,23 @@ internal sealed partial class DemoStore
             "8exCULRc3VbfZj+xW8MMOA==", "STdbN2cfvb9T14CRO4RqLzaIqyorlfZ6sHUJ8sWuai8=")
     ];
 
-    internal IReadOnlyList<DemoAccount> Accounts => access.Members.Where(member => !member.Removed)
+    internal IReadOnlyList<DemoAccount> Accounts => AllAccounts.Where(account => !account.IsSuperAdmin).ToArray();
+    private IReadOnlyList<DemoAccount> AllAccounts => access.Members.Where(member => !member.Removed)
         .Select(member => member.Account).OrderBy(member => member.Name).ToArray();
 
     private void LoadAccess()
     {
         if (File.Exists(AccessPath))
         {
-            using var file = File.OpenRead(AccessPath);
-            access = JsonSerializer.Deserialize<TeamAccess>(file, JsonOptions)
+            access = JsonSerializer.Deserialize<TeamAccess>(File.ReadAllText(AccessPath), JsonOptions)
                 ?? throw new InvalidDataException("The account file is empty.");
+            if (access.Members.Any(m => m.Account.PersonId == DemoAccount.LegacyDeveloperId ||
+                m.Account.PersonId == DemoAccount.DeveloperId && m.Account.Role == DemoRole.Admin))
+            {
+                SaveAccess(access with { Members = access.Members.Select(m => m.Account.PersonId is DemoAccount.DeveloperId or DemoAccount.LegacyDeveloperId
+                    ? m with { Account = m.Account with { PersonId = DemoAccount.DeveloperId, Role = DemoRole.Developer, FinanceViewer = false } } : m).ToArray() });
+                Audit("Developer account separated from studio roles");
+            }
             return;
         }
 
@@ -58,6 +65,7 @@ internal sealed partial class DemoStore
     {
         WriteData(AccessPath, updated);
         access = updated;
+
     }
 
     private static byte[] HashPassword(string password, byte[] salt) =>
@@ -79,34 +87,63 @@ internal sealed partial class DemoStore
         var credential = member ?? InitialMembers[0];
         var digest = HashPassword(password, Convert.FromBase64String(credential.Salt));
         bool matches = CryptographicOperations.FixedTimeEquals(digest, Convert.FromBase64String(credential.PasswordHash));
-        return matches ? member?.Account : null;
+        var result = matches ? member?.Account : null;
+        Audit(result is null ? "Authentication failed" : "Authenticated", result?.PersonId);
+        return result;
     }
 
     private void RequireAccessAdmin(DemoAccount actor)
     {
-        if (actor.Role != DemoRole.Admin || !Accounts.Contains(actor))
-            throw new ArgumentException("Only an active admin can manage accounts and team leaders.");
+        if (!actor.Can(P.Agencies) || !Accounts.Contains(actor))
+            throw new ArgumentException("Agency management is unavailable.");
     }
 
     internal void AddAccount(DemoAccount actor, string name, string email, DemoRole role, string password)
     {
-        RequireAccessAdmin(actor);
+        RequireDeveloper(actor);
+        if (!Enum.IsDefined(role) || role == DemoRole.Developer) throw new ArgumentException("Select a studio role.");
         name = name.Trim();
         email = email.Trim();
         if (name.Length == 0 || !MailAddress.TryCreate(email, out var address) || address.Address != email)
             throw new ArgumentException("Enter a name and a valid email address.");
-        if (Accounts.Any(member => member.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
+        if (AllAccounts.Any(member => member.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("That email already has an account.");
         if (role == DemoRole.Designer && Team.Any(person => string.Equals(person.DesignKey, name, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Use a distinct designer name so assignments stay with the correct person.");
         var credential = CreateCredential(new(email, name, role, $"person-{Guid.NewGuid():N}"), password);
         SaveAccess(access with { Members = [.. access.Members, credential] });
         LoadTeam();
+        Audit($"Account created for {name} ({role})", actor.PersonId, Changes(null, credential.Account));
+    }
+
+    internal void EditMember(DemoAccount actor, string id, string name, string email)
+    {
+        RequireDeveloper(actor);
+        ProtectDeveloper(id);
+        var member = Accounts.SingleOrDefault(item => item.PersonId == id)
+            ?? throw new ArgumentException("Select an active member.");
+        var profile = Team.Single(item => item.Id == id);
+        name = name.Trim();
+        email = email.Trim();
+        if (name.Length == 0 || !MailAddress.TryCreate(email, out var address) || address.Address != email)
+            throw new ArgumentException("Enter a name and a valid email address.");
+        if (AllAccounts.Any(item => item.PersonId != id && item.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("That email already has an account.");
+        // Keep the original designer key for assignments and historical submissions.
+        var updated = member with { Email = email };
+        var revised = profile with { Name = name, Contact = profile.Contact == member.Email ? email : profile.Contact };
+        var previous = access;
+        SaveAccess(access with { Members = access.Members.Select(item => item.Account == member
+            ? item with { Account = updated } : item).ToArray() });
+        try { SaveTeam(revised); }
+        catch { SaveAccess(previous); throw; }
+        Audit($"Member updated · {name}", actor.PersonId, [.. Changes(member, updated), .. Changes(profile, revised)]);
     }
 
     internal void RemoveAccount(DemoAccount actor, string id)
     {
-        RequireAccessAdmin(actor);
+        RequireDeveloper(actor);
+        ProtectDeveloper(id);
         if (actor.PersonId == id)
             throw new ArgumentException("You cannot delete the account you are signed in with.");
         if (Accounts.All(member => member.PersonId != id))
@@ -114,31 +151,39 @@ internal sealed partial class DemoStore
         var members = access.Members.Select(item => item.Account.PersonId == id ? item with { Removed = true, Salt = "", PasswordHash = "" } : item).ToArray();
         var leaders = access.Leaders.Where(leader => leader.PersonId != id)
             .Select(leader => leader with { MemberIds = leader.MemberIds.Where(member => member != id).ToArray() }).ToArray();
+        var details = Changes(Accounts.Single(member => member.PersonId == id), null);
+        var links = Changes(access.Leaders, leaders, "Leadership");
         SaveAccess(new(members, leaders));
+        Audit($"Account removed for {PersonName(id)}", actor.PersonId, [.. details, .. links]);
         LoadTeam();
     }
 
     internal void ResetPassword(DemoAccount actor, string id, string password)
     {
-        RequireAccessAdmin(actor);
+        RequireDeveloper(actor);
+        ProtectDeveloper(id);
         SavePassword(id, password);
+        Audit($"Password reset for {PersonName(id)}", actor.PersonId);
     }
 
     internal void ChangePassword(DemoAccount actor, string current, string replacement)
     {
         if (Authenticate(actor.Email, current) != actor)
             throw new ArgumentException("The current password is incorrect.");
+        if (actor.IsSuperAdmin && (replacement == current || replacement.Length < 12))
+            throw new ArgumentException("Choose a different password of at least 12 characters.");
         SavePassword(actor.PersonId, replacement);
+        Audit("Password changed", actor.PersonId);
     }
 
     private void SavePassword(string id, string password)
     {
-        var account = Accounts.FirstOrDefault(item => item.PersonId == id) ?? throw new ArgumentException("Select an active member.");
+        var account = AllAccounts.FirstOrDefault(item => item.PersonId == id) ?? throw new ArgumentException("Select an active member.");
         var credential = CreateCredential(account, password);
         SaveAccess(access with { Members = access.Members.Select(item => item.Account.PersonId == id ? credential : item).ToArray() });
     }
 
-    internal bool IsTeamLeader(DemoAccount actor) => actor.Role == DemoRole.Designer && Accounts.Contains(actor)
+    internal bool IsTeamLeader(DemoAccount actor) => actor.Can(P.RequestCheckups) && Accounts.Contains(actor)
         && access.Leaders.Any(leader => leader.PersonId == actor.PersonId);
 
     internal DemoAccount[] DirectReports(DemoAccount actor)
@@ -167,7 +212,7 @@ internal sealed partial class DemoStore
 
     internal void SetTeamLeader(DemoAccount actor, string id, IEnumerable<string>? reports)
     {
-        RequireAccessAdmin(actor);
+        RequireDeveloper(actor);
         if (Accounts.All(member => member.PersonId != id || member.Role != DemoRole.Designer))
             throw new ArgumentException("Choose an active designer as team leader.");
         var leaders = access.Leaders.Where(leader => leader.PersonId != id).ToArray();
@@ -193,6 +238,8 @@ internal sealed partial class DemoStore
             leaders = [.. leaders, new(id, members)];
         }
 
+        var changes = Changes(LeadershipFor(id), leaders.FirstOrDefault(leader => leader.PersonId == id));
         SaveAccess(access with { Leaders = leaders });
+        Audit($"Team leadership updated for {PersonName(id)}", actor.PersonId, changes);
     }
 }

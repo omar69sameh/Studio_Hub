@@ -9,23 +9,20 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
-    private IEnumerable<Project> AccessibleProjects() => account.Role switch
-    {
-        DemoRole.Admin or DemoRole.Accountant => store.Projects,
-        DemoRole.Creative or DemoRole.Reviewer => store.Projects.Where(p => DemoStore.CanOpenCreative(p, account)),
-        DemoRole.Designer => store.Projects.Where(p => p.IsDesignAvailableTo(account.Name)),
-        _ => []
-    };
+    private IEnumerable<Project> AccessibleProjects() => store.Projects.Where(project =>
+        account.Can(P.Projects) || account.Can(P.Finance) ||
+        account.Can(P.Work) && project.IsDesignAvailableTo(account.Name) ||
+        DemoStore.CanOpenCreative(project, account));
 
     private void RefreshPageActions(object page)
     {
         PageActions.Children.Clear();
         void Link(string label, Action action) => PageActions.Children.Add(HomeButton(label, action, "Quiet"));
-        if (page == HomeNav && account.Role == DemoRole.Accountant)
+        if (page == HomeNav && account.Can(P.FinanceReports))
             Link("Monthly reports", () => OpenMonthlyReports(this, new RoutedEventArgs()));
-        else if (page == UnassignedNav) Link("New project", () => OpenNewProject(this, new RoutedEventArgs()));
-        else if (page == TeamNav) Link("Capacity", () => CapacityNav.IsChecked = true);
-        else if (page == CapacityNav)
+        else if (page == UnassignedNav && account.Can(P.Intake)) Link("New project", () => OpenNewProject(this, new RoutedEventArgs()));
+        else if (page == TeamNav && account.Can(P.Capacity)) Link("Capacity", () => CapacityNav.IsChecked = true);
+        else if (page == CapacityNav && account.Can(P.AttendanceExport))
             Link("Monthly attendance", () => ExportAttendanceWorkbook(this, new RoutedEventArgs()));
         else if (page == AccountingNav)
             Link("Finance records", () => OpenFinanceRecords(this, new RoutedEventArgs()));
@@ -40,11 +37,11 @@ public partial class MainWindow
     private void LoadHome()
     {
         var today = DemoStore.CairoToday();
-        var admin = account.Role == DemoRole.Admin;
+        var admin = account.Can(P.Projects);
         HomeDate.Text = today.ToString("dddd, d MMMM", CultureInfo.InvariantCulture);
         var hour = DemoStore.InCairo(DateTimeOffset.UtcNow).Hour;
         var greeting = hour switch { < 12 => "morning", < 18 => "afternoon", _ => "evening" };
-        PageTitle.Text = $"Good {greeting}, {account.Name}";
+        PageTitle.Text = $"Good {greeting}, {SessionName.Text}";
         PriorityTitle.Text = admin ? "Needs your attention" : "Your priority";
         ActiveTitle.Text = admin ? "Active projects" : "Other assignments";
         Priorities.Children.Clear();
@@ -54,7 +51,7 @@ public partial class MainWindow
         var projects = AccessibleProjects().OrderBy(p => p.Due ?? DateOnly.MaxValue).ToArray();
         var active = projects.Where(p => p.DeliveredOn == null).ToArray();
         Project? featured = null;
-        if (account.Role == DemoRole.Accountant)
+        if (account.Can(P.Finance) && !account.Can(P.Projects))
         {
             PriorityTitle.Text = "Collections";
             ActiveTitle.Text = "Recent projects";
@@ -63,7 +60,7 @@ public partial class MainWindow
                 AddRow(Priorities, p.Title, $"{p.ClientLabel}  ·  {p.RemainingLabel} remaining", "Records",
                     () => OpenHomeProject(p.Id, true), "\uE8C7");
         }
-        else if (account.Role is DemoRole.Creative or DemoRole.Reviewer)
+        else if (account.Can(P.Creative) && !account.Can(P.Projects) && !account.Can(P.Work))
         {
             PriorityTitle.Text = account.Role == DemoRole.Reviewer ? "Ready for review" : "Needs your direction";
             ActiveTitle.Text = "Recent handoffs";
@@ -81,7 +78,7 @@ public partial class MainWindow
             LoadAdminPriorities(projects);
         else
         {
-            featured = active.OrderBy(p => p.FinalSubmissions?.LastOrDefault()?.Decision switch
+            featured = active.Where(p => account.Can(P.Work) && p.IsDesignAvailableTo(account.Name)).OrderBy(p => p.FinalSubmissions?.LastOrDefault()?.Decision switch
             {
                 ReviewDecision.ChangesRequested => 0,
                 _ when p.FinalSubmissions?.LastOrDefault() is { Decision: null } => 2,
@@ -100,7 +97,7 @@ public partial class MainWindow
                 _ => "No handoffs need your attention."
             }));
 
-        var agenda = account.Role is DemoRole.Admin or DemoRole.Accountant ? store.StudioAgenda(today, viewer: account) : store.MyDayFor(account, today);
+        var agenda = !account.Can(P.Agenda) ? [] : account.Can(P.StudioAgenda) ? store.StudioAgenda(today, viewer: account) : store.MyDayFor(account, today);
         var todaysItems = agenda.Where(i => i.Due == today).OrderBy(i => i.Time ?? TimeOnly.MaxValue).ToList();
         foreach (var item in todaysItems.Take(3))
         {
@@ -126,7 +123,7 @@ public partial class MainWindow
 
     private string HomeStatus(Project project) => account.Role switch
     {
-        DemoRole.Accountant => project.RemainingAmount.HasValue ? project.RemainingLabel : "Fee pending",
+        DemoRole.Accountant when account.Can(P.Finance) => project.RemainingAmount.HasValue ? project.RemainingLabel : "Fee pending",
         DemoRole.Creative or DemoRole.Reviewer => project.CreativeDirections?.LastOrDefault()?.Decision switch
         {
             ReviewDecision.Approved => "Approved",
@@ -201,7 +198,7 @@ public partial class MainWindow
         feature.Children.Add(cover);
         Priorities.Children.Add(feature);
         var actions = new WrapPanel();
-        actions.Children.Add(HomeButton(latest is { Decision: null } ? "View submission" : "Submit work",
+        if (account.Can(P.Deliver)) actions.Children.Add(HomeButton(latest is { Decision: null } ? "View submission" : "Submit work",
             () => OpenHomeProject(p.Id, section: DesignerFinalPanel), "Primary"));
         actions.Children.Add(HomeButton("Open brief", () => OpenHomeProject(p.Id, section: DesignerDetail), "Quiet"));
         actions.Children.Add(HomeButton("Ask AI", () => OpenHomeProject(p.Id, section: DesignerBriefChatPanel), "Quiet"));
@@ -282,7 +279,7 @@ public partial class MainWindow
     {
         var project = AccessibleProjects().FirstOrDefault(p => p.Id == id);
         if (project == null) return;
-        if (account.Role == DemoRole.Accountant)
+        if (account.Can(P.Finance) && !account.Can(P.Projects))
         {
             AccountingNav.IsChecked = true;
             AccountingMonthBox.SelectedItem = StartOfMonth(project.Received);
@@ -290,7 +287,7 @@ public partial class MainWindow
             if (next && AccountingGrid.SelectedItem is Project current && current.Id == id) OpenFinanceRecords(this, new RoutedEventArgs());
             return;
         }
-        if (account.Role is DemoRole.Creative or DemoRole.Reviewer)
+        if (account.Can(P.Creative) && !account.Can(P.Projects) && (!account.Can(P.Work) || !project.IsDesignAvailableTo(account.Name)))
         {
             CreativeNav.IsChecked = true;
             LoadCreativeWorkspace(id);
@@ -300,7 +297,7 @@ public partial class MainWindow
                 Dispatcher.BeginInvoke(new Action(() => OpenCreativeDraft(this, new RoutedEventArgs())));
             return;
         }
-        if (account.Role == DemoRole.Designer)
+        if (!account.Can(P.Projects) && account.Can(P.Work) && project.IsDesignAvailableTo(account.Name))
         {
             TryAction(() => OpenDesignerProject(id, null, null, false));
             if (section == DesignerBriefChatPanel) DesignerBriefChatPanel.IsExpanded = true;
@@ -317,9 +314,9 @@ public partial class MainWindow
 
     private void ViewAllProjects(object sender, RoutedEventArgs e)
     {
-        if (account.Role == DemoRole.Admin) ProjectsNav.IsChecked = true;
-        else if (account.Role == DemoRole.Designer) DesignerNav.IsChecked = true;
-        else if (account.Role == DemoRole.Accountant) AccountingNav.IsChecked = true;
+        if (account.Can(P.Projects)) ProjectsNav.IsChecked = true;
+        else if (account.Can(P.Work)) DesignerNav.IsChecked = true;
+        else if (account.Can(P.Finance) && !account.Can(P.Projects)) AccountingNav.IsChecked = true;
         else CreativeNav.IsChecked = true;
     }
 

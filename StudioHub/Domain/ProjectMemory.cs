@@ -48,7 +48,7 @@ public sealed record BriefVersion(
 {
     public string StatusLabel => Status.ToString();
     public string AuthorName => DemoAccount.PersonName(AuthorId);
-    public string TimestampLabel => DemoStore.InCairo(CreatedAt).ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+    public string TimestampLabel => DemoStore.InCairo(CreatedAt).ToString("dd MMM yyyy, h:mm tt", CultureInfo.InvariantCulture);
     public string Label => $"v{Version} · {StatusLabel} · {AuthorName} · {TimestampLabel}";
 }
 

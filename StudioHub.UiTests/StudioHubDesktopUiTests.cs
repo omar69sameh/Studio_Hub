@@ -7,6 +7,98 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
+    public void DeveloperCanGrantAndRevokeIndividualPermissions()
+    {
+        using var session = new StudioHubAppSession(true, path =>
+        {
+            var dev = new DemoAccount("dev@example.com", "Developer", DemoRole.Developer, DemoAccount.DeveloperId);
+            var staff = new DemoAccount("staff@example.com", "Member", DemoRole.Designer, "staff");
+            var access = new TeamAccess([DemoStore.CreateCredential(dev, "private1234"),
+                DemoStore.CreateCredential(staff, "temporary1234")], []);
+            System.IO.File.WriteAllText(path + ".accounts.json", System.Text.Json.JsonSerializer.Serialize(access));
+        });
+        session.SignIn("dev@example.com", "private1234");
+        var main = session.WaitForWindow("Studio Hub — Developer");
+        main.FindFirstDescendant(cf => cf.ByName("Roles and permissions"))!.AsButton().Invoke();
+        var window = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Roles and permissions"), TimeSpan.FromSeconds(8)).Result!;
+        void Set(string group, string key, bool allow)
+        {
+            var header = window.FindFirstDescendant(cf => cf.ByAutomationId("Permissions" + group))!;
+            header.Patterns.ExpandCollapse.Pattern.Expand();
+            var box = Retry.WhileNull(() => window.FindFirstDescendant(cf => cf.ByAutomationId("Permission" + key)),
+                TimeSpan.FromSeconds(3)).Result!.AsCheckBox();
+            box.IsChecked = allow;
+            header.Patterns.ExpandCollapse.Pattern.Collapse();
+        }
+        Set("Projects", "Agencies", true);
+        Set("People", "Attendance", false);
+        window.FindFirstDescendant(cf => cf.ByName("Save"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileTrue(() => main.ModalWindows.Length > 0, TimeSpan.FromSeconds(5)).Success);
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("staff@example.com", "temporary1234");
+        var staffWindow = session.WaitForWindow("Studio Hub");
+        Assert.NotNull(staffWindow.FindFirstDescendant(cf => cf.ByAutomationId("AgenciesNav")));
+        Assert.True(staffWindow.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton"))?.Properties.IsOffscreen.ValueOrDefault ?? true);
+        Assert.Null(staffWindow.FindFirstDescendant(cf => cf.ByAutomationId("SystemNav")));
+    }
+
+    [Fact]
+    public void DeveloperSetsPrivatePasswordAndOpensOnlyDeveloperDashboard()
+    {
+        using var session = new StudioHubAppSession(true, path =>
+        {
+            var owner = new DemoAccount("owner@example.com", "Owner", DemoRole.Admin, DemoAccount.DeveloperId);
+            var admin = new DemoAccount("admin@example.com", "Manager", DemoRole.Admin, "admin");
+            var access = new TeamAccess([DemoStore.CreateCredential(owner, "temporary1234") with { MustChangePassword = true },
+                DemoStore.CreateCredential(admin, "test pass")], []);
+            System.IO.File.WriteAllText(path + ".accounts.json", System.Text.Json.JsonSerializer.Serialize(access));
+            using var store = new DemoStore(path);
+            store.BeginSession(admin);
+            store.SaveProfile(store.Team.Single() with { Name = "New manager" }, admin);
+            store.EndSession();
+        });
+        var login = session.WaitForWindow("Studio Hub — Sign in");
+        session.SignIn("owner@example.com", "temporary1234");
+        var prompt = Retry.WhileNull(() => login.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Secure your account"), TimeSpan.FromSeconds(8)).Result!;
+        foreach (var id in new[] { "OwnerPassword", "OwnerConfirmation" })
+        {
+            prompt.FindFirstDescendant(cf => cf.ByAutomationId(id))!.Focus();
+            FlaUI.Core.Input.Keyboard.Type("updatedpassword123");
+        }
+        prompt.FindFirstDescendant(cf => cf.ByName("Save and sign in"))!.AsButton().Invoke();
+        var main = session.WaitForWindow("Studio Hub — Developer");
+        var activity = main.FindFirstDescendant(cf => cf.ByAutomationId("ActivityGrid"))!;
+        var edited = activity.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.DataItem))
+            .Single(row => row.FindFirstDescendant(cf => cf.ByName("Profile updated · New manager")) != null);
+        edited.Patterns.SelectionItem.Pattern.Select();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("DetailsButton"))!.AsButton().Invoke();
+        var details = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Activity details"), TimeSpan.FromSeconds(8)).Result!;
+        Assert.NotNull(details.FindFirstDescendant(cf => cf.ByName("Manager")));
+        Assert.NotNull(details.FindFirstDescendant(cf => cf.ByName("New manager")));
+        details.Close();
+        foreach (var id in new[] { "AccountingNav", "HomeNew", "TeamNav", "IntakeNav", "ProjectsNav" })
+            Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId(id)));
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SystemNav"))!.AsButton().Invoke();
+        var tools = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
+            dialog.Title == "Developer tools"), TimeSpan.FromSeconds(8)).Result!;
+        Assert.NotNull(tools.FindFirstDescendant(cf => cf.ByName("Create backup")));
+        tools.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton"))!.AsRadioButton().Click();
+        Assert.NotNull(Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByName("Add member")), TimeSpan.FromSeconds(4)).Result);
+        foreach (string label in new[] { "Edit account", "Set leader & direct reports", "Reset password", "Delete member" })
+            Assert.NotNull(main.FindFirstDescendant(cf => cf.ByName(label)));
+        main.FindFirstDescendant(cf => cf.ByName("Add member"))!.AsButton().Invoke();
+        var add = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog => dialog.Title == "Add team member"), TimeSpan.FromSeconds(6)).Result!;
+        Assert.NotNull(add.FindFirstDescendant(cf => cf.ByAutomationId("NewMemberEmail")));
+        add.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.WaitForWindow("Studio Hub — Sign in");
+    }
+
+    [Fact]
     public void LeaderSendsDefaultRequestAndDesignerCanOpenSubmissionFromCheckups()
     {
         using var session = new StudioHubAppSession(true, path =>
@@ -42,12 +134,10 @@ public class StudioHubDesktopUiTests
         session.SignIn("rashidi@studiohub.example", "TDB_123@");
         var main = session.WaitForWindow("Studio Hub");
         main.FindFirstDescendant(cf => cf.ByAutomationId("TeamNav"))!.AsRadioButton().IsChecked = true;
-        main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton"))!.AsButton().Invoke();
-        var accounts = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
-            dialog.Title == "Accounts and leaders"), TimeSpan.FromSeconds(8)).Result!;
-        Assert.NotNull(accounts.FindFirstDescendant(cf => cf.ByName("Add member")));
-        Assert.NotNull(accounts.FindFirstDescendant(cf => cf.ByName("Set leader & direct reports")));
-        accounts.Close();
+        Assert.NotNull(main.FindFirstDescendant(cf => cf.ByName("Save changes")));
+        foreach (string label in new[] { "Add member", "Edit account", "Delete member", "Accounts & leaders", "Reset password" })
+            Assert.Null(main.FindFirstDescendant(cf => cf.ByName(label)));
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton")));
         main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
         session.SignIn("bassem@studiohub.example", "TDB_123@");
         main = session.WaitForWindow("Studio Hub");
@@ -56,6 +146,54 @@ public class StudioHubDesktopUiTests
         teamCheckups.AsButton().Invoke();
         Assert.NotNull(Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
             dialog.Title == "Team check-ups"), TimeSpan.FromSeconds(8)).Result);
+    }
+
+    [Fact]
+    public void MonthlyReviewsCanBeEditedFromBothReports()
+    {
+        using var session = new StudioHubAppSession(true, path =>
+        {
+            System.IO.File.WriteAllText(path, "[]");
+            using var store = new DemoStore(path);
+            var project = store.Create("Exhibit", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
+            store.Assign(project.Id, "Bassel", [], DemoStore.CairoToday().AddDays(2));
+        });
+        session.SignIn("ziad@studiohub.example", "TDB_123@");
+        var main = session.WaitForWindow("Studio Hub");
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav"))!.AsButton().Invoke();
+        Window Dialog(Window owner, string title) => Retry.WhileNull(() =>
+            owner.ModalWindows.FirstOrDefault(dialog => dialog.Title.StartsWith(title)), TimeSpan.FromSeconds(8)).Result!;
+        var report = Dialog(main, "Monthly reports");
+        Window OpenReview()
+        {
+            report.FindFirstDescendant(cf => cf.ByName("Feedback & notes"))!.AsButton().Invoke();
+            return Dialog(report, "Feedback and notes");
+        }
+        ComboBox Rating(Window window) => window.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.ComboBox))!.AsComboBox();
+        TextBox Notes(Window window) => window.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!.AsTextBox();
+        void SaveAndSwitch(Window window, int index)
+        {
+            window.FindFirstDescendant(cf => cf.ByName("Save changes"))!.AsButton().Invoke();
+            Assert.True(Retry.WhileTrue(() => report.ModalWindows.Length > 0, TimeSpan.FromSeconds(6)).Success);
+            var kind = Retry.WhileNull(() => report.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind")),
+                TimeSpan.FromSeconds(4)).Result!.AsComboBox();
+            kind.Select(index);
+        }
+        var first = OpenReview();
+        Rating(first).Select("Positive");
+        Notes(first).Text = "Agency notes";
+        SaveAndSwitch(first, 1);
+        var second = OpenReview();
+        Assert.Equal("Positive", Rating(second).SelectedItem!.Name);
+        Assert.Equal("", Notes(second).Text);
+        Rating(second).Select("Negative");
+        Notes(second).Text = "Designer notes";
+        SaveAndSwitch(second, 0);
+        var third = OpenReview();
+        Assert.Equal("Negative", Rating(third).SelectedItem!.Name);
+        Assert.Equal("Agency notes", Notes(third).Text);
+        third.Close();
+        report.Close();
     }
 
     [Fact]
@@ -94,12 +232,21 @@ public class StudioHubDesktopUiTests
         form.FindFirstDescendant(cf => cf.ByName("Save"))!.AsButton().Invoke();
         Assert.NotNull(Retry.WhileNull(() => agencies.FindFirstDescendant(cf => cf.ByName("New agency")),
             TimeSpan.FromSeconds(5)).Result);
+        agencies.FindFirstDescendant(cf => cf.ByName("Deal"))!.Patterns.SelectionItem.Pattern.Select();
+        var delete = agencies.FindFirstDescendant(cf => cf.ByName("Delete agency"))!.AsButton();
+        Assert.True(delete.IsEnabled);
+        delete.Invoke();
+        var confirmation = Dialog(agencies, "Delete agency");
+        confirmation.FindFirstDescendant(cf => cf.ByAutomationId("6"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileTrue(() => agencies.FindFirstDescendant(cf => cf.ByName("Deal")) != null,
+            TimeSpan.FromSeconds(5)).Success);
         agencies.Close();
 
         main.FindFirstDescendant(cf => cf.ByAutomationId("HomeNew"))!.AsButton().Invoke();
         var clients = main.FindFirstDescendant(cf => cf.ByAutomationId("ClientName"))!.AsComboBox();
         var names = clients.Items.Select(item => item.Name).ToArray();
-        foreach (string expected in new[] { "BigBuzz", "Target", "Cubes", "Deal", "TEB", "New agency" })
+        Assert.DoesNotContain("Deal", names);
+        foreach (string expected in new[] { "BigBuzz", "Target", "Cubes", "TEB", "New agency" })
             Assert.Contains(expected, names);
     }
 

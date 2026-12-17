@@ -57,6 +57,7 @@ internal sealed partial class DemoStore
     internal ProjectCheckup SubmitCheckup(string projectId, string designer, string notes, IReadOnlyList<CheckupSource> sources,
         int? revisesVersion, Guid? checkpointId, Guid? clientFeedbackId = null)
     {
+        RequireSession(P.SendCheckups);
         var project = Projects.FirstOrDefault(item => item.Id == projectId && item.IsDesignAvailableTo(designer)
             && (item.DeliveredOn is null || clientFeedbackId.HasValue))
             ?? throw new ArgumentException("Select a project assigned to you and open for revisions.");
@@ -114,6 +115,7 @@ internal sealed partial class DemoStore
 
     internal void DecideCheckup(string projectId, int version, ReviewDecision decision, string comments)
     {
+        RequireSession(P.ReviewCheckups);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         var checkups = project.Checkups ?? [];
         var selected = checkups.FirstOrDefault(checkup => checkup.Version == version)

@@ -7,7 +7,7 @@ public sealed record StudioMeeting(Guid Id, string Title, string Type, string Or
     DateOnly Day, TimeOnly Time, int Minutes, string Location, string Guests, string Agenda, bool Confirmed = false,
     bool Cancelled = false, string Notes = "", string Recap = "", string? PublishedMinutes = null, MeetingAction[]? Actions = null)
 {
-    public string Schedule => $"{Project.FormatDate(Day)} · {Time.ToString("HH:mm", CultureInfo.InvariantCulture)} Cairo";
+    public string Schedule => $"{Project.FormatDate(Day)} · {Time.ToString("h:mm tt", CultureInfo.InvariantCulture)} Cairo";
     public string Status => Cancelled ? "Cancelled" : Confirmed ? "Confirmed" : "Draft";
 }
 public sealed record MeetingRow(string ProjectId, string ProjectTitle, StudioMeeting Meeting)
@@ -24,13 +24,13 @@ internal sealed partial class DemoStore
             .Select(meeting => new MeetingRow(project.Id, project.Title, meeting)))
         .OrderBy(row => row.Meeting.Cancelled).ThenBy(row => row.Meeting.Day).ThenBy(row => row.Meeting.Time).ToArray();
 
-    private static bool CanOpenMeeting(StudioMeeting meeting, DemoAccount actor) => actor.Role == DemoRole.Admin
-        || meeting.Confirmed && (meeting.Attendees.Contains(actor.PersonId)
+    private static bool CanOpenMeeting(StudioMeeting meeting, DemoAccount actor) => actor.Can(P.ManageMeetings)
+        || actor.Can(P.Meetings) && meeting.Confirmed && (meeting.Attendees.Contains(actor.PersonId)
             || meeting.Actions?.Any(action => action.OwnerId == actor.PersonId) == true);
 
     internal StudioMeeting SaveMeeting(DemoAccount admin, string projectId, StudioMeeting input, bool confirm)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.ManageMeetings);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Choose a project.");
         var previous = project.Meetings?.FirstOrDefault(meeting => meeting.Id == input.Id);
         if (previous is { Cancelled: true })
@@ -53,7 +53,7 @@ internal sealed partial class DemoStore
 
     internal void CancelMeeting(DemoAccount admin, string projectId, Guid id)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.ManageMeetings);
         var (project, meeting) = FindMeeting(projectId, id);
         if (meeting.Cancelled)
             return;
@@ -63,7 +63,7 @@ internal sealed partial class DemoStore
 
     internal void SaveMeetingMinutes(DemoAccount admin, string projectId, Guid id, string notes, string recap, bool confirm)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.ManageMeetings);
         var (project, meeting) = FindMeeting(projectId, id);
         if (!meeting.Confirmed || meeting.Cancelled)
             throw new ArgumentException("Confirm the meeting before saving minutes.");
@@ -75,7 +75,7 @@ internal sealed partial class DemoStore
 
     internal void AddMeetingAction(DemoAccount admin, string projectId, Guid id, string title, string ownerId, DateOnly due)
     {
-        RequireTeamAdmin(admin);
+        admin.Require(P.ManageMeetings);
         var (project, meeting) = FindMeeting(projectId, id);
         if (meeting.Cancelled || string.IsNullOrWhiteSpace(meeting.PublishedMinutes))
             throw new ArgumentException("Confirm the minutes before assigning an action.");
@@ -90,7 +90,7 @@ internal sealed partial class DemoStore
     {
         var (project, meeting) = FindMeeting(projectId, id);
         var action = meeting.Actions?.FirstOrDefault(item => item.Id == actionId);
-        if (meeting.Cancelled || action is null || (actor.Role != DemoRole.Admin && actor.PersonId != action.OwnerId))
+        if (meeting.Cancelled || action is null || (!actor.Can(P.ManageMeetings) && actor.PersonId != action.OwnerId))
             throw new ArgumentException("This action is unavailable.");
         SaveMeetingRecord(project, meeting with { Actions = meeting.Actions!.Select(item =>
             item.Id == actionId ? item with { Done = true } : item).ToArray() }, []);

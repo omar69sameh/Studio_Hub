@@ -475,7 +475,7 @@ public partial class MainWindow
         if (project?.Analysis is not BriefAnalysis analysis)
             return;
         new BriefAnalysisWindow(analysis, project.Brief, project.Attachments,
-            account.Role == DemoRole.Admin ? (previous, updated) =>
+            account.Can(P.Brief) ? (previous, updated) =>
             {
                 store.ConfirmBriefAnalysisDates(project.Id, previous, updated);
                 if (projectSummaryDrafts.TryGetValue(project.Id, out var draft) && ReferenceEquals(draft.Analysis, previous))

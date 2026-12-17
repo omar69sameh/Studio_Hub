@@ -12,7 +12,7 @@ public partial class MainWindow
     private void LoadLeaveRequests(Guid? selectedId = null)
     {
         var requests = store.LeaveRequestsFor(account);
-        var isAdmin = account.Role == DemoRole.Admin;
+        var isAdmin = account.Can(P.ApproveLeave);
         LeaveRequestForm.Visibility = VisibleWhen(!isAdmin && store.Team.Any(person => person.Id == account.PersonId && person.Active));
         LeaveQueueTitle.Text = isAdmin ? "Team requests" : "My requests";
         LeaveRequestsGrid.ItemsSource = requests;
@@ -66,7 +66,7 @@ public partial class MainWindow
     {
         var request = (LeaveRequestsGrid.SelectedItem as LeaveRequestRow)?.Request;
         LeaveRequestDetails.Visibility = VisibleWhen(request is not null);
-        LeaveReviewActions.Visibility = VisibleWhen(account.Role == DemoRole.Admin && request is { DecidedAt: null });
+        LeaveReviewActions.Visibility = VisibleWhen(account.Can(P.ApproveLeave) && request is { DecidedAt: null });
         LeaveDecisionNote.Clear();
         DownloadEvidenceButton.Visibility = VisibleWhen(request?.Evidence is not null);
         if (request is null)

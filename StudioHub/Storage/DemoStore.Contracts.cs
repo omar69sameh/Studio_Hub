@@ -24,15 +24,16 @@ internal sealed partial class DemoStore
         }
     }
 
-    private void SaveContracts(AgencyContract[] updated)
+    private void SaveContracts(AgencyContract[] updated, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
     {
         WriteData(ContractsPath, updated);
+        Audit(ActionLabel(action), changes: Changes(Contracts, updated, "Contract"));
         contracts = updated;
     }
 
     private static void RequireContractAdmin(DemoAccount actor)
     {
-        if (actor.Role != DemoRole.Admin)
+        if (!actor.Can(P.Contracts))
             throw new ArgumentException("Only Admin can manage contracts.");
     }
 

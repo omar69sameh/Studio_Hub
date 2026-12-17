@@ -7,35 +7,56 @@ internal sealed partial class DemoStore
 {
     private static readonly string[] StarterAgencies = ["BigBuzz", "Target", "Cubes", "Deal", "TEB"];
     private string AgenciesPath => filePath + ".agencies.json";
-    private string[]? addedAgencies;
+    private sealed record AgencyDirectory(string[] Names);
+    private string[]? agencies;
 
-    private string[] AddedAgencies
+    private string[] ReadAgencies()
     {
-        get
-        {
-            if (addedAgencies is not null) return addedAgencies;
-            if (!File.Exists(AgenciesPath)) return addedAgencies = [];
-            using var file = File.OpenRead(AgenciesPath);
-            return addedAgencies = JsonSerializer.Deserialize<string[]>(file, JsonOptions) ?? [];
-        }
+        if (!File.Exists(AgenciesPath)) return StarterAgencies;
+        using var file = File.OpenRead(AgenciesPath);
+        using var document = JsonDocument.Parse(file);
+        var root = document.RootElement;
+        // Legacy files contained only additions to the default list.
+        if (root.ValueKind == JsonValueKind.Array)
+            return [.. StarterAgencies, .. (root.Deserialize<string[]>(JsonOptions) ?? [])];
+        return root.Deserialize<AgencyDirectory>(JsonOptions)?.Names
+            ?? throw new InvalidDataException("The agency list is missing.");
     }
 
-    internal string[] AgencyChoices() => StarterAgencies.Concat(AddedAgencies)
+    internal string[] AgencyChoices() => (agencies ??= ReadAgencies())
         .Select(CanonicalAgency)
         .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
 
     internal void AddAgency(DemoAccount actor, string name)
     {
-        if (actor.Role != DemoRole.Admin)
+        if (!actor.Can(P.Agencies))
             throw new ArgumentException("Only Admin can add an agency.");
         name = CanonicalAgency(name);
         if (name.Length == 0)
             throw new ArgumentException("Enter an agency name.");
         if (AgencyChoices().Contains(name, StringComparer.OrdinalIgnoreCase))
             throw new ArgumentException("This agency is already in the list.");
-        string[] updated = [.. AddedAgencies, name];
-        WriteData(AgenciesPath, updated);
-        addedAgencies = updated;
+        SaveAgencies([.. AgencyChoices(), name]);
+    }
+
+    internal void DeleteAgency(DemoAccount actor, string name)
+    {
+        RequireAccessAdmin(actor);
+        var current = AgencyChoices();
+        var updated = current.Where(item => !item.Equals(CanonicalAgency(name), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (updated.Length == current.Length)
+            throw new ArgumentException("Select an agency.");
+        SaveAgencies(updated);
+    }
+
+    private void SaveAgencies(string[] updated, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
+    {
+        WriteData(AgenciesPath, new AgencyDirectory(updated));
+        var previous = AgencyChoices();
+        var added = updated.Except(previous).SingleOrDefault();
+        var deleted = previous.Except(updated).SingleOrDefault();
+        agencies = updated;
+        Audit($"{ActionLabel(action)} · {added ?? deleted}", changes: [new("Agency", deleted, added)]);
     }
 
     private static string CanonicalAgency(string name)
@@ -48,7 +69,7 @@ internal sealed partial class DemoStore
 
     private Project ApplyAgencyRouting(Project project, string actorId)
     {
-        if (project.Client is not ("Cubes" or "TEB"))
+        if (project.Client is not ("Cubes" or "TEB") || !AgencyChoices().Contains(project.Client))
             return project;
 
         var preferred = AdviserRules.FirstOrDefault(rule => rule.Enabled && !rule.FreelanceOnly &&
