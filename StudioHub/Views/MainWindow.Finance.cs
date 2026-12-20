@@ -1,3 +1,4 @@
+using static StudioHub.WorkspaceDialogs;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -17,7 +18,7 @@ public partial class MainWindow
             throw new ArgumentException("Select an Accounting project.");
         string id = selected.Id;
         Project Project() => store.Projects.First(project => project.Id == id);
-        var window = WorkspaceWindow($"Finance records · {id}", 900, 595);
+        var window = DialogWindow(this, $"Finance records · {id}", 900, 595);
         var panel = new StackPanel { Margin = new Thickness(20) };
         window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Children.Add(new TextBlock { Text = selected.Title, Style = (Style)FindResource("SectionTitle"), TextWrapping = TextWrapping.Wrap });
@@ -40,12 +41,31 @@ public partial class MainWindow
         var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(notice);
 
+        var feeAction = WorkspaceButton("Set agreed fee…");
+        feeAction.SetResourceReference(BackgroundProperty, "LinkMint");
+        feeAction.Click += (_, _) =>
+        {
+            var selectedProject = Project();
+            WorkspaceForm(window, "Agreed fee", panel =>
+            {
+                var currency = FormCurrency(panel, selectedProject);
+                var amount = FormText(panel, "Total fee", selectedProject.EffectiveFee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "");
+                return () => store.UpdateAccounting(selectedProject.Id,
+                    ReadAmount(amount.Text, "fee") ?? throw new ArgumentException("Enter the agreed fee."), currency.Text,
+                    selectedProject.Finance == null ? selectedProject.PaidAmount : null);
+            });
+            Refresh();
+        };
+        actions.Children.Add(feeAction);
+
         void Refresh()
         {
             var project = Project();
+            feeAction.Visibility = VisibleWhen(account.Can(P.Fees) && project.CanSetAgreedFee);
+            feeAction.Content = project.EffectiveFee == null ? "Set agreed fee…" : "Edit agreed fee…";
             string currency = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
             decimal opening = project.Finance?.OpeningPaid ?? project.PaidAmount ?? 0m;
-            balance.Text = $"{project.Title}\n{currency}  ·  Fee {project.FeeLabel}  ·  Paid {project.PaidLabel}  ·  Credits {project.EffectiveCredits:N2}  ·  Balance {project.RemainingLabel}\nUndated opening payment {opening:N2}";
+            balance.Text = $"{project.Title}\n{currency}  ·  Fee {project.FeeLabel}  ·  Paid {project.PaidLabel}  ·  Credits {project.EffectiveCredits:N2}  ·  Balance {(project.EffectiveFee == null ? "unknown · fee missing" : project.RemainingLabel)}\nUndated opening payment {opening:N2}";
             grid.ItemsSource = FinanceRows(project);
         }
 
@@ -205,6 +225,8 @@ public partial class MainWindow
 
     private void EditTransaction(Window owner, Project project) => WorkspaceForm(owner, "Record transaction", panel =>
     {
+        if (project.EffectiveFee == null)
+            panel.Children.Add(new TextBlock { Text = "You can record a payment now. Set the agreed fee in Finance records to see the balance.", TextWrapping = TextWrapping.Wrap });
         var kind = FormSelect(panel, "Type", Enum.GetValues<FinanceEntryKind>());
         var date = FormDate(panel, "Transaction date", DemoStore.CairoToday());
         var currency = FormCurrency(panel, project);
@@ -226,52 +248,27 @@ public partial class MainWindow
         return input;
     }
 
-    private Window WorkspaceWindow(string title, double width, double height, Window? owner = null) =>
-        DialogWindow(owner ?? this, title, width, height);
-
-    internal static Window DialogWindow(Window owner, string title, double width, double height) =>
-        new() { Title = title, Owner = owner, Width = width, Height = height, Background = (System.Windows.Media.Brush)owner.FindResource("Paper"), MinWidth = Math.Min(width, 450),
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontSize = 14, FontFamily = owner.FontFamily };
-
-    internal static void WorkspaceForm(Window owner, string title, Func<StackPanel, Action> configure)
+    private void ToggleExtraColumns(object sender, RoutedEventArgs e)
     {
-        var window = DialogWindow(owner, title, 540, 630);
-        var panel = new StackPanel { Margin = new Thickness(20) };
-        window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        panel.Children.Add(new TextBlock { Text = title, Style = (Style)owner.FindResource("SectionTitle") });
-        var save = configure(panel);
-        var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-        panel.Children.Add(feedback);
-        var button = WorkspaceButton("Save");
-        button.Style = (Style)owner.FindResource("Primary");
-        panel.Children.Add(button);
-        button.Click += (_, _) =>
-        {
-            try { save(); window.DialogResult = true; }
-            catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
-            { feedback.Text = error.Message; }
-        };
-        window.ShowDialog();
+        var visibility = VisibleWhen(((CheckBox)sender).IsChecked == true);
+        if (sender is not CheckBox { Tag: DataGrid grid }) return;
+        foreach (var column in grid.Columns.Skip(6))
+            column.Visibility = visibility;
     }
 
-    internal static Button WorkspaceButton(string label) =>
-        new() { Content = label, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
-
-    internal static T FormField<T>(Panel panel, string label, T field) where T : Control
+    private void DownloadInvoicePdf(object sender, System.Windows.RoutedEventArgs e) => TryAction(() =>
     {
-        panel.Children.Add(new Label { Content = label, Target = field, Margin = new Thickness(0, 8, 0, 0) });
-        panel.Children.Add(field);
-        return field;
-    }
-
-    internal static ComboBox FormSelect<T>(Panel panel, string label, IEnumerable<T> choices) =>
-        FormField(panel, label, new ComboBox { ItemsSource = choices.ToArray(), SelectedIndex = 0 });
-    private static CalendarDatePicker FormDate(Panel panel, string label, DateOnly? day = null) =>
-        FormField(panel, label, new CalendarDatePicker { Date = day });
-    private static DateOnly RequiredDate(CalendarDatePicker picker) => picker.Date ?? throw new ArgumentException("Choose a date.");
-    internal static TextBox FormText(Panel panel, string label, string value = "", double height = 0) =>
-        FormField(panel, label, new TextBox { Text = value, Height = height > 0 ? height : double.NaN,
-            AcceptsReturn = height > 0, TextWrapping = height > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap });
+        if (!account.Can(P.FinanceExport) || AccountingGrid.SelectedItem is not Project selected)
+            throw new ArgumentException("Select a project in Accounting.");
+        if (selected.Finance is null && (FeeBox.Text != (selected.Fee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
+            PaidBox.Text != (selected.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
+            CurrencyBox.Text != selected.EffectiveCurrency))
+            throw new ArgumentException("Save the opening figures before downloading the invoice.");
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = $"Invoice-{selected.Id}.pdf", Filter = "PDF invoice (*.pdf)|*.pdf" };
+        if (dialog.ShowDialog(this) != true) return "";
+        InvoicePdf.Export(selected, dialog.FileName);
+        return $"Saved {dialog.SafeFileName}.";
+    });
 
     private static Func<BriefAttachment?> FormAttachment(Window owner, Panel panel, string label, BriefAttachment? initial = null)
     {

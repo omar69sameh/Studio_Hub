@@ -23,6 +23,18 @@ public partial class MainWindow : Window
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
+        PreviewMouseDown += (_, _) =>
+        {
+            if (ProfilePanel.IsVisible && !ProfilePanel.IsMouseOver && !ProfileButton.IsMouseOver)
+                ProfilePanel.Visibility = Visibility.Collapsed;
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || !ProfilePanel.IsVisible) return;
+            ProfilePanel.Visibility = Visibility.Collapsed;
+            ProfileButton.Focus();
+            e.Handled = true;
+        };
         Closing += (_, e) => e.Cancel = packageOperationRunning;
         Closed += (_, _) =>
         {
@@ -32,9 +44,11 @@ public partial class MainWindow : Window
         };
         RefreshSessionName();
         ApplyPermissions();
+        ConfigureLayout();
+        Closed += (_, _) => reports?.Dispose();
         HomeNav.Visibility = Visibility.Visible;
         SearchButton.Visibility = VisibleWhen(account.Can(P.Projects) || account.Can(P.Work) ||
-            account.Can(P.Finance) || account.Can(P.Creative));
+            account.Can(P.Finance) || account.Can(P.Creative) || account.Can(P.AssignedFinalReview));
         InputBindings.Add(new KeyBinding(ApplicationCommands.Find, Key.K, ModifierKeys.Control));
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Find, SearchProjects,
             (_, args) => args.CanExecute = SearchButton.Visibility == Visibility.Visible));
@@ -46,7 +60,6 @@ public partial class MainWindow : Window
         AssignmentStep.Visibility = UnassignedNav.Visibility = VisibleWhen(account.Can(P.Assign));
         ProjectsNav.Visibility = VisibleWhen(account.Can(P.Projects));
         TeamNav.Visibility = VisibleWhen(account.Can(P.Team));
-        CapacityNav.Visibility = VisibleWhen(account.Can(P.Capacity));
         CreativeNav.Visibility = VisibleWhen(account.Can(P.Creative));
         DesignerNav.Visibility = VisibleWhen(account.Can(P.Work));
         MyCheckupsNav.Visibility = VisibleWhen(account.Can(P.Checkups));
@@ -115,8 +128,26 @@ public partial class MainWindow : Window
             {
                 DesignerStartup.Register(account);
                 int count = store.DownloadAssignments(account, DemoStore.DesignerRoot(account));
-                return count == 0 ? "" : $"Downloaded {count} project(s) to Studio Hub on your desktop.";
+                return count == 0 ? "" : $"Downloaded {count} project(s) to your desktop project folder.";
             });
+    }
+
+    private void ConfigureLayout()
+    {
+        // Keep standalone links in the main bar for roles without the parent page.
+        foreach (var (group, permission) in new[] { (ProjectLinks, P.Projects), (TeamLinks, P.Team), (CalendarLinks, P.Agenda) })
+        {
+            if (!account.Can(permission)) continue;
+            if (group == TeamLinks || group == CalendarLinks)
+            {
+                var link = group == TeamLinks ? LeaveRequestsNav : MeetingsNav;
+                link.Style = (Style)FindResource("ProjectLink");
+                link.SetResourceReference(BackgroundProperty, group == TeamLinks ? "LinkPeach" : "LinkLilac");
+            }
+            MainLinks.Children.Remove(group);
+            group.Margin = new Thickness(20, 5, 0, 0);
+            InlineProjectLinks.Children.Add(group);
+        }
     }
 
     private void Navigate(object sender, RoutedEventArgs e)
@@ -125,26 +156,27 @@ public partial class MainWindow : Window
             return;
 
         HomePage.Visibility = HomeDate.Visibility = VisibleWhen(sender == HomeNav);
+        BackToProjects.Visibility = Visibility.Collapsed;
+        PageHeading.Margin = new Thickness(0, 0, 8, 14);
         PageTitle.Visibility = Visibility.Visible;
+        HomeCheckpoint.Visibility = VisibleWhen(sender == HomeNav && (account.Can(P.ScheduleCheckups) || store.IsTeamLeader(account)));
         HomeNew.Visibility = VisibleWhen(sender == HomeNav && account.Can(P.Intake));
-        PageDescription.Visibility = VisibleWhen(sender != HomeNav);
+        PageDescription.Visibility = VisibleWhen(sender != HomeNav && sender != ReportsNav);
         ProjectLinks.Visibility = VisibleWhen(!account.Can(P.Projects) || sender == ProjectsNav ||
             sender == IntakeNav || sender == UnassignedNav || sender == CreativeNav);
-        TeamLinks.Visibility = VisibleWhen(!account.Can(P.Team) || sender == TeamNav ||
-            sender == CapacityNav || sender == LeaveRequestsNav);
-        CalendarLinks.Visibility = VisibleWhen(!account.Can(P.Agenda) || sender == MyDayNav || sender == MeetingsNav);
+        TeamLinks.Visibility = VisibleWhen(!account.Can(P.Team) || sender == TeamNav);
+        CalendarLinks.Visibility = VisibleWhen(!account.Can(P.Agenda) || sender == MyDayNav);
         IntakeAssignmentPage.Visibility = VisibleWhen(sender == IntakeNav);
         UnassignedPage.Visibility = VisibleWhen(sender == UnassignedNav);
         ProjectsPage.Visibility = VisibleWhen(sender == ProjectsNav);
         CreativePage.Visibility = VisibleWhen(sender == CreativeNav);
+        DesignerWorkspace.Visibility = VisibleWhen(sender == DesignerNav || sender == MyCheckupsNav);
         DesignerPage.Visibility = VisibleWhen(sender == DesignerNav);
         MyCheckupsPage.Visibility = VisibleWhen(sender == MyCheckupsNav);
         if (sender == MyCheckupsNav)
-            LoadMyCheckups();
-        else if (MyCheckupHost.Child is not null)
+            LoadMyCheckups(requestedCheckup);
+        else if (sender == DesignerNav)
         {
-            MyCheckupHost.Child = null;
-            ProjectCheckupHost.Child = DesignerCheckupPanel;
             DesignerCheckpointLabel.Visibility = DesignerCheckpointBox.Visibility = Visibility.Visible;
             SelectDesignerCheckup((DesignerGrid.SelectedItem as DesignerRow)?.Project);
         }
@@ -152,7 +184,7 @@ public partial class MainWindow : Window
         NotificationsPage.Visibility = VisibleWhen(sender == NotificationsNav);
         AccountingPage.Visibility = VisibleWhen(sender == AccountingNav);
         TeamPage.Visibility = VisibleWhen(sender == TeamNav);
-        CapacityPage.Visibility = VisibleWhen(sender == CapacityNav);
+        ReportsPage.Visibility = VisibleWhen(sender == ReportsNav);
         LeaveRequestsPage.Visibility = VisibleWhen(sender == LeaveRequestsNav);
         MeetingsPage.Visibility = VisibleWhen(sender == MeetingsNav);
         (PageTitle.Text, PageDescription.Text) = sender switch
@@ -160,30 +192,31 @@ public partial class MainWindow : Window
             var nav when nav == HomeNav => ($"Hello, {SessionName.Text}", ""),
             var nav when nav == IntakeNav => ("Intake & Assignment", "Save a brief, then assign a lead now or return to it later."),
             var nav when nav == UnassignedNav => ("Unassigned Projects", "Choose a saved project that is waiting for a lead."),
-            var nav when nav == ProjectsNav => ("Projects", "Select a project to view its details or open a review."),
+            var nav when nav == ProjectsNav => ("Projects", "Double-click a project row to see its details."),
             var nav when nav == CreativeNav => ("Creative handoffs", account.Role switch
             {
                 DemoRole.Creative => "Read the brief and send your direction for review.",
                 DemoRole.Reviewer => "Review the latest version and share your decision.",
                 _ => "Review creative direction before releasing design work."
             }),
-            var nav when nav == MyCheckupsNav => ("Check-ups", "Select a request to send files or view feedback."),
+            var nav when nav == MyCheckupsNav => ("Checkpoints", "Select a request to send files or view feedback."),
             var nav when nav == DesignerNav => ("My assignments", "View your briefs and submit final files for review."),
             var nav when nav == MyDayNav => account.Can(P.StudioAgenda)
-                ? ("Studio Agenda", "Filter studio deadlines, handoffs, check-ups, reviews, meetings, and actions.")
-                : ("My Day", "Open meetings, actions, check-ups, and deadlines."),
+                ? ("Studio Agenda", "Deadlines, reviews and meetings across the studio.")
+                : ("My Day", "Open meetings, actions, checkpoints, and deadlines."),
             var nav when nav == MeetingsNav => ("Meetings", "Review project meetings, minutes, and follow-up actions."),
             var nav when nav == NotificationsNav => ("Notifications", "Open project assignments, submissions, and review decisions."),
             var nav when nav == TeamNav => ("Team", "Manage profiles, availability and leave."),
             var nav when nav == LeaveRequestsNav => ("Days off", "View requests and supporting documents."),
-            var nav when nav == CapacityNav => ("Capacity", "Choose a period for capacity or select a person to see project history."),
-            _ => ("Accounting", "Review fees, payments, and balances by project intake month.")
+            var nav when nav == ReportsNav => ("Monthly reports", ""),
+            _ => ("Accounting", "Fees and balances by intake month. Double-click a project for its records.")
         };
         LocationLabel.Text = sender == HomeNav ? "Home" : sender switch
         {
             var n when n == IntakeNav || n == UnassignedNav || n == CreativeNav || n == ProjectsNav => "Projects",
-            var n when n == TeamNav || n == CapacityNav || n == LeaveRequestsNav => "People",
+            var n when n == TeamNav || n == LeaveRequestsNav => "People",
             var n when n == MeetingsNav || n == MyDayNav => "Calendar",
+            var n when n == ReportsNav => "Reports",
             var n when n == AccountingNav => "Finance",
             _ => "Inbox"
         };
@@ -198,12 +231,21 @@ public partial class MainWindow : Window
         PageScroll.ScrollToTop();
         UnreadPopup.Visibility = Visibility.Collapsed;
         StatusText.Text = "";
+        reports?.Dispose();
+        reports = null;
+        ReportsPage.Content = null;
+        if (sender == ReportsNav)
+            TryAction(() =>
+            {
+                reports = new MonthlyReports(this);
+                reports.Show();
+                return "";
+            });
         if (sender == CreativeNav)
             LoadCreativeWorkspace();
         if (sender == TeamNav)
             OpenTeam();
-        if (sender == CapacityNav)
-            OpenCapacity();
+
         if (sender == LeaveRequestsNav)
             LoadLeaveRequests();
         if (sender == MeetingsNav)
@@ -232,14 +274,31 @@ public partial class MainWindow : Window
 
     private void SignOut(object sender, RoutedEventArgs e) => signOut();
 
-    private void LoadNotifications(ReviewNotification? selected = null)
+    private void ToggleProfile(object sender, RoutedEventArgs e)
     {
-        var notices = store.NotificationsFor(account);
+        if (ProfilePanel.IsVisible)
+        {
+            ProfilePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        RefreshAttendanceStatus();
+        ProfilePanel.Visibility = Visibility.Visible;
+        ProfilePanel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
+    private void LoadNotifications(ReviewNotification? selected = null,
+        IReadOnlyList<ReviewNotification>? notices = null, bool announce = false)
+    {
+        notices ??= store.NotificationsFor(account);
         int corrections = store.PendingReviews(account).Length;
         DepartureNotice.Visibility = VisibleWhen(corrections > 0);
         DepartureNotice.Content = $"Review departure requests ({corrections})";
         int unread = notices.Count(notice => !notice.IsRead) + corrections;
-        NotificationsNav.Content = unread == 0 ? "Notifications" : $"Notifications ({unread})";
+        NotificationsNav.Content = unread == 0 ? "" : unread.ToString();
+        NotificationsNav.ToolTip = $"Notifications ({unread})";
+        System.Windows.Automation.AutomationProperties.SetName(NotificationsNav, (string)NotificationsNav.ToolTip);
+        if (announce || UnreadPopup.Visibility == Visibility.Visible)
+            ShowUnreadPopup(notices, announce);
         NotificationsGrid.ItemsSource = notices;
         NotificationsGrid.Visibility = VisibleWhen(notices.Count > 0);
         NotificationsEmpty.Visibility = VisibleWhen(notices.Count == 0 && corrections == 0);
@@ -282,14 +341,18 @@ public partial class MainWindow : Window
     {
         store.MarkNotificationRead(account, notice);
         LoadNotifications(notice);
+        if (notice.Kind == null && notice.NoticeId == null && notice.Version is int version && !account.Can(P.Projects) &&
+            store.Projects.FirstOrDefault(p => p.Id == notice.ProjectId) is Project final && store.CanDecideFinal(account, final))
+        {
+            ShowSubmission(final, version);
+            return "";
+        }
         if (notice.Kind == ProjectNoticeKind.FeesReady && account.Can(P.Finance))
         {
             var delivered = store.Projects.FirstOrDefault(project => project.Id == notice.ProjectId && project.DeliveredOn is not null);
             if (delivered is null)
                 return "This delivered project is unavailable.";
-            AccountingNav.IsChecked = true;
-            AccountingMonthBox.SelectedItem = StartOfMonth(delivered.Received);
-            LoadAccountingProjects(delivered.Id);
+            SelectAccountingProject(delivered);
             Dispatcher.BeginInvoke(new Action(() => AccountingEditor.BringIntoView()));
             return "";
         }
@@ -328,6 +391,7 @@ public partial class MainWindow : Window
         {
             ProjectsNav.IsChecked = true;
             RefreshAssignmentProjects(notice.ProjectId);
+            SetProjectFocus(true);
             if (notice.Kind == ProjectNoticeKind.CheckupSubmitted)
             {
                 AdminCheckupBox.SelectedItem = AdminCheckupBox.Items.OfType<ProjectCheckup>()
@@ -347,60 +411,21 @@ public partial class MainWindow : Window
                 || notice.Kind == ProjectNoticeKind.CheckupReviewed, notice.ClientFeedbackId);
         return "";
     }
-
-    private void AddOriginals(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Multiselect = true, Title = "Add original brief files" };
-        if (dialog.ShowDialog(this) != true)
-            return;
-
-        TryAction(() =>
-        {
-            AttachFiles(intakeAttachments, dialog.FileNames);
-            UpdateIntakeFiles();
-            return $"{dialog.FileNames.Length} original file(s) added.";
-        });
-    }
+    private void AddOriginals(object sender, RoutedEventArgs e) =>
+        PickAttachments("Add original brief files", () => intakeAttachments, UpdateIntakeFiles, "original");
 
     private void AddFolder(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Add a brief folder" };
-        if (dialog.ShowDialog(this) != true)
-            return;
-
-        TryAction(() => AttachFolder(dialog.FolderName));
+        if (PickFolder("Add a brief folder") is string path)
+            TryAction(() => AttachFolder(path));
     }
 
     private string AttachFolder(string folderPath)
     {
-        var attachment = BriefFolder.Archive(folderPath, RemainingAttachmentBytes(intakeAttachments));
-        intakeAttachments.Add(attachment);
+        var attachment = AddArchive(intakeAttachments, folderPath);
         UpdateIntakeFiles();
         return $"Added {attachment.Name}.";
     }
-
-    private static void AttachFiles(ObservableCollection<BriefAttachment> attachments, IEnumerable<string> paths)
-    {
-        var selected = new List<BriefAttachment>();
-        long remaining = RemainingAttachmentBytes(attachments);
-        foreach (string path in paths)
-        {
-            using var source = File.OpenRead(path);
-            if (source.Length > remaining)
-                throw new ArgumentException("The files exceed the remaining space in the 10 MB attachment limit.");
-
-            var bytes = new byte[(int)source.Length];
-            source.ReadExactly(bytes);
-            remaining -= bytes.Length;
-            selected.Add(new BriefAttachment(Path.GetFileName(path), bytes));
-        }
-
-        foreach (var file in selected)
-            attachments.Add(file);
-    }
-
-    private static long RemainingAttachmentBytes(IEnumerable<BriefAttachment> attachments) =>
-        DemoStore.AttachmentLimit - attachments.Sum(file => (long)file.Content.Length);
 
     private void RemoveSelectedOriginal(object sender, RoutedEventArgs e)
     {
@@ -466,6 +491,10 @@ public partial class MainWindow : Window
         LoadRoutingControls(project);
         LeadBox.ItemsSource = store.DesignChoices(project?.Lead is string lead ? [lead] : []);
         LeadBox.SelectedValue = project?.Lead;
+        ReviewerBox.ItemsSource = new[] { new DemoPerson("", "Admin team") }
+            .Concat(store.FinalReviewers.Select(a => new DemoPerson(a.PersonId, a.Name))).ToArray();
+        ReviewerBox.SelectedValue = project?.FinalReviewerId ?? "";
+        if (ReviewerBox.SelectedIndex < 0) ReviewerBox.SelectedIndex = 0;
         SetContributorChoices(project?.Contributors ?? []);
         AssignmentContributors.IsExpanded = project?.Contributors is { Length: > 0 };
         SetAssignmentDeadline(project?.Due, project?.SuggestedDeadline);
@@ -532,10 +561,10 @@ public partial class MainWindow : Window
         if (unconfirmedDeadline == date)
             throw new ArgumentException("Choose a date or select Use suggested date before saving the assignment.");
         var updated = store.Assign(project.Id, LeadBox.SelectedValue as string,
-            ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), date, currentAdvice?.Id, AdviserNoteBox.Text, actorId: account.PersonId);
+            ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), date, currentAdvice?.Id, AdviserNoteBox.Text, actorId: account.PersonId, reviewerId: ReviewerBox.SelectedValue as string);
         AdviserNoteBox.Clear();
         RefreshAssignmentProjects(updated.Id);
-        return updated.DesignReleased ? $"Assignment saved for {updated.Id}."
+        return updated.DesignReleased ? $"{updated.Id} assigned to {updated.Lead}. Final review by {store.ReviewerName(updated)}."
             : $"Design assignment saved for {updated.Id}. It will open for the designer after creative approval.";
     });
 
@@ -558,7 +587,7 @@ public partial class MainWindow : Window
         SetAnalysisButton(DesignerAnalysisButton, row?.Project.Analysis);
         ShowProjectUpdates(DesignerUpdatesPanel, DesignerUpdateFeed, row?.Project);
         LoadDesignerCreativeHandoff(row?.Project);
-        SelectDesignerCheckup(row?.Project);
+        if (MyCheckupsNav.IsChecked != true) SelectDesignerCheckup(row?.Project);
         SelectDesignerBriefChat(row?.Project);
         if (row is null)
         {
@@ -569,16 +598,20 @@ public partial class MainWindow : Window
         }
 
         var project = row.Project;
+        PaintCover(AssignmentCover, project, 360);
         DesignerDetailTitle.Text = project.Title;
         DesignerDetailMeta.Text = $"{project.Id}  ·  {project.ClientLabel}  ·  {project.Region}  ·  Due {project.DueLabel}";
+        DesignerCurrent.Text = CurrentSourceLabel(project);
+        DesignerBrief.Visibility = VisibleWhen(project.Brief != project.BriefSummary && !string.IsNullOrWhiteSpace(project.Brief));
         DesignerBrief.Text = string.IsNullOrEmpty(project.Brief) ? "See the original files for the brief." : project.Brief;
+        DesignerReviewer.Text = $"Final review by {store.ReviewerName(project)}";
         DesignerSummary.Text = project.BriefSummary ?? "";
         DesignerSummaryPanel.Visibility = VisibleWhen(DesignerSummary.Text.Length > 0);
         DesignerMissing.Text = $"Missing information: {project.MissingDetails}";
         DesignerMissing.Visibility = VisibleWhen(!string.IsNullOrEmpty(project.MissingDetails));
         DesignerTeam.Text = $"Lead: {project.LeadLabel}  ·  Contributors: {project.TeamLabel}";
         DesignerFiles.ItemsSource = project.Attachments;
-        DesignerFiles.SelectedIndex = project.Attachments.Length > 0 ? 0 : -1;
+        DesignerFiles.SelectedIndex = CurrentSourceIndex(project);
         DesignerFiles.Visibility = VisibleWhen(project.Attachments.Length > 0);
         ExportButton.Visibility = DesignerFiles.Visibility;
         NoOriginals.Visibility = VisibleWhen(project.Attachments.Length == 0);
@@ -595,8 +628,11 @@ public partial class MainWindow : Window
         UpdateFinalDraft();
     }
 
-    private void DesignerFileChanged(object sender, SelectionChangedEventArgs e) =>
+    private void DesignerFileChanged(object sender, SelectionChangedEventArgs e)
+    {
         ExportButton.IsEnabled = DesignerFiles.SelectedItem is BriefAttachment;
+        ShowTextExcerpt(DesignerFiles.SelectedItem as BriefAttachment, DesignerExcerpt);
+    }
 
     private void ExportOriginal(object sender, RoutedEventArgs e)
     {
@@ -628,19 +664,8 @@ public partial class MainWindow : Window
         return files;
     }
 
-    private void AddFinalFiles(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Multiselect = true, Title = "Add final files" };
-        if (dialog.ShowDialog(this) != true)
-            return;
-
-        TryAction(() =>
-        {
-            AttachFiles(GetFinalDraft(), dialog.FileNames);
-            UpdateFinalDraft();
-            return $"{dialog.FileNames.Length} final file(s) added.";
-        });
-    }
+    private void AddFinalFiles(object sender, RoutedEventArgs e) =>
+        PickAttachments("Add final files", GetFinalDraft, UpdateFinalDraft, "final");
 
     private void UseDesktopFinal(object sender, RoutedEventArgs e) => TryAction(() =>
     {
@@ -652,16 +677,13 @@ public partial class MainWindow : Window
 
     private void AddFinalFolder(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Add a final files folder" };
-        if (dialog.ShowDialog(this) == true)
-            TryAction(() => AttachFinalFolder(dialog.FolderName));
+        if (PickFolder("Add a final files folder") is string path)
+            TryAction(() => AttachFinalFolder(path));
     }
 
     private string AttachFinalFolder(string folderPath)
     {
-        var files = GetFinalDraft();
-        var attachment = BriefFolder.Archive(folderPath, RemainingAttachmentBytes(files));
-        files.Add(attachment);
+        var attachment = AddArchive(GetFinalDraft(), folderPath);
         UpdateFinalDraft();
         return $"Added {attachment.Name}.";
     }
@@ -690,7 +712,7 @@ public partial class MainWindow : Window
         var submission = store.SubmitFinal(row.Id, account.Name, GetFinalDraft());
         finalDrafts.Remove(row.Id);
         LoadDesignerProjects(row.Id);
-        return $"Version {submission.Version} submitted for admin review.";
+        return $"Version {submission.Version} sent to {store.ReviewerName(row.Project)} for review.";
     });
 
     private void RefreshAssignmentProjects(string? projectId = null)
@@ -704,9 +726,7 @@ public partial class MainWindow : Window
             ProjectAction.ReviewSchedule or ProjectAction.AssignCreative or ProjectAction.AssignDesign => 1,
             _ => 2
         }).ToArray();
-        ProjectsGrid.ItemsSource = projects;
-        ProjectsGrid.SelectedItem = projects.FirstOrDefault(project => project.Id == projectId) ?? projects.FirstOrDefault();
-        ProjectsTotals.Text = ProjectTotals(store.Projects);
+        UpdateCatalog(projects, projectId);
         var unassigned = store.Projects.Where(project => project.Lead is null).ToArray();
         UnassignedGrid.ItemsSource = unassigned;
         UnassignedGrid.SelectedItem = unassigned.FirstOrDefault(project => project.Id == projectId) ?? unassigned.FirstOrDefault();
@@ -724,7 +744,7 @@ public partial class MainWindow : Window
         LoadAdminUpdates(project);
         LoadAdminMemory(project);
         EditDeadlineButton.IsEnabled = project is not null;
-        AdminProjectWorkspace.Visibility = VisibleWhen(project is not null);
+        AdminProjectWorkspace.Visibility = VisibleWhen(project is not null && BackToProjects.Visibility == Visibility.Visible);
         SelectAdminCheckups(project);
         SelectAdminSchedule(project);
         SelectAdminClientFeedback(project);
@@ -748,7 +768,7 @@ public partial class MainWindow : Window
         AdminFinalFiles.ItemsSource = submission?.Files;
         AdminFinalFiles.SelectedIndex = submission is null ? -1 : 0;
         var project = ProjectsGrid.SelectedItem as Project;
-        bool canDecide = submission is { Decision: null } && submission.Version == project?.FinalSubmissions?.LastOrDefault()?.Version;
+        bool canDecide = account.Can(P.ReviewFinal) && store.CanReviewSubmission(account, project, submission);
         AdminCommentsBox.Clear();
         AdminDecisionActions.Visibility = VisibleWhen(canDecide);
         AdminSavedFeedback.Text = submission?.ReviewComment is string comment ? $"Review comments\n{comment}" : "";
@@ -772,8 +792,10 @@ public partial class MainWindow : Window
     {
         var project = ProjectsGrid.SelectedItem as Project ?? throw new ArgumentException("Select a project.");
         var submission = AdminVersionBox.SelectedItem as FinalSubmission ?? throw new ArgumentException("Select a submitted version.");
+        if (!account.Can(P.ReviewFinal) || !store.CanReviewSubmission(account, project, submission))
+            throw new ArgumentException("Select the latest submission awaiting your review.");
         store.DecideFinal(project.Id, submission.Version, decision, AdminCommentsBox.Text);
-        RefreshAssignmentProjects(project.Id);
+        RefreshAfterFinalReview(project);
         return decision == ReviewDecision.Approved
             ? $"Version {submission.Version} approved and delivery recorded."
             : $"Version {submission.Version} sent back to the designer.";
@@ -783,6 +805,15 @@ public partial class MainWindow : Window
         $"Initial deadline: {project.InitialDeadlineLabel}  ·  Submitted on: {project.SubmittedOnLabel}  ·  Delivered on: {project.DeliveredOnLabel}";
 
     private static DateOnly StartOfMonth(DateOnly date) => new(date.Year, date.Month, 1);
+
+    private void SelectAccountingProject(Project project)
+    {
+        AccountingNav.IsChecked = true;
+        AccountingMonthBox.SelectionChanged -= AccountingMonthChanged;
+        try { AccountingMonthBox.SelectedItem = StartOfMonth(project.Received); }
+        finally { AccountingMonthBox.SelectionChanged += AccountingMonthChanged; }
+        LoadAccountingProjects(project.Id);
+    }
 
     private void AccountingMonthChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -852,9 +883,11 @@ public partial class MainWindow : Window
         CurrencyBox.Text = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
         PaidBox.Text = project.Finance is null ? project.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "" :
             project.EffectivePaid.ToString("0.00", CultureInfo.InvariantCulture);
-        FeeBox.IsReadOnly = CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = !account.Can(P.Fees) || project.Finance is not null;
-        SaveAccountingButton.Visibility = VisibleWhen(account.Can(P.Fees) && project.Finance is null);
-        RemainingAmountText.Text = project.RemainingLabel;
+        FeeBox.IsReadOnly = !account.Can(P.Fees) || !project.CanSetAgreedFee;
+        CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = !account.Can(P.Fees) || project.Finance is not null;
+        SaveAccountingButton.Visibility = VisibleWhen(!FeeBox.IsReadOnly);
+        SaveAccountingButton.Content = project.Finance is null ? "_Save opening figures" : "_Save agreed fee";
+        RemainingAmountText.Text = project.EffectiveFee == null ? "Unknown · Enter the agreed fee" : project.RemainingLabel;
     }
 
     private void SaveAccounting(object sender, RoutedEventArgs e) => TryAction(() =>
@@ -862,7 +895,7 @@ public partial class MainWindow : Window
         var project = AccountingGrid.SelectedItem as Project ?? throw new ArgumentException("Select a project.");
         if (!account.Can(P.Fees)) throw new ArgumentException("Only Accounting can edit fees.");
         store.UpdateAccounting(project.Id, ReadAmount(FeeBox.Text, "total fee"), CurrencyBox.Text,
-            ReadAmount(PaidBox.Text, "paid amount"));
+            project.Finance == null ? ReadAmount(PaidBox.Text, "paid amount") : null);
         LoadAccountingProjects(project.Id);
         return $"Accounting details saved for {project.Id}.";
     });

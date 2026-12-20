@@ -6,8 +6,6 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
-    private CapacityAssignment[] capacityAssignments = [];
-    private bool refreshingCapacity;
     private bool loadingTeam;
 
     private void OpenTeam()
@@ -107,79 +105,4 @@ public partial class MainWindow
         LoadTeamLeave(store.Team.First(item => item.Id == person.Id));
         return "Leave removed.";
     });
-
-    private void OpenCapacity()
-    {
-        if (CapacityFrom.Date is null)
-        {
-            refreshingCapacity = true;
-            var month = StartOfMonth(DemoStore.CairoToday());
-            CapacityFrom.Date = month;
-            CapacityThrough.Date = month.AddMonths(1).AddDays(-1);
-            refreshingCapacity = false;
-        }
-        LoadCapacity();
-    }
-
-    private void CapacityPeriodChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!refreshingCapacity)
-            LoadCapacity();
-    }
-
-    private void LoadCapacity(CapacityAssignment? selected = null)
-    {
-        if (CapacityFrom.Date is not DateOnly from || CapacityThrough.Date is not DateOnly through)
-            return;
-        if (through < from)
-        {
-            CapacityOverview.Text = "Choose an end date on or after the start date.";
-            CapacityPeopleGrid.ItemsSource = null;
-            return;
-        }
-        selected ??= CapacityAssignmentsGrid.SelectedItem as CapacityAssignment;
-        var personId = (CapacityPeopleGrid.SelectedItem as CapacityMember)?.Profile.Id;
-        capacityAssignments = store.CapacityAssignments();
-        var people = store.Team.Where(person => (person.Roles & (TeamRole.Design | TeamRole.Creative)) != 0
-            || capacityAssignments.Any(row => row.PersonId == person.Id))
-            .Select(person => DemoStore.MeasureCapacity(person, capacityAssignments, from, through))
-            .OrderBy(member => !member.Profile.Active).ThenByDescending(member => member.ActiveProjects)
-            .ThenBy(member => member.Name).ToArray();
-        int projects = capacityAssignments.Select(row => row.ProjectId).Distinct().Count();
-        CapacityOverview.Text = $"{projects} distinct assigned projects in history. Leave uses the selected calendar dates.";
-        refreshingCapacity = true;
-        CapacityPeopleGrid.ItemsSource = people;
-        CapacityPeopleGrid.SelectedItem = people.FirstOrDefault(person => person.Profile.Id == personId) ?? people.FirstOrDefault();
-        refreshingCapacity = false;
-        LoadCapacityPerson(selected);
-    }
-
-    private void CapacityPersonChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!refreshingCapacity)
-            LoadCapacityPerson();
-    }
-
-    private void LoadCapacityPerson(CapacityAssignment? selected = null)
-    {
-        var person = CapacityPeopleGrid.SelectedItem as CapacityMember;
-        var rows = capacityAssignments.Where(row => row.PersonId == person?.Profile.Id)
-            .OrderByDescending(row => row.Active).ThenByDescending(row => row.AssignedOn).ThenBy(row => row.Title).ToArray();
-        CapacityPersonTitle.Text = person is null ? "" : $"{person.Profile.Name} · Project history";
-        CapacityPersonInfo.Text = person?.Roles ?? "";
-        CapacityAssignmentsGrid.ItemsSource = rows;
-        CapacityAssignmentsGrid.SelectedItem = rows.FirstOrDefault(row => selected is not null
-            && row.ProjectId == selected.ProjectId && row.PersonId == selected.PersonId
-            && row.Stage == selected.Stage && row.AssignedAt == selected.AssignedAt) ?? rows.FirstOrDefault();
-    }
-
-    private void CapacityAssignmentChanged(object sender, SelectionChangedEventArgs e)
-    {
-        var row = CapacityAssignmentsGrid.SelectedItem as CapacityAssignment;
-        CapacityAssignmentDetail.Visibility = VisibleWhen(row is not null);
-        CapacityAssignmentDates.Text = row is null ? "" :
-            $"{row.ProjectId} · {row.AssignmentRole} · Submitted {row.SubmittedLabel} · Creative handoff {row.HandoffLabel}"
-            + $" · Final delivered {row.DeliveredLabel}"
-            + (row.RemovedOn is DateOnly removed ? $" · Reassigned {Project.FormatDate(removed)}" : "");
-    }
 }

@@ -17,8 +17,8 @@ public partial class App : Application
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
-            MessageBox.Show($"Studio Hub could not open its local demo data.\n\n{error.Message}",
-                "Studio Hub", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Briefcase could not open its local demo data.\n\n{error.Message}",
+                "Briefcase", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
         }
@@ -30,7 +30,7 @@ public partial class App : Application
             {
                 try { store.DownloadAssignments(designer, DemoStore.DesignerRoot(designer)); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-                { MessageBox.Show(error.Message, "Studio Hub downloads"); }
+                { MessageBox.Show(error.Message, "Briefcase downloads"); }
             }
             Shutdown();
             return;

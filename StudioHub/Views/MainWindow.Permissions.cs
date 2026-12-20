@@ -16,9 +16,7 @@ public partial class MainWindow
             };
         }
 
-        AttendanceExportNav.Visibility = VisibleWhen(account.Can(P.AttendanceExport) && !account.Can(P.Team) && !account.Can(P.Finance) && !account.Can(P.Capacity));
-        Gate(P.ReviewFinal, OverviewApprove);
-        Gate(P.ReviewFinal, OverviewReturn);
+        AttendanceExportNav.Visibility = VisibleWhen(account.Can(P.AttendanceExport) && !account.Can(P.Team) && !account.Can(P.Finance));
         Gate(P.Intake, HomeNew);
         Gate(P.Agenda, GateOpenCalendar0);
         Gate(P.Intake, CreateProjectButton);
@@ -52,9 +50,8 @@ public partial class MainWindow
         Gate(P.Brief, SaveProjectSummaryButton);
         Gate(P.ConfirmBrief, ConfirmBriefVersionButton);
         Gate(P.Brief, ProposeBriefChangeButton);
+        Gate(P.Brief, ReplaceBriefButton);
         Gate(P.Memory, AddMemoryItemButton);
-        Gate(P.ReviewFinal, ApproveFinalButton);
-        Gate(P.ReviewFinal, SendBackFinalButton);
         Gate(P.ReviewCheckups, ApproveCheckupButton);
         Gate(P.ReviewCheckups, SendBackCheckupButton);
         Gate(P.ClientFeedback, OpenClientRevisionButton);
@@ -80,7 +77,7 @@ public partial class MainWindow
         Gate(P.ManageMeetings, AssignMeetingActionButton);
         Gate(P.ApproveLeave, ApproveLeaveButton);
         Gate(P.ApproveLeave, DeclineLeaveButton);
-        Gate(P.AttendanceExport, GateExportAttendanceWorkbook16);
+        GateExportAttendanceWorkbook16.Visibility = VisibleWhen(account.Can(P.AttendanceExport) && !account.Can(P.Team));
         Gate(P.FinanceExport, GateExportAccountingCsv17);
         Gate(P.FinanceExport, GateDownloadInvoicePdf18);
         Gate(P.Updates, PostUpdatePanel);

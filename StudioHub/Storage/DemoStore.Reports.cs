@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace StudioHub;
 
 public sealed record ProjectHold(DateOnly From, DateOnly Through, string Reason, string RecordedBy, DateTimeOffset RecordedAt);
-public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotations, Invoices, Collections, Balances, Contracts }
+public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotations, Invoices, Collections, Balances, Contracts, Outstanding, FinancialSummary }
 public sealed record MonthlyReportFilter(MonthlyReportKind Kind, DateOnly Month, DateOnly Cutoff,
     string PersonId = "", string Agency = "", string Region = "", string ProjectType = "", string Status = "");
 public sealed record MonthlyReportRow(string ProjectId, string[] Values, string GroupKey = "");
@@ -41,7 +41,8 @@ internal sealed partial class DemoStore
             kinds.AddRange([MonthlyReportKind.Pipeline, MonthlyReportKind.Team, MonthlyReportKind.Kpis, MonthlyReportKind.Contracts]);
         if (actor.Can(P.FinanceReports))
             kinds.AddRange([MonthlyReportKind.Intake, MonthlyReportKind.Delivery, MonthlyReportKind.Quotations,
-                MonthlyReportKind.Invoices, MonthlyReportKind.Collections, MonthlyReportKind.Balances]);
+                MonthlyReportKind.Invoices, MonthlyReportKind.Collections, MonthlyReportKind.Balances,
+                MonthlyReportKind.Outstanding, MonthlyReportKind.FinancialSummary]);
         return kinds.ToArray();
     }
 
@@ -298,6 +299,8 @@ internal sealed partial class DemoStore
 
     private static MonthlyReport FinanceReport(Project[] projects, MonthlyReportFilter filter)
     {
+        if (filter.Kind == MonthlyReportKind.FinancialSummary)
+            return FinancialSummary(projects, filter);
         var rows = projects.SelectMany(project => FinanceReportItems(project, filter)).ToArray();
         var totals = rows.GroupBy(row => (row.Currency, Kind: filter.Kind == MonthlyReportKind.Quotations ? row.Type : ""))
             .OrderBy(group => group.Key.Currency).ThenBy(group => group.Key.Kind).Select(group =>
@@ -314,6 +317,25 @@ internal sealed partial class DemoStore
                 "Credits reduce the balance and leave cash totals unchanged. Voids are recorded with their actual correction date."]);
     }
 
+    private static MonthlyReport FinancialSummary(Project[] projects, MonthlyReportFilter filter)
+    {
+        var rows = projects.Where(p => p.EffectiveCurrency != null).GroupBy(p => p.EffectiveCurrency!)
+            .OrderBy(g => g.Key).Select(group =>
+            {
+                FinanceReportItem[] Items(MonthlyReportKind kind) =>
+                    group.SelectMany(p => FinanceReportItems(p, filter with { Kind = kind })).ToArray();
+                var invoices = Items(MonthlyReportKind.Invoices);
+                var collections = Items(MonthlyReportKind.Collections);
+                var balances = Items(MonthlyReportKind.Balances);
+                return new MonthlyReportRow("", [group.Key, Money(invoices.Sum(r => r.Total)),
+                    Money(collections.Sum(r => r.Paid)), Money(collections.Sum(r => r.Credit)),
+                    Money(balances.Where(r => r.Balance > 0).Sum(r => r.Balance)),
+                    balances.Count(r => r.Total == null).ToString(CultureInfo.InvariantCulture)]);
+            }).ToArray();
+        return new(["Currency", "Invoiced", "Cash", "Credits", "Outstanding", "Missing fees"], rows, [],
+            ["Invoiced, cash and credits cover the selected period. Outstanding includes positive project balances through the cutoff. Projects with an unknown fee are counted separately."]);
+    }
+
     private static IEnumerable<FinanceReportItem> FinanceReportItems(Project project, MonthlyReportFilter filter)
     {
         var finance = project.Finance;
@@ -321,9 +343,10 @@ internal sealed partial class DemoStore
         string currency = project.EffectiveCurrency ?? "—";
         if ((filter.Kind == MonthlyReportKind.Intake && InPeriod(project.Received, filter)) ||
             (filter.Kind == MonthlyReportKind.Delivery && InPeriod(project.DeliveredOn, filter)) ||
-            (filter.Kind == MonthlyReportKind.Balances && project.EffectiveCurrency is not null))
+            (filter.Kind is MonthlyReportKind.Balances or MonthlyReportKind.Outstanding && project.EffectiveCurrency is not null))
         {
             var (fee, paid, credits) = project.FinanceTotalsThrough(cutoff);
+            if (filter.Kind == MonthlyReportKind.Outstanding && !(fee - paid - credits > 0)) yield break;
             decimal opening = finance?.OpeningPaid ?? project.PaidAmount ?? 0m;
             yield return new(project, filter.Kind == MonthlyReportKind.Delivery ? project.DeliveredOn : project.Received,
                 filter.Kind.ToString(), opening == 0m ? "" : $"Undated opening payment {Money(opening)}", currency, fee, paid, credits, fee - paid - credits,
@@ -386,7 +409,7 @@ internal sealed partial class DemoStore
             writer.WriteLine();
         }
         Write(report.Columns);
-        var numeric = new HashSet<string>(["Amount", "Cash", "Credits", "Balance", "Hold days", "Review cycles", "Elapsed days", "Active days"]);
+        var numeric = new HashSet<string>(["Invoiced", "Outstanding", "Missing fees", "Amount", "Cash", "Credits", "Balance", "Hold days", "Review cycles", "Elapsed days", "Active days"]);
         foreach (var row in report.Rows)
             writer.WriteLine(string.Join(",", row.Values.Select((value, index) =>
                 numeric.Contains(report.Columns[index]) && decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,

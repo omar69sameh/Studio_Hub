@@ -117,10 +117,4 @@ internal sealed partial class DemoStore
             changes: Changes(Team.FirstOrDefault(item => item.Id == saved.Id), saved));
         LoadTeam();
     }
-
-    private static void RequireTeamAdmin(DemoAccount actor)
-    {
-        if (actor.Role != DemoRole.Admin)
-            throw new ArgumentException("Only the admin can change team records or estimates.");
-    }
 }

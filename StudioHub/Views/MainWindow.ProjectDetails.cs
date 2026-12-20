@@ -1,4 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace StudioHub;
 
@@ -6,16 +9,33 @@ public partial class MainWindow
 {
     private void SetProjectFocus(bool focused)
     {
-        ProjectListHeader.Visibility = ProjectsGrid.Visibility = FocusButton.Visibility = VisibleWhen(!focused);
+        var list = ListMode.IsChecked == true;
+        ProjectListHeader.Visibility = BrowserTools.Visibility = VisibleWhen(!focused);
+        ProjectsGrid.Visibility = VisibleWhen(!focused && list);
+        ExtraColumns.Visibility = VisibleWhen(list);
+        GalleryCards.Visibility = VisibleWhen(!list);
+        AdminProjectWorkspace.Visibility = VisibleWhen(focused && ProjectsGrid.SelectedItem != null);
+        DrawGallery();
         BackToProjects.Visibility = VisibleWhen(focused);
-        PageTitle.Visibility = PageDescription.Visibility = VisibleWhen(!focused);
+        ProjectLinks.Visibility = VisibleWhen(!focused);
+        PageTitle.Visibility = VisibleWhen(!focused);
+        PageDescription.Visibility = VisibleWhen(!focused && list);
+        PageHeading.Margin = focused ? new Thickness(0, 0, 8, 4) : new Thickness(0, 0, 8, 14);
         PageScroll.ScrollToTop();
     }
 
-    private void FocusProject(object sender, RoutedEventArgs e)
+    private void ShowActivityTab(object sender, RoutedEventArgs e) => OpenAdminProjectTab(AdminUpdatesPanel);
+
+    private void OpenClickedProject(object sender, MouseButtonEventArgs e)
     {
-        if (ProjectsGrid.SelectedItem is Project)
-            SetProjectFocus(true);
+        if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(ProjectsGrid, source) is not DataGridRow { Item: Project project })
+            return;
+
+        e.Handled = true;
+        ProjectsGrid.SelectedItem = project;
+        ProjectDetailsSection.IsSelected = true;
+        SetProjectFocus(true);
     }
 
     private void BackToList(object sender, RoutedEventArgs e) => SetProjectFocus(false);
@@ -30,7 +50,7 @@ public partial class MainWindow
     {
         if (ProjectsGrid.SelectedItem is not Project project ||
             AdminVersionBox.SelectedItem is not FinalSubmission { Decision: null } version ||
-            version.Version != project.FinalSubmissions?.LastOrDefault()?.Version)
+            !account.Can(P.ReviewFinal) || !store.CanReviewSubmission(account, project, version))
             return;
         if (MessageBox.Show(this, $"Approve version {version.Version} of {project.Title} and record delivery?",
             "Approve final files", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
@@ -40,25 +60,39 @@ public partial class MainWindow
     private void LoadOverview(Project? project)
     {
         if (project == null) return;
-        ProjectMeta.Text = $"{project.ClientLabel}   ·   {project.Id}";
+        ProjectMeta.Text = $"{project.ClientLabel}   ·   {project.Region}   ·   {project.Id}";
         var latest = project.FinalSubmissions?.LastOrDefault();
+        PaintCover(ProjectCover, project, 1440);
+        ShowProgress(project);
         LatestSubmission.Visibility = VisibleWhen(latest != null);
         LatestSubmission.Text = latest == null ? "" :
             $"{latest.Designer} · {Project.FormatDate(latest.SubmittedOn)} · {latest.Files.Length} {(latest.Files.Length == 1 ? "file" : "files")}";
-        OverviewFiles.Visibility = VisibleWhen(NextAction(project) != ProjectAction.ReviewFinal &&
-            (latest != null || project.Attachments.Length > 0));
+        // With no submission, Open brief already takes the user to the source files.
+        OverviewFiles.Visibility = VisibleWhen(latest != null && NextAction(project) != ProjectAction.ReviewFinal);
         OverviewStatus.Text = project.FinalSubmissions?.LastOrDefault() is { } final
             ? $"Version {final.Version}   ·   {final.Status}" : project.Status;
         OverviewBrief.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) ? project.BriefSummary
             : string.IsNullOrWhiteSpace(project.Brief) ? "See the original files for the brief." : project.Brief;
         var contract = project.ContractId is Guid id ? store.Contracts.FirstOrDefault(item => item.Id == id) : null;
         var contractLabel = contract is null ? "" : contract.Archived ? $"\nContract    {contract.Name} (archived)" : $"\nContract    {contract.Name}";
-        OverviewDetails.Text = $"Lead designer    {project.LeadLabel}\nDeadline    {project.DueLabel}\nClient    {project.ClientLabel}\nRegion    {project.Region}{contractLabel}";
-        OriginalText.Text = project.Brief;
+        OverviewDeadline.Text = project.Due.HasValue ? $"Due {project.DueLabel}" : "No deadline";
+        DetailCheckpoint.Visibility = VisibleWhen(CanRequestFor(project));
+        OverviewLead.Text = project.LeadLabel;
+        OverviewReviewer.Text = store.ReviewerName(project);
+        OverviewBriefTitle.Text = project.CurrentBriefTitle;
+        OverviewDetails.Text = contractLabel.Trim();
+        OverviewDetails.Visibility = VisibleWhen(contract != null);
+        OverviewFeedback.Text = latest?.ReviewComment ?? "";
+        FeedbackStrip.Visibility = VisibleWhen(!string.IsNullOrWhiteSpace(OverviewFeedback.Text));
+        RecentUpdate.Text = project.Updates?.LastOrDefault()?.Title ?? "";
+        RecentUpdate.Visibility = VisibleWhen(RecentUpdate.Text.Length > 0);
+        CurrentSource.Text = CurrentSourceLabel(project);
+        OriginalText.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) && project.BriefSummary != project.Brief
+            ? $"{project.BriefSummary}\n\n{project.Brief}".Trim() : project.Brief;
         OriginalFiles.ItemsSource = project.Attachments;
-        OriginalFiles.SelectedIndex = project.Attachments.Length > 0 ? 0 : -1;
+        OriginalFiles.SelectedIndex = CurrentSourceIndex(project);
         OriginalFiles.Visibility = SaveOriginalButton.Visibility = VisibleWhen(project.Attachments.Length > 0);
-        if (project.Attachments.Length == 0 && string.IsNullOrWhiteSpace(project.Brief))
+        if (project.Attachments.Length == 0 && string.IsNullOrWhiteSpace(OriginalText.Text))
             OriginalText.Text = "No original files attached.";
     }
 
@@ -66,7 +100,7 @@ public partial class MainWindow
         OpenAdminProjectTab(AdminVersionBox.Items.Count > 0 ? AdminFinalSection : OriginalBriefTab);
 
     private void ViewProjectBrief(object sender, RoutedEventArgs e) =>
-        OpenAdminProjectTab(ProjectsGrid.SelectedItem is Project p && !string.IsNullOrWhiteSpace(p.BriefSummary)
+        OpenAdminProjectTab(ProjectsGrid.SelectedItem is Project p && p.Attachments.Length == 0 && !string.IsNullOrWhiteSpace(p.BriefSummary)
             ? ProjectSummaryPanel : OriginalBriefTab);
 
     private void SaveOriginalFile(object sender, RoutedEventArgs e)

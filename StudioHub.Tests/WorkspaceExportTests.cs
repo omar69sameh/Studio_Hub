@@ -46,7 +46,7 @@ public sealed class WorkspaceExportTests
                 using var archive = ZipFile.OpenRead(path);
                 var sheets = archive.Entries.Where(item => item.FullName.StartsWith("xl/worksheets/"))
                     .Select(item => { using var stream = item.Open(); return XElement.Load(stream); }).ToArray();
-                using var template = InvoicePdf.Template(filter.Kind + "-1");
+                using var template = ExportTemplates.Open(filter.Kind + "-1");
                 var original = XElement.Load(template);
                 var x = original.Name.Namespace;
                 var pattern = original.Element(x + "sheetData")!.Elements().Last();

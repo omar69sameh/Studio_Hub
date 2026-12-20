@@ -17,7 +17,7 @@ internal static class BriefSourcePreview
         var window = new Window
         {
             Title = title,
-            Owner = owner,
+            Owner = owner, FontFamily = owner.FontFamily, Background = owner.Background,
             Width = 880,
             Height = 700,
             MaxHeight = SystemParameters.WorkArea.Height,
@@ -33,14 +33,16 @@ internal static class BriefSourcePreview
         window.ShowDialog();
     }
 
-    private static BitmapImage LoadPicture(byte[] bytes)
+    internal static BitmapImage LoadPicture(byte[] bytes, int decodeWidth = 0)
     {
         using var stream = new MemoryStream(bytes, writable: false);
         var image = new BitmapImage();
         image.BeginInit();
+        image.DecodePixelWidth = decodeWidth;
         image.CacheOption = BitmapCacheOption.OnLoad;
         image.StreamSource = stream;
         image.EndInit();
+        image.Freeze();
         return image;
     }
 }

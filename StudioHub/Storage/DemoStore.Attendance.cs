@@ -38,11 +38,7 @@ public sealed record MonthlyAttendanceRow(
     TimeSpan TotalLate,
     TimeSpan TotalWorked,
     TimeSpan TotalOvertime,
-    int MissingExits)
-{
-    public double HoursLate => Math.Round(TotalLate.TotalHours, 2);
-    public string LateFormatted => $"{(int)TotalLate.TotalHours:00}:{TotalLate.Minutes:00}:{TotalLate.Seconds:00}";
-}
+    int MissingExits);
 
 internal sealed partial class DemoStore
 {

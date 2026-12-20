@@ -20,13 +20,8 @@ public sealed record ProjectCheckup(int Version, string Designer, DateOnly Submi
     Guid PackageId, string PackageName, DateOnly? ReviewedOn = null, ReviewDecision? Decision = null,
     string? ReviewComment = null, int? RevisesVersion = null, Guid? CheckpointId = null, Guid? ClientFeedbackId = null)
 {
-    public string Status => Decision switch
-    {
-        ReviewDecision.Approved => "Approved",
-        ReviewDecision.ChangesRequested => "Changes requested",
-        _ => ReviewedOn.HasValue ? "Reviewed" : "Pending review"
-    };
-    public string Label => $"{(ClientFeedbackId.HasValue ? "Client revision" : "Check-up")} {Version}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}";
+    public string Status => ReviewStatus.Label(Decision, ReviewedOn.HasValue ? "Reviewed" : "Pending review");
+    public string Label => $"{(ClientFeedbackId.HasValue ? "Client revision" : "Checkpoint")} {Version}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}";
 }
 
 internal sealed partial class DemoStore
@@ -64,23 +59,23 @@ internal sealed partial class DemoStore
         if (clientFeedbackId.HasValue && checkpointId.HasValue)
             throw new ArgumentException("Choose one checkpoint for the submission.");
         if (!clientFeedbackId.HasValue && !checkpointId.HasValue)
-            throw new ArgumentException("Open a check-up scheduled by the admin or a client feedback request.");
+            throw new ArgumentException("Open a checkpoint scheduled by the admin or a client feedback request.");
         if (sources.Count == 0)
-            throw new ArgumentException("Add source files or a folder before sending the check-up.");
+            throw new ArgumentException("Add source files or a folder before sending the checkpoint.");
 
         var history = project.Checkups ?? [];
         if (revisesVersion is int prior &&
             (!history.Any(item => item.Version == prior && item.Designer == designer && item.CheckpointId == checkpointId
                 && item.ClientFeedbackId == clientFeedbackId && item.Decision == ReviewDecision.ChangesRequested)
              || history.Any(item => item.RevisesVersion == prior)))
-            throw new ArgumentException("Select a returned check-up that has not already been revised.");
+            throw new ArgumentException("Select a returned checkpoint that has not already been revised.");
 
         ScheduledCheckup? checkpoint = null;
         if (checkpointId is Guid id)
         {
             checkpoint = project.Checkpoints?.FirstOrDefault(item => item.Id == id);
             if (checkpoint is null || !CheckpointOpen(project, checkpoint, designer))
-                throw new ArgumentException("This scheduled check-up is awaiting review or has already been approved.");
+                throw new ArgumentException("This scheduled checkpoint is awaiting review or has already been approved.");
             var latest = LatestCheckpointSubmission(project, id);
             if (latest?.Version != revisesVersion)
                 throw new ArgumentException("Select the latest returned submission before sending a revision.");
@@ -101,10 +96,10 @@ internal sealed partial class DemoStore
         {
             var now = DateTimeOffset.UtcNow;
             var checkup = new ProjectCheckup(version, designer, DateOnly.FromDateTime(InCairo(now).DateTime), notes.Trim(),
-                packageId, $"{project.Id}-{(feedback is null ? "Checkup" : "ClientRevision")}-{version}.zip",
+                packageId, $"{project.Id}-{(feedback is null ? "Checkpoint" : "ClientRevision")}-{version}.zip",
                 RevisesVersion: revisesVersion, CheckpointId: checkpointId, ClientFeedbackId: clientFeedbackId);
             string message = feedback is not null ? $"{designer} submitted revised files for {feedback.Title}."
-                : checkpoint is null ? $"{designer} sent check-up {version} for review."
+                : checkpoint is null ? $"{designer} sent checkpoint {version} for review."
                 : $"{designer} submitted {checkpoint.Title} for review.";
             var notice = new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.CheckupSubmitted, null,
                 message, now, Version: version, CheckpointId: checkpointId, ClientFeedbackId: clientFeedbackId);
@@ -119,12 +114,12 @@ internal sealed partial class DemoStore
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         var checkups = project.Checkups ?? [];
         var selected = checkups.FirstOrDefault(checkup => checkup.Version == version)
-            ?? throw new ArgumentException("Select a check-up to review.");
+            ?? throw new ArgumentException("Select a checkpoint to review.");
         if (selected.Decision is not null)
-            throw new ArgumentException("This check-up already has a decision.");
+            throw new ArgumentException("This checkpoint already has a decision.");
         comments = comments.Trim();
         if (decision == ReviewDecision.ChangesRequested && comments.Length == 0)
-            throw new ArgumentException("Enter comments before sending the check-up back.");
+            throw new ArgumentException("Enter comments before sending the checkpoint back.");
 
         var now = DateTimeOffset.UtcNow;
         var reviewed = selected with
@@ -134,7 +129,7 @@ internal sealed partial class DemoStore
             ReviewedOn = DateOnly.FromDateTime(InCairo(now).DateTime)
         };
         string result = decision == ReviewDecision.Approved ? "approved" : "sent back";
-        string label = selected.ClientFeedbackId.HasValue ? "Client revision" : "Check-up";
+        string label = selected.ClientFeedbackId.HasValue ? "Client revision" : "Checkpoint";
         var notice = new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.CheckupReviewed, selected.Designer,
             $"{label} {version} was {result}.", now, Version: version, Comments: reviewed.ReviewComment,
             CheckpointId: selected.CheckpointId, ClientFeedbackId: selected.ClientFeedbackId);

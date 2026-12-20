@@ -1,3 +1,4 @@
+using static StudioHub.WorkspaceDialogs;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -8,23 +9,8 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
-    private PasswordBox PasswordField(Panel panel, string label) =>
-        FormField(panel, label, new PasswordBox { MaxLength = 128, Padding = new Thickness(10, 8, 10, 8) });
-
     private void ChangeOwnPassword(object sender, RoutedEventArgs e) =>
-        WorkspaceForm(this, "Change password", panel =>
-        {
-            var current = PasswordField(panel, "Current password");
-            var replacement = PasswordField(panel, "New password");
-            var confirmation = PasswordField(panel, "Repeat new password");
-            return () =>
-            {
-                if (replacement.Password != confirmation.Password)
-                    throw new ArgumentException("The new passwords must match.");
-                store.ChangePassword(account, current.Password, replacement.Password);
-                StatusText.Text = "Password changed.";
-            };
-        });
+        ChangePasswordForm(this, store, account, () => StatusText.Text = "Password changed.");
 
     private void RefreshSessionName()
     {
@@ -32,60 +18,108 @@ public partial class MainWindow
         Initial.Text = SessionName.Text[..1];
     }
 
-    private sealed record TeamCheckupTarget(string MemberId, string ProjectId, string Label)
+    private bool CanRequestFor(Project p) => p.DeliveredOn == null && p.Lead != null &&
+        (account.Can(P.ScheduleCheckups) || store.DirectReports(account).Any(member => p.IsDesignAvailableTo(member.Name)));
+
+    private static string[] ClockOptions() => Enumerable.Range(0, 48).Select(i =>
+        new TimeOnly(i/2,i%2*30).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+
+    private static TimeOnly? ParseClock(string text)
     {
-        public override string ToString() => Label;
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return TimeOnly.TryParseExact(text.Trim(), ["h:mm tt","hh:mm tt","HH:mm","H:mm"],
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var value)
+            ? value : throw new ArgumentException("Enter a time like 4:30 PM.");
     }
 
-    private void OpenTeamCheckups(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void QuickCheckpoint(object sender, RoutedEventArgs e) =>
+        RequestCheckpoint(sender == DetailCheckpoint ? ProjectsGrid.SelectedItem as Project : HomeCheckpoint.Tag as Project);
+
+    private void OpenTeamCheckups(object sender, RoutedEventArgs e) => RequestCheckpoint(null, true);
+
+    private void RequestCheckpoint(Project? initial, bool history = false) => TryAction(() =>
     {
-        if (!store.IsTeamLeader(account))
-            throw new ArgumentException("Only a team leader can request team check-ups.");
-        var window = WorkspaceWindow("Team check-ups", 830, 600);
-        var layout = new DockPanel { Margin = new Thickness(20) };
-        window.Content = layout;
+        bool team = history || !account.Can(P.ScheduleCheckups);
+        if (team && !store.IsTeamLeader(account)) throw new ArgumentException("Team leader access required.");
+        var window = DialogWindow(this, history ? "Team checkpoints" : "Request checkpoint", history ? 800 : 560, history ? 690 : 565);
+        var layout = new DockPanel { Margin = new Thickness(16) };
+        window.Content = new ScrollViewer { Content = layout, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var reports = store.DirectReports(account);
-        var targets = reports.Where(member => store.CanSelectPerson(member.PersonId, TeamRole.Design))
-            .SelectMany(member => store.Projects.Where(project => project.DeliveredOn is null && project.IsDesignAvailableTo(member.Name))
-                .Select(project => new TeamCheckupTarget(member.PersonId, project.Id, $"{store.PersonName(member.PersonId)} · {project.Title} · {project.Id}")))
-            .OrderBy(target => target.Label).ToArray();
+        string[] Designers(Project p) => DemoStore.AssignedDesignNames(p).Distinct()
+            .Where(name => !team || reports.Any(m => m.Name == name && store.CanSelectPerson(m.PersonId, TeamRole.Design)
+                && p.IsDesignAvailableTo(name))).ToArray();
+        var targets = store.Projects.Where(p => p.DeliveredOn == null && Designers(p).Length > 0)
+            .OrderBy(p => p.Title).ToArray();
 
         var header = new StackPanel();
         var card = new Border { Style = (Style)FindResource("Card"), Child = header, Margin = new Thickness(0, 0, 0, 18) };
         DockPanel.SetDock(card, Dock.Top);
         layout.Children.Add(card);
-        header.Children.Add(new TextBlock { Text = "Request a check-up", Style = (Style)FindResource("SectionTitle") });
-        var fields = new DockPanel();
+        header.Children.Add(new TextBlock { Text = "Request a checkpoint", Style = (Style)FindResource("SectionTitle") });
+        var target = FormSelect(header, "Project", targets);
+        AutomationProperties.SetAutomationId(target, "RequestProject");
+        target.IsTextSearchEnabled = true;
+        TextSearch.SetTextPath(target, "Title");
+        target.SelectedItem = initial == null ? (team || targets.Length == 1 ? targets.FirstOrDefault() : null)
+            : targets.FirstOrDefault(p => p.Id == initial.Id);
+        var designer = FormSelect(header, "Designer", Array.Empty<string>());
+        var fields = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
         header.Children.Add(fields);
-        var dates = new StackPanel { Width = 175, Margin = new Thickness(12, 0, 0, 0) };
-        DockPanel.SetDock(dates, Dock.Right);
+        var dates = new StackPanel { Margin = new Thickness(0,0,8,0) };
         fields.Children.Add(dates);
-        var people = new StackPanel();
-        fields.Children.Add(people);
-        var target = FormSelect(people, "Designer and project", targets);
+        var clocks = new StackPanel();
+        fields.Children.Add(clocks);
         var due = FormDate(dates, "Due", DemoStore.CairoToday());
         due.DisplayDateStart = DemoStore.CairoToday().ToDateTime(TimeOnly.MinValue);
-        var instructions = FormText(header, "What should they send? (optional)");
+        var clock = FormSelect(clocks, "Cairo time (optional)", ClockOptions());
+        clock.IsEditable = true;
+        clock.SelectedIndex = -1;
+        var presets = new WrapPanel { Margin = new Thickness(0,8,0,0) };
+        header.Children.Add(presets);
+        foreach (var label in new[] { "In 1 hour", "Today", "Tomorrow" })
+        {
+            var preset = WorkspaceButton(label);
+            preset.Click += (_,_) =>
+            {
+                var next = DemoStore.InCairo(DateTimeOffset.UtcNow.AddHours(1));
+                due.Date = label == "In 1 hour" ? DateOnly.FromDateTime(next.DateTime) :
+                    DemoStore.CairoToday().AddDays(label == "Tomorrow" ? 1 : 0);
+                clock.Text = label == "In 1 hour" ? next.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "";
+            };
+            presets.Children.Add(preset);
+        }
+        var requestDetails = new StackPanel();
+        header.Children.Add(requestDetails);
+        var instructions = FormText(requestDetails, "What should they send? (optional)");
         var actions = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         header.Children.Add(actions);
         var request = WorkspaceButton("Send request");
         request.Style = (Style)FindResource("Primary");
-        request.IsEnabled = targets.Length > 0;
+        void SelectDesigner()
+        {
+            designer.ItemsSource = target.SelectedItem is Project project ? Designers(project) : Array.Empty<string>();
+            designer.SelectedIndex = designer.Items.Count == 0 ? -1 : 0;
+            request.IsEnabled = designer.SelectedItem != null;
+        }
+        target.SelectionChanged += (_,_) => SelectDesigner();
+        SelectDesigner();
+        var cancel = WorkspaceButton("Cancel");
+        cancel.IsCancel = true;
+        actions.Children.Add(cancel);
         actions.Children.Add(request);
         var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(feedback);
         if (targets.Length == 0)
         {
-            fields.Visibility = instructions.Visibility = Visibility.Collapsed;
-            header.Children.OfType<Label>().Single().Visibility = Visibility.Collapsed;
+            fields.Visibility = requestDetails.Visibility = Visibility.Collapsed;
             feedback.Text = "Your team has no open design assignments.";
         }
 
         var historyTitle = new TextBlock { Text = "Sent requests", Style = (Style)FindResource("SectionTitle"), Margin = new Thickness(0, 0, 0, 10) };
         DockPanel.SetDock(historyTitle, Dock.Top);
-        layout.Children.Add(historyTitle);
+        if (history) layout.Children.Add(historyTitle);
         var list = new DataGrid();
-        layout.Children.Add(list);
+        if (history) layout.Children.Add(list);
         void Column(string title, string path, double weight) => list.Columns.Add(new DataGridTextColumn
         {
             Header = title, Binding = new Binding(path), Width = new DataGridLength(weight, DataGridLengthUnitType.Star),
@@ -110,20 +144,33 @@ public partial class MainWindow
         }
         request.Click += (_, _) =>
         {
-            if (target.SelectedItem is not TeamCheckupTarget selected) return;
+            if (target.SelectedItem is not Project selected || designer.SelectedItem is not string name) return;
             try
             {
                 var date = RequiredDate(due);
-                store.RequestTeamCheckup(account, selected.MemberId, selected.ProjectId, "Progress check-up", date, instructions.Text);
+                var time = ParseClock(clock.Text);
+                var now = DemoStore.InCairo(DateTimeOffset.UtcNow).DateTime;
+                if (date < DateOnly.FromDateTime(now) || time.HasValue && date.ToDateTime(time.Value) <= now)
+                    throw new ArgumentException("Choose a future deadline.");
+                var saved = team
+                    ? store.RequestTeamCheckup(account, reports.First(m => m.Name == name).PersonId, selected.Id,
+                        "Progress checkpoint", date, instructions.Text, time)
+                    : store.SaveCheckpoint(selected.Id, null, "Progress checkpoint", name, date, instructions.Text, time);
                 instructions.Clear();
-                feedback.Text = $"Sent to {store.PersonName(selected.MemberId)} · Due {Project.FormatDate(date)}";
+                feedback.Text = $"Sent to {name} · Due {saved.DueLabel}";
+                if (!history) { window.DialogResult = true; return; }
                 Refresh();
             }
             catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
             { feedback.Text = error.Message; }
         };
         Refresh();
-        window.ShowDialog();
+        if (window.ShowDialog() == true)
+        {
+            if (HomeNav.IsChecked == true) LoadHome();
+            else if (ProjectsNav.IsChecked == true) RefreshAssignmentProjects(initial?.Id);
+            return feedback.Text;
+        }
         return "";
     });
 }

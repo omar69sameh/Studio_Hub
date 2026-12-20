@@ -43,7 +43,7 @@ internal sealed partial class DemoStore
         string? affectedOutputs = null,
         DateOnly? impactedDeadline = null,
         Guid? updateId = null,
-        Guid? meetingId = null)
+        Guid? meetingId = null, string? replacesFile = null)
     {
         if (!actor.Can(P.Brief) && !actor.Can(P.Creative))
             throw new ArgumentException("Only admin, creative, or reviewer can draft a brief change.");
@@ -59,6 +59,11 @@ internal sealed partial class DemoStore
         if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
             throw new ArgumentException("The demo supports up to 10 MB of attachments per brief version.");
 
+        if (replacesFile != null && (attachments.Count == 0 || project.Attachments.Count(f => f.Name == replacesFile) != 1))
+            throw new ArgumentException("Select one current file and its replacement.");
+        if (attachments.Any(a => project.Attachments.Any(f => f.Name != replacesFile &&
+            string.Equals(f.Name, a.Name, StringComparison.OrdinalIgnoreCase))))
+            throw new ArgumentException("That file name is already in use. Choose the file to replace or rename the new file.");
         int nextVersion = (project.BriefVersions?.Max(v => v.Version) ?? 0) + 1;
         var proposed = new BriefVersion(
             Id: Guid.NewGuid(),
@@ -73,7 +78,8 @@ internal sealed partial class DemoStore
             ConfirmedByUpdateId: updateId,
             ConfirmedByMeetingId: meetingId,
             AffectedOutputs: string.IsNullOrWhiteSpace(affectedOutputs) ? null : affectedOutputs.Trim(),
-            ImpactedDeadline: impactedDeadline);
+            ImpactedDeadline: impactedDeadline, ReplacesFile: replacesFile,
+            BasedOnVersion: project.LatestConfirmedBriefVersion?.Version ?? 0);
 
         Replace(project with { BriefVersions = [.. project.BriefVersions ?? [], proposed] });
         return proposed;
@@ -105,10 +111,22 @@ internal sealed partial class DemoStore
             throw new ArgumentException("Cannot confirm a superseded brief version.");
 
         var now = DateTimeOffset.UtcNow;
+        if (target.BasedOnVersion is int basis && basis != (project.LatestConfirmedBriefVersion?.Version ?? 0))
+            throw new ArgumentException("The brief has changed. Draft this revision against the current version.");
+        var incoming = target.Attachments ?? [];
+        var files = project.Attachments.Where(f => f.Name != target.ReplacesFile &&
+            !incoming.Any(n => string.Equals(n.Name, f.Name, StringComparison.OrdinalIgnoreCase))).Concat(incoming).ToArray();
         for (int i = 0; i < versions.Length; i++)
         {
             if (versions[i].Status == BriefVersionStatus.Confirmed)
-                versions[i] = versions[i] with { Status = BriefVersionStatus.Superseded };
+                versions[i] = versions[i] with
+                {
+                    Status = BriefVersionStatus.Superseded,
+                    SourceText = project.Brief,
+                    ArchivedAnalysis = project.Analysis,
+                    Attachments = project.Attachments,
+                    Summary = string.IsNullOrWhiteSpace(project.BriefSummary) ? versions[i].Summary : project.BriefSummary
+                };
         }
 
         string? resolvedOutputs = string.IsNullOrWhiteSpace(affectedOutputs) ? target.AffectedOutputs : affectedOutputs.Trim();
@@ -117,6 +135,7 @@ internal sealed partial class DemoStore
         var confirmed = target with
         {
             Status = BriefVersionStatus.Confirmed,
+            Attachments = files,
             ConfirmedById = actor.PersonId,
             ConfirmedAt = now,
             AffectedOutputs = resolvedOutputs,
@@ -152,21 +171,11 @@ internal sealed partial class DemoStore
             : project.ScopeChangeReviewReason;
 
         // Notify affected team with direct link to the confirmed version
-        var recipients = new List<(string PersonId, DemoRole Role)>();
-        if (project.DesignReleased)
-            recipients.AddRange(AssignedDesignNames(project).Select(name => (DesignPersonId(name), DemoRole.Designer)));
-        if (project.EffectiveRoute == ProductionRoute.CreativeFirst && project.Routing is CreativeRouting routing)
-        {
-            recipients.AddRange(routing.ContributorIds.Concat(routing.LeadId is string lead ? [lead] : [])
-                .Select(id => (id, DemoRole.Creative)));
-            recipients.AddRange(routing.ReviewerIds.Select(id => (id, DemoRole.Reviewer)));
-        }
-
         string noticeDetail = confirmed.ChangeSummary +
             (resolvedOutputs is { Length: > 0 } ? $" | Affected outputs: {resolvedOutputs}" : "") +
             (resolvedDeadline is DateOnly d ? $" | Impacted deadline: {Project.FormatDate(d)}" : "");
 
-        var notices = recipients.Distinct().Select(recipient => new ProjectNotice(
+        var notices = ProjectRecipients(project).Select(recipient => new ProjectNotice(
             Id: Guid.NewGuid(),
             Kind: ProjectNoticeKind.BriefVersionConfirmed,
             Designer: null,
@@ -180,6 +189,10 @@ internal sealed partial class DemoStore
         Replace(project with
         {
             BriefSummary = confirmed.Summary,
+            Brief = confirmed.Summary,
+            Analysis = null,
+            BriefSummaryPending = false,
+            Attachments = files,
             BriefVersions = versions,
             MemoryItems = memoryItems.ToArray(),
             ReviewFlaggedForScopeChange = flagReview,
@@ -241,21 +254,6 @@ internal sealed partial class DemoStore
         items.Add(created);
         Replace(project with { MemoryItems = items.ToArray() });
         return created;
-    }
-
-    internal ProjectMemoryItem UpdateMemoryItemState(string projectId, Guid itemId, MemoryItemState newState)
-    {
-        RequireSession(P.Memory);
-        var project = Projects.FirstOrDefault(item => item.Id == projectId)
-            ?? throw new ArgumentException("Select a project.");
-        var items = (project.MemoryItems ?? []).ToArray();
-        int idx = Array.FindIndex(items, i => i.Id == itemId);
-        if (idx < 0)
-            throw new ArgumentException("Select a memory item.");
-
-        items[idx] = items[idx] with { State = newState, UpdatedAt = DateTimeOffset.UtcNow };
-        Replace(project with { MemoryItems = items });
-        return items[idx];
     }
 
     internal static string CompareBriefVersions(BriefVersion? previous, BriefVersion current)

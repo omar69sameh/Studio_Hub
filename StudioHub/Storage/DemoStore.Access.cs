@@ -207,7 +207,7 @@ internal sealed partial class DemoStore
     }
 
     internal ScheduledCheckup RequestTeamCheckup(DemoAccount leader, string memberId, string projectId,
-        string title, DateOnly due, string expected)
+        string title, DateOnly due, string expected, TimeOnly? time = null)
     {
         var member = DirectReports(leader).FirstOrDefault(item => item.PersonId == memberId);
         if (member is null || !CanSelectPerson(memberId, TeamRole.Design))
@@ -217,8 +217,8 @@ internal sealed partial class DemoStore
         if (project is null)
             throw new ArgumentException("Choose an open design project assigned to that team member.");
         if (due < CairoToday())
-            throw new ArgumentException("Choose a check-up due date of today or later.");
-        return SaveCheckpoint(project.Id, null, title, member.Name, due, expected, leader.PersonId);
+            throw new ArgumentException("Choose a checkpoint due date of today or later.");
+        return SaveCheckpoint(project.Id, null, title, member.Name, due, expected, leader.PersonId, time);
     }
 
     internal TeamLeader? LeadershipFor(string personId) => access.Leaders.FirstOrDefault(item => item.PersonId == personId);

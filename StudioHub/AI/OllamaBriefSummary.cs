@@ -16,7 +16,7 @@ internal static class OllamaBriefSummary
 {
     private const int MaxBatchCharacters = 9000;
     private static readonly string[] Categories = ["Overview", "Scope", "Requirements", "Deliverables", "References", "Dates"];
-    private static readonly string[] DateTypes = ["Final submission", "Concept deadline", "Event", "Check-up", "Other"];
+    private static readonly string[] DateTypes = ["Final submission", "Concept deadline", "Event", "Checkpoint", "Other"];
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.CultureInvariant);
     private static readonly Regex Numbers = new(@"\d+(?:[.,]\d+)?", RegexOptions.CultureInvariant);
     private static readonly Regex Dimensions = new(@"(?<value>\d+(?:[.,]\d+)?)\s*(?<unit>mm|cm|metres?|meters?|m|ft|inches?|in|مم|سم|متر|م)\b",
@@ -28,7 +28,7 @@ internal static class OllamaBriefSummary
             "findings":{"type":"array","maxItems":18,"items":{"type":"object","properties":{
               "category":{"enum":["Overview","Scope","Requirements","Deliverables","References","Dates"]},
               "statement":{"type":"string"},"sourceId":{"type":"string"},"excerpt":{"type":"string"},
-              "dateType":{"enum":["","Final submission","Concept deadline","Event","Check-up","Other"]},
+              "dateType":{"enum":["","Final submission","Concept deadline","Event","Checkpoint","Other"]},
               "dateIso":{"type":"string"},"dateLiteral":{"type":"string"}
             },"required":["category","statement","sourceId","excerpt"],"additionalProperties":false}},
             "unreadableSourceIds":{"type":"array","items":{"type":"string"}},
@@ -141,7 +141,7 @@ internal static class OllamaBriefSummary
                     if (!reply.UnreadableSourceIds.Contains(piece.State.Id))
                         AddKeySections(piece.State.Id, piece.Text, findings);
                 if (rejected)
-                    warnings.Add($"Batch {batchNumber} contained findings with evidence Studio Hub could not verify. Those findings were omitted.");
+                    warnings.Add($"Batch {batchNumber} contained findings with evidence Briefcase could not verify. Those findings were omitted.");
                 missing.AddRange(reply.Missing);
                 conflicts.AddRange(reply.Conflicts);
                 questions.AddRange(reply.Questions ?? []);

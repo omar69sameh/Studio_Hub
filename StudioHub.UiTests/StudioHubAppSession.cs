@@ -50,7 +50,7 @@ public sealed class StudioHubAppSession : IDisposable
 
     public void SignIn(string email, string password = TestAccounts.Password)
     {
-        var login = WaitForWindow("Studio Hub — Sign in");
+        var login = WaitForWindow("Briefcase — Sign in");
         var emailBox = login.FindFirstDescendant(cf => cf.ByAutomationId("EmailBox"))!.AsTextBox();
         emailBox.Text = email;
         var passwordBox = login.FindFirstDescendant(cf => cf.ByAutomationId("PasswordBox"))!;

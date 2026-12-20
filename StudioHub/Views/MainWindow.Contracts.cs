@@ -1,3 +1,4 @@
+using static StudioHub.WorkspaceDialogs;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -45,14 +46,16 @@ public partial class MainWindow
 
     private void OpenAgencies(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        var window = WorkspaceWindow("Agencies", 540, 500);
+        var window = DialogWindow(this, "Agencies", 540, 500);
         var layout = new DockPanel { Margin = new Thickness(22) };
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
         header.Children.Add(new TextBlock { Text = "Agencies", Style = (Style)FindResource("SectionTitle") });
         var add = WorkspaceButton("Add agency");
+        add.Style = (Style)FindResource("Primary");
         var delete = WorkspaceButton("Delete agency");
+        delete.SetResourceReference(BackgroundProperty, "LinkPeach");
         delete.IsEnabled = false;
         header.Children.Add(new WrapPanel { Children = { add, delete } });
         var list = new ListBox { ItemsSource = store.AgencyChoices() };
@@ -68,7 +71,7 @@ public partial class MainWindow
             }
             return "";
         });
-        layout.Children.Add(list);
+        layout.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(12), Child = list });
         window.Content = layout;
         add.Click += (_, _) =>
         {
@@ -94,7 +97,7 @@ public partial class MainWindow
         if (active.Length == 0)
             throw new ArgumentException("Add an active contract in Contracts first.");
         var agencies = active.Select(contract => contract.Agency).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
-        var window = WorkspaceWindow("Assign contracts", 760, 620);
+        var window = DialogWindow(this, "Assign contracts", 760, 620);
         var layout = new DockPanel { Margin = new Thickness(22) };
         window.Content = layout;
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -189,7 +192,7 @@ public partial class MainWindow
 
     private void OpenLegacyContracts(Window owner) => TryAction(() =>
     {
-        var window = WorkspaceWindow("Contracts", 780, 520, owner);
+        var window = DialogWindow(owner, "Contracts", 780, 520);
         var layout = new DockPanel { Margin = new Thickness(22) };
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(header, Dock.Top);

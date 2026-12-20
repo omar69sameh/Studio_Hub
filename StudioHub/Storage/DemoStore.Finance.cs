@@ -41,6 +41,9 @@ public sealed record ProjectFinance(string Currency, decimal? OpeningFee, decima
 
 public sealed partial record Project
 {
+    [JsonIgnore] public bool CanSetAgreedFee => Finance is null ||
+        (!Finance.Quotations.Any(q => q.Status == QuotationStatus.Accepted) &&
+         (Finance.OpeningFee != null || !Finance.Invoices.Any(i => i.Void == null)));
     [JsonIgnore] public string? EffectiveCurrency => Finance?.Currency ?? FeeCurrency;
     [JsonIgnore] public decimal? EffectiveFee => Finance is null ? Fee : FinanceTotalsThrough(DateOnly.MaxValue).Fees;
     [JsonIgnore] public decimal EffectivePaid => Finance is null ? PaidAmount ?? 0m : FinanceTotalsThrough(DateOnly.MaxValue).Paid;

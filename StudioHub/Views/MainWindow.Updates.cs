@@ -54,24 +54,17 @@ public partial class MainWindow
     {
         if (UpdateEditor.DataContext is not ProjectUpdateDraft draft)
             return;
-        var picker = new OpenFileDialog { Title = "Attach updated drawings or references", Multiselect = true };
-        if (picker.ShowDialog(this) == true)
-            TryAction(() =>
-            {
-                AttachFiles(draft.Attachments, picker.FileNames);
-                return "";
-            });
+        PickAttachments("Attach updated drawings or references", () => draft.Attachments);
     }
 
     private void PickProjectUpdateFolder(object sender, RoutedEventArgs e)
     {
         if (UpdateEditor.DataContext is not ProjectUpdateDraft draft)
             return;
-        var picker = new OpenFolderDialog { Title = "Attach an updated reference folder" };
-        if (picker.ShowDialog(this) == true)
+        if (PickFolder("Attach an updated reference folder") is string path)
             TryAction(() =>
             {
-                draft.Attachments.Add(BriefFolder.Archive(picker.FolderName, RemainingAttachmentBytes(draft.Attachments)));
+                AddArchive(draft.Attachments, path);
                 return "";
             });
     }

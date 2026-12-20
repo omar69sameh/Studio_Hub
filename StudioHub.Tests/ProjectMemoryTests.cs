@@ -3,22 +3,101 @@ using Xunit;
 
 namespace StudioHub.Tests;
 
-public sealed class ProjectMemoryTests : IDisposable
+public sealed class ProjectMemoryTests : TemporaryStoreTest
 {
-    private readonly string tempDir;
-    private readonly string storePath;
 
-    public ProjectMemoryTests()
+    [Fact]
+    public void ReplacementOnlyTakesEffectOnConfirmationAndPreservesUnrelatedFiles()
     {
-        tempDir = Path.Combine(Path.GetTempPath(), $"studiohub-f5-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        storePath = Path.Combine(tempDir, "projects.json");
+        var admin = TestAccounts.Find("admin@studiohub.example");
+        string id;
+        using (var store = TestAccounts.Open(storePath))
+        {
+            var p = store.Create("Fern Hall", "BigBuzz", "Egypt", false, "Original width 6 m", "",
+                [new("A.txt", [65]), new("logo.png", [66])], "6 m", null, summaryPending: true);
+            id = p.Id;
+            var draft = store.ProposeBriefChange(id, "Wider plan", "6.5 m", null, [new("B.txt", [67])], admin, replacesFile: "A.txt");
+            var other = store.ProposeBriefChange(id, "Older draft", "6 m", null, [], admin);
+            Assert.Equal("A.txt", store.Projects.First().Attachments[0].Name);
+            store.ConfirmBriefVersion(id, draft.Id, admin);
+            Assert.Throws<ArgumentException>(() => store.ConfirmBriefVersion(id, other.Id, admin));
+        }
+        using var reopened = TestAccounts.Open(storePath);
+        var current = reopened.Projects.Single(p => p.Id == id);
+        Assert.Equal("6.5 m", current.Brief);
+        Assert.False(current.BriefSummaryPending);
+        Assert.Equal(new[] { "logo.png", "B.txt" }, current.Attachments.Select(f => f.Name));
+        Assert.Equal("Original width 6 m", current.BriefVersions![0].SourceText);
+        Assert.Equal("A.txt", current.BriefVersions![0].Attachments![0].Name);
     }
 
-    public void Dispose()
+    [Fact]
+    public void FinanceShortcutsSeparateMonthlyCashFromOutstandingAndMissingFees()
     {
-        if (Directory.Exists(tempDir))
-            Directory.Delete(tempDir, recursive: true);
+        using var store = TestAccounts.Open(storePath);
+        var accountant = TestAccounts.Find("accountant@studiohub.example");
+        var today = DemoStore.CairoToday();
+        var p = store.Create("Fern Hall", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
+        var other = store.Create("Second", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
+        store.BeginSession(accountant);
+        store.AddPayment(accountant, p.Id, "EGP", FinanceEntryKind.Payment, today, 1200, "FERN", "", null, null);
+        store.UpdateAccounting(p.Id, 4000, "EGP", null);
+        store.AddPayment(accountant, other.Id, "USD", FinanceEntryKind.Payment, today, 50, "SECOND", "", null, null);
+        var filter = new MonthlyReportFilter(MonthlyReportKind.Outstanding, today.AddDays(1 - today.Day), today, Agency: "BigBuzz");
+        var outstanding = store.BuildMonthlyReport(accountant, filter);
+        Assert.Contains(outstanding.Rows, row => row.ProjectId == p.Id && row.Values[10] == "2800.00");
+        Assert.DoesNotContain(outstanding.Rows, row => row.ProjectId == other.Id);
+        var summary = store.BuildMonthlyReport(accountant, filter with { Kind = MonthlyReportKind.FinancialSummary });
+        Assert.Contains(summary.Rows, r => r.Values[0] == "EGP" && r.Values[2] == "1200.00" && r.Values[4] == "2800.00");
+        Assert.Contains(summary.Rows, r => r.Values[0] == "USD" && r.Values[2] == "50.00" && r.Values[5] == "1");
+        var csv = Path.Combine(tempDir, "collections.csv");
+        var cash = filter with { Kind = MonthlyReportKind.Collections };
+        DemoStore.WriteMonthlyReportCsv(csv, cash, store.BuildMonthlyReport(accountant, cash));
+        Assert.Contains("FERN", File.ReadAllText(csv));
+        Assert.Contains("1200.00", File.ReadAllText(csv));
+        Assert.Throws<ArgumentException>(() => store.BuildMonthlyReport(TestAccounts.Find("designer@studiohub.example"), filter));
+    }
+
+    [Fact]
+    public void NamedReviewerIsScopedAndFeeCanFollowPayment()
+    {
+        var admin = TestAccounts.Find("admin@studiohub.example");
+        var reviewer = TestAccounts.Find("creative@studiohub.example");
+        var accountant = TestAccounts.Find("accountant@studiohub.example");
+        using var store = TestAccounts.Open(storePath);
+        var day = DemoStore.CairoToday();
+        var p = store.Create("Fern Hall", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
+        store.Assign(p.Id, "Mariam", [], day.AddDays(2), reviewerId: reviewer.PersonId);
+        store.SubmitFinal(p.Id, "Mariam", [new("layout.txt", [65])]);
+        Assert.Contains(store.NotificationsFor(reviewer), n => n.ProjectId == p.Id && n.Version == 1);
+        Assert.DoesNotContain(store.NotificationsFor(admin), n => n.ProjectId == p.Id && n.Version == 1);
+        store.BeginSession(admin);
+        Assert.Throws<ArgumentException>(() => store.DecideFinal(p.Id, 1, ReviewDecision.Approved, ""));
+        store.EndSession();
+        store.BeginSession(reviewer);
+        Assert.False(store.CanDecideFinal(reviewer, p));
+        store.DecideFinal(p.Id, 1, ReviewDecision.ChangesRequested, "Desk on right");
+        store.EndSession();
+        store.SubmitFinal(p.Id, "Mariam", [new("layout2.txt", [66])]);
+        store.BeginSession(reviewer);
+        var current = store.Projects.Single(item => item.Id == p.Id);
+        var versions = current.FinalSubmissions!;
+        Assert.False(store.CanReviewSubmission(admin, current, versions[1]));
+        Assert.False(store.CanReviewSubmission(reviewer, current, versions[0]));
+        Assert.True(store.CanReviewSubmission(reviewer, current, versions[1]));
+        store.DecideFinal(p.Id, 2, ReviewDecision.Approved, "");
+        var approved = store.Projects.Single(item => item.Id == p.Id);
+        Assert.False(store.CanReviewSubmission(reviewer, approved, approved.FinalSubmissions![1]));
+        Assert.All(store.NotificationsFor(reviewer).Where(n => n.ProjectId == p.Id), n => Assert.True(n.IsRead));
+        store.EndSession();
+        store.BeginSession(accountant);
+        store.AddPayment(accountant, p.Id, "EGP", FinanceEntryKind.Payment, day, 1200, "first", "", null, null);
+        Assert.Null(store.Projects.First().RemainingAmount);
+        var updated = store.UpdateAccounting(p.Id, 4000, "EGP", null);
+        Assert.Equal(2800m, updated.RemainingAmount);
+        Assert.Single(updated.Finance!.Payments);
+        Assert.Equal(0, updated.Finance.OpeningPaid);
+        Assert.Throws<ArgumentException>(() => store.UpdateAccounting(p.Id, 5000, "USD", null));
     }
 
     [Fact]

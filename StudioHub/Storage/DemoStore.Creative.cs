@@ -16,12 +16,7 @@ public sealed record CreativeDirection(Guid Id, int Version, string AuthorId, st
     DateOnly SubmittedOn, ReviewDecision? Decision = null, string? Comments = null, string? ReviewerId = null,
     DateOnly? ReviewedOn = null, string? DesignerBriefFile = null)
 {
-    public string Status => Decision switch
-    {
-        ReviewDecision.Approved => "Approved",
-        ReviewDecision.ChangesRequested => "Changes requested",
-        _ => "Awaiting review"
-    };
+    public string Status => ReviewStatus.Label(Decision, "Awaiting review");
     public string Label => $"Version {Version}  ·  {Project.FormatDate(SubmittedOn)}  ·  {Status}";
 }
 

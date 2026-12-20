@@ -14,6 +14,16 @@ public enum ReviewDecision
     ChangesRequested
 }
 
+internal static class ReviewStatus
+{
+    internal static string Label(ReviewDecision? decision, string pending) => decision switch
+    {
+        ReviewDecision.Approved => "Approved",
+        ReviewDecision.ChangesRequested => "Changes requested",
+        _ => pending
+    };
+}
+
 public sealed record ReviewNoticeState(DateTimeOffset CreatedAt, bool IsRead = false);
 
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectNoticeKind>))]
@@ -35,12 +45,7 @@ public sealed record FinalSubmission(int Version, string Designer, DateOnly Subm
     DateOnly? ReviewedOn = null, ReviewDecision? Decision = null, string? ReviewComment = null,
     ReviewNoticeState? AdminNotice = null, ReviewNoticeState? DesignerNotice = null, int? BriefVersion = null)
 {
-    public string Status => Decision switch
-    {
-        ReviewDecision.Approved => "Approved",
-        ReviewDecision.ChangesRequested => "Changes requested",
-        _ => ReviewedOn.HasValue ? "Reviewed" : "Pending review"
-    };
+    public string Status => ReviewStatus.Label(Decision, ReviewedOn.HasValue ? "Reviewed" : "Pending review");
     public string BriefVersionLabel => BriefVersion.HasValue ? $"Brief v{BriefVersion.Value}" : "Legacy";
     public string Label => BriefVersion.HasValue
         ? $"Version {Version}  ·  {BriefVersionLabel}  ·  {Designer}  ·  {SubmittedOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}  ·  {Status}"
@@ -91,8 +96,11 @@ public sealed partial record Project(
     string? ScopeChangeReviewReason = null,
     ProjectFinance? Finance = null,
     ProjectHold[]? Holds = null,
-    Guid? ContractId = null)
+    Guid? ContractId = null,
+    string? FinalReviewerId = null)
 {
+    [JsonIgnore] public string CurrentBriefTitle => LatestConfirmedBriefVersion is { } version
+        ? $"Current brief v{version.Version} · Confirmed" : "Current brief";
     [JsonIgnore]
     public BriefVersion? LatestConfirmedBriefVersion =>
         BriefVersions?.Where(v => v.Status == BriefVersionStatus.Confirmed).MaxBy(v => v.Version);
@@ -101,7 +109,17 @@ public sealed partial record Project(
         : EffectiveRoute == ProductionRoute.CreativeFirst && !DesignReleased ? "Creative"
         : Lead is null ? "Received" : "Assigned";
     public string ClientLabel => string.IsNullOrWhiteSpace(Client) ? "—" : Client;
-    public string LeadLabel => Lead ?? "Unassigned";
+    public string LeadLabel => string.IsNullOrWhiteSpace(Lead) ? "Unassigned" : Lead;
+    [JsonIgnore] public string LeadInitial => string.IsNullOrWhiteSpace(Lead) ? "–" :
+        System.Globalization.StringInfo.GetNextTextElement(Lead.TrimStart()).ToUpperInvariant();
+    [JsonIgnore] public string LeadTint => Lead?.Trim().ToUpperInvariant() switch
+    {
+        null or "" => "#EAEDEC",
+        "BASSEL" => "#B8EEDF", "RUBA" => "#E8E0FC", "ALIAA" => "#FFDFC0",
+        "BASSEM" => "#D7EAFF", "DOMDOM" => "#FADAE3",
+        var name => new[] { "#B8EEDF", "#E8E0FC", "#FFDFC0", "#D7EAFF", "#FADAE3" }
+            [name.Aggregate(0, (n,c) => (31*n+c)%5)]
+    };
     public string DueLabel => FormatDate(Due);
     public string InitialDeadlineLabel => FormatDate(InitialDeadline ?? Due);
     public DateOnly? SubmittedOn => FinalSubmissions?.LastOrDefault()?.SubmittedOn;
@@ -287,7 +305,8 @@ internal sealed partial class DemoStore : IDisposable
     }
 
     internal Project Assign(string projectId, string? lead, IEnumerable<string> contributors,
-        DateOnly? due, Guid? adviceId = null, string? note = null, string actorId = DemoAccount.AdminId)
+        DateOnly? due, Guid? adviceId = null, string? note = null, string actorId = DemoAccount.AdminId,
+        string? reviewerId = null)
     {
         RequireSession(P.Assign);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
@@ -297,13 +316,19 @@ internal sealed partial class DemoStore : IDisposable
         if (due is null)
             throw new ArgumentException("Set a deadline.");
 
+        reviewerId ??= project.FinalReviewerId;
+        if (!string.IsNullOrEmpty(reviewerId) && !FinalReviewers.Any(a => a.PersonId == reviewerId))
+            throw new ArgumentException("Choose an available final reviewer.");
         var team = contributors.Distinct().ToArray();
+        if (!string.IsNullOrEmpty(reviewerId) && team.Prepend(lead).Any(name => DesignPersonId(name) == reviewerId))
+            throw new ArgumentException("Choose a final reviewer outside the assigned design team.");
         if (team.Any(person => person == lead || project.Contributors?.Contains(person) != true && !IsActiveDesigner(person)))
             throw new ArgumentException("Choose contributors other than the lead.");
 
         var updated = project with
         {
             Lead = lead,
+            FinalReviewerId = string.IsNullOrEmpty(reviewerId) ? null : reviewerId,
             Contributors = team,
             Due = due,
             InitialDeadline = project.InitialDeadline ?? project.Due ?? due,
@@ -334,6 +359,8 @@ internal sealed partial class DemoStore : IDisposable
                 notices.Add(new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.DeadlineChanged, designer,
                     $"Deadline changed from {project.DueLabel} to {updated.DueLabel}.", now));
         }
+        if (updated.FinalReviewerId != project.FinalReviewerId && project.FinalSubmissions?.LastOrDefault() is { Decision: null } pending)
+            updated = updated with { FinalSubmissions = [.. project.FinalSubmissions[..^1], pending with { AdminNotice = new(now) }] };
         if (notices.Count > 0)
             updated = updated with { Notices = [.. project.Notices ?? [], .. notices] };
         if (updated.EffectiveRoute == ProductionRoute.DirectToDesigner)
@@ -349,8 +376,7 @@ internal sealed partial class DemoStore : IDisposable
         RequireSession(P.Fees);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
-        if (project.Finance is not null)
-            throw new ArgumentException("This project uses dated finance records. Use its quotations, invoices and payments.");
+
         currency = currency.Trim().ToUpperInvariant();
         if (currency.Length == 0)
             currency = RegionalCurrency(project.Region) ?? "";
@@ -362,6 +388,14 @@ internal sealed partial class DemoStore : IDisposable
             throw new ArgumentException("Enter the total fee before entering the paid amount.");
         if (fee is not null && (currency.Length != 3 || currency.Any(ch => ch is < 'A' or > 'Z')))
             throw new ArgumentException("Enter a three-letter currency code for the fee, such as EGP.");
+        if (project.Finance is { } ledger)
+        {
+            if (currency != ledger.Currency || paidAmount != null || fee == null || !project.CanSetAgreedFee)
+                throw new ArgumentException("Use the dated records to manage currency, payments and accepted quotations.");
+            var revised = project with { Finance = ledger with { OpeningFee = fee } };
+            Replace(revised);
+            return revised;
+        }
         var updated = project with { Fee = fee, FeeCurrency = fee is null ? null : currency, PaidAmount = paidAmount };
         Replace(updated);
         return updated;
@@ -391,9 +425,11 @@ internal sealed partial class DemoStore : IDisposable
 
     internal void DecideFinal(string projectId, int version, ReviewDecision decision, string comments)
     {
-        RequireSession(P.ReviewFinal);
+
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
+        if (sessionId != null && !Accounts.Any(a => a.PersonId == sessionId && CanDecideFinal(a, project)))
+            throw new ArgumentException("Only the designated reviewer can decide this submission.");
         if (!project.DesignReleased)
             throw new ArgumentException("Approve the creative handoff before deciding on the final design.");
         var versions = project.FinalSubmissions ?? [];
@@ -408,9 +444,10 @@ internal sealed partial class DemoStore : IDisposable
         var reviewed = submission with
         {
             ReviewedOn = today, Decision = decision, ReviewComment = comments.Length > 0 ? comments : null,
+            AdminNotice = submission.AdminNotice is { } request ? request with { IsRead = true } : null,
             DesignerNotice = new ReviewNoticeState(decidedAt)
         };
-        var reviewedVersions = versions.ToArray();
+        var reviewedVersions = versions.Select(v => v.AdminNotice == null ? v : v with { AdminNotice = v.AdminNotice with { IsRead = true } }).ToArray();
         reviewedVersions[^1] = reviewed;
         var updated = project with { FinalSubmissions = reviewedVersions };
         if (decision == ReviewDecision.Approved)
@@ -442,13 +479,13 @@ internal sealed partial class DemoStore : IDisposable
                     notice.IsRead, notice.Message, notice.Comments, notice.Id, notice.Kind, notice.CheckpointId, notice.ClientFeedbackId,
                     notice.ProjectUpdateId, MeetingId: notice.MeetingId, MeetingActionId: notice.MeetingActionId));
             }
-            foreach (var submission in !account.Can(P.Projects) && (!account.Can(P.Work) || !project.DesignReleased) ? [] : project.FinalSubmissions ?? [])
+            foreach (var submission in !CanDecideFinal(account, project) && (!account.Can(P.Work) || !project.DesignReleased) ? [] : project.FinalSubmissions ?? [])
             {
-                var notice = NoticeFor(account, submission);
+                var notice = NoticeFor(account, project, submission);
                 if (notice is null)
                     continue;
 
-                string message = account.Role == DemoRole.Admin
+                string message = CanDecideFinal(account, project)
                     ? $"{submission.Designer} submitted version {submission.Version}."
                     : $"Version {submission.Version} was {(submission.Decision == ReviewDecision.Approved ? "approved" : "sent back")}.";
                 notifications.Add(new ReviewNotification(project.Id, project.Title, submission.Version, notice.CreatedAt,
@@ -510,20 +547,34 @@ internal sealed partial class DemoStore : IDisposable
         }
         var versions = project?.FinalSubmissions;
         var submission = versions?.FirstOrDefault(item => item.Version == notification.Version);
-        if (project is null || versions is null || submission is null || NoticeFor(account, submission) is not { IsRead: false } notice)
+        if (project is null || versions is null || submission is null || NoticeFor(account, project, submission) is not { IsRead: false } notice)
             return;
 
         var read = notice with { IsRead = true };
-        var updated = account.Role == DemoRole.Admin ? submission with { AdminNotice = read } : submission with { DesignerNotice = read };
+        var updated = CanDecideFinal(account, project) ? submission with { AdminNotice = read } : submission with { DesignerNotice = read };
         Replace(project with { FinalSubmissions = versions.Select(item => item.Version == submission.Version ? updated : item).ToArray() });
     }
 
-    private static ReviewNoticeState? NoticeFor(DemoAccount account, FinalSubmission submission) => account.Role switch
+    internal IEnumerable<DemoAccount> FinalReviewers => Accounts.Where(a =>
+        a.Can(P.ReviewFinal) || a.Can(P.AssignedFinalReview));
+
+    internal string ReviewerName(Project project) =>
+        FinalReviewers.FirstOrDefault(a => a.PersonId == project.FinalReviewerId)?.Name ?? "Admin team";
+
+    internal bool CanReviewSubmission(DemoAccount actor, Project? project, FinalSubmission? submission) =>
+        project is { DesignReleased: true } && submission is { Decision: null } &&
+        project.FinalSubmissions?.LastOrDefault() == submission && CanDecideFinal(actor, project);
+
+    internal bool CanDecideFinal(DemoAccount actor, Project project)
     {
-        DemoRole.Admin => submission.AdminNotice,
-        DemoRole.Designer when account.Name == submission.Designer => submission.DesignerNotice,
-        _ => null
-    };
+        var appointed = FinalReviewers.FirstOrDefault(a => a.PersonId == project.FinalReviewerId);
+        return appointed == null ? actor.Can(P.ReviewFinal) :
+            actor.PersonId == appointed.PersonId && (actor.Can(P.ReviewFinal) || actor.Can(P.AssignedFinalReview));
+    }
+
+    private ReviewNoticeState? NoticeFor(DemoAccount account, Project project, FinalSubmission submission) =>
+        CanDecideFinal(account, project) ? submission.AdminNotice :
+        account.Role == DemoRole.Designer && account.Name == submission.Designer ? submission.DesignerNotice : null;
 
     internal static string? RegionalCurrency(string region) => region switch
     {

@@ -34,7 +34,7 @@ public partial class MainWindow
 
     private ProjectAction NextAction(Project project)
     {
-        if (account.Can(P.ReviewFinal) && project.FinalSubmissions?.LastOrDefault() is { Decision: null })
+        if (store.CanReviewSubmission(account, project, project.FinalSubmissions?.LastOrDefault()))
             return ProjectAction.ReviewFinal;
         if (account.Can(P.ReviewCheckups) && project.Checkups?.Any(checkup => checkup.Decision is null) == true)
             return ProjectAction.ReviewCheckup;
@@ -59,10 +59,26 @@ public partial class MainWindow
         var action = NextAction(project);
         SelectedProjectTitle.Text = project.Title;
         EditDeadlineButton.Visibility = VisibleWhen(action is not (ProjectAction.AssignCreative or ProjectAction.AssignDesign));
-        ProjectNextStatus.Text = action switch
+        ProjectNextStatus.Text = DescribeNextAction(project, action);
+        ProjectNextActionButton.Content = action switch
+        {
+            ProjectAction.ReviewFinal => "_Review final files",
+            ProjectAction.ReviewCheckup => "_Review checkpoint or revision",
+            ProjectAction.ReviewCreative => "_Review creative handoff",
+            ProjectAction.ReviewSchedule => "_Review schedule",
+            ProjectAction.AssignCreative => "_Assign creative lead",
+            ProjectAction.AssignDesign => "_Assign a designer",
+            ProjectAction.OpenSummary => "Open brief _summary",
+            _ => null
+        };
+        ProjectNextActionButton.Visibility = VisibleWhen(action != ProjectAction.None);
+    }
+
+    private string DescribeNextAction(Project project, ProjectAction action) =>
+        action switch
         {
             ProjectAction.ReviewFinal => "Final files are ready for review.",
-            ProjectAction.ReviewCheckup => "A check-up or client revision is ready for review.",
+            ProjectAction.ReviewCheckup => "A checkpoint or client revision is ready for review.",
             ProjectAction.ReviewCreative => "Creative direction is ready for review.",
             ProjectAction.ReviewSchedule => "The production route changed. Review the schedule.",
             ProjectAction.AssignCreative => "This project needs a creative lead.",
@@ -74,19 +90,6 @@ public partial class MainWindow
                 $"Waiting for creative direction from {store.PersonName(project.Routing?.LeadId)}.",
             _ => $"{project.Status} · Lead {project.LeadLabel} · Deadline {project.DueLabel}"
         };
-        ProjectNextActionButton.Content = action switch
-        {
-            ProjectAction.ReviewFinal => "_Review final files",
-            ProjectAction.ReviewCheckup => "_Review check-up or revision",
-            ProjectAction.ReviewCreative => "_Review creative handoff",
-            ProjectAction.ReviewSchedule => "_Review schedule",
-            ProjectAction.AssignCreative => "_Assign creative lead",
-            ProjectAction.AssignDesign => "_Assign a designer",
-            ProjectAction.OpenSummary => "Open brief _summary",
-            _ => null
-        };
-        ProjectNextActionButton.Visibility = VisibleWhen(action != ProjectAction.None);
-    }
 
     private void OpenProjectNextAction(object sender, RoutedEventArgs e)
     {
@@ -96,6 +99,11 @@ public partial class MainWindow
         switch (NextAction(project))
         {
             case ProjectAction.ReviewFinal:
+                if (!account.Can(P.ReviewFinal))
+                {
+                    ShowSubmission(project, project.FinalSubmissions![^1].Version);
+                    break;
+                }
                 AdminVersionBox.SelectedIndex = 0;
                 OpenAdminProjectTab(AdminFinalSection);
                 break;
@@ -124,8 +132,8 @@ public partial class MainWindow
 
     private void OpenAdminProjectTab(TabItem tab)
     {
-        if (tab.Parent is TabControl { Parent: TabItem group })
-            group.IsSelected = true;
+        for (var parent = LogicalTreeHelper.GetParent(tab); parent != null; parent = LogicalTreeHelper.GetParent(parent))
+            if (parent is TabItem group) group.IsSelected = true;
         tab.IsSelected = true;
         Dispatcher.BeginInvoke(new Action(() => tab.BringIntoView()));
     }

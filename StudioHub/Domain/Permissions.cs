@@ -19,7 +19,7 @@ internal enum Permission : long
     Payments = 1L << 34, Void = 1L << 35, FinanceExport = 1L << 36,
     Reports = 1L << 37, FinanceReports = 1L << 38, Reviews = 1L << 39, Snapshots = 1L << 40,
     ReportExport = 1L << 41, Notifications = 1L << 42, Rules = 1L << 43,
-    ScheduleCheckups = 1L << 44, Holds = 1L << 45, Memory = 1L << 46, ConfirmBrief = 1L << 47, ReviewDepartures = 1L << 48
+    ScheduleCheckups = 1L << 44, Holds = 1L << 45, Memory = 1L << 46, ConfirmBrief = 1L << 47, ReviewDepartures = 1L << 48, AssignedFinalReview = 1L << 49
 }
 
 internal static class Permissions
@@ -35,14 +35,13 @@ internal static class Permissions
         ("Projects", P.Memory, "Add project memory", P.Projects),
         ("Projects", P.Updates, "Post project updates", P.Projects),
         ("Projects", P.ReviewFinal, "Review final submissions", P.Projects),
-        ("Projects", P.ScheduleCheckups, "Schedule project check-ups", P.Projects),
-        ("Projects", P.ReviewCheckups, "Review check-ups", P.Projects),
+        ("Projects", P.ScheduleCheckups, "Schedule project checkpoints", P.Projects),
+        ("Projects", P.ReviewCheckups, "Review checkpoints", P.Projects),
         ("Projects", P.ClientFeedback, "Record client feedback", P.Projects),
         ("Projects", P.Agencies, "Manage agencies", P.None),
         ("Projects", P.Contracts, "Manage contracts", P.Projects),
         ("People", P.Team, "View team profiles", P.None),
         ("People", P.EditTeam, "Edit profiles and availability", P.Team),
-        ("People", P.Capacity, "View capacity", P.None),
         ("People", P.Attendance, "Record own attendance", P.None),
         ("People", P.ReviewDepartures, "Approve departure corrections", P.None),
         ("People", P.AttendanceExport, "Export team attendance", P.None),
@@ -56,9 +55,10 @@ internal static class Permissions
         ("Production", P.Work, "View assigned design work", P.None),
         ("Production", P.Deliver, "Submit final files", P.Work),
         ("Production", P.Downloads, "Auto-download assignments", P.Work),
-        ("Production", P.Checkups, "View assigned check-ups", P.Work),
-        ("Production", P.SendCheckups, "Deliver check-ups", P.Checkups),
-        ("Production", P.RequestCheckups, "Request check-ups from direct reports", P.None),
+        ("Production", P.Checkups, "View assigned checkpoints", P.Work),
+        ("Production", P.SendCheckups, "Deliver checkpoints", P.Checkups),
+        ("Production", P.RequestCheckups, "Request checkpoints from direct reports", P.None),
+        ("Production", P.AssignedFinalReview, "Review assigned final submissions", P.None),
         ("Production", P.Creative, "View creative handoffs", P.None),
         ("Production", P.SubmitCreative, "Submit assigned creative work", P.Creative),
         ("Production", P.ReviewCreative, "Review creative work", P.Creative),
@@ -84,14 +84,14 @@ internal static class Permissions
         {
             DemoRole.Admin => common | P.Projects | P.Intake | P.Assign | P.Rules | P.Brief | P.ConfirmBrief |
                 P.Memory | P.Updates | P.ReviewFinal | P.ScheduleCheckups | P.ReviewCheckups | P.ClientFeedback |
-                P.Agencies | P.Contracts | P.Team | P.EditTeam | P.Capacity | P.ApproveLeave | P.ReviewDepartures | P.AttendanceExport |
+                P.Agencies | P.Contracts | P.Team | P.EditTeam | P.ApproveLeave | P.ReviewDepartures | P.AttendanceExport |
                 P.StudioAgenda | P.ManageMeetings | P.Creative | P.ReviewCreative | P.Reports | P.Reviews |
                 P.Snapshots | P.ReportExport | P.Holds,
             DemoRole.Accountant => common | P.Finance | P.Fees | P.Quotes | P.Invoices | P.Payments | P.Void |
-                P.FinanceExport | P.FinanceReports | P.Snapshots | P.ReportExport | P.Capacity | P.StudioAgenda | P.AttendanceExport,
+                P.FinanceExport | P.FinanceReports | P.Snapshots | P.ReportExport | P.StudioAgenda | P.AttendanceExport,
             DemoRole.Designer => common | P.Work | P.Deliver | P.Downloads | P.Checkups | P.SendCheckups | P.RequestCheckups,
-            DemoRole.Creative => common | P.Creative | P.SubmitCreative,
-            DemoRole.Reviewer => common | P.Creative | P.ReviewCreative,
+            DemoRole.Creative => common | P.AssignedFinalReview | P.Creative | P.SubmitCreative,
+            DemoRole.Reviewer => common | P.AssignedFinalReview | P.Creative | P.ReviewCreative,
             _ => P.None
         };
     }

@@ -99,7 +99,7 @@ public partial class BriefAnalysisWindow : Window
             confirm(analysis, updated);
             analysis = updated;
             LoadFindings(FindingsGrid.SelectedIndex);
-            AnalysisStatusText.Text = "Date confirmed in the brief analysis. Project and check-up schedules are edited separately.";
+            AnalysisStatusText.Text = "Date confirmed in the brief analysis. Project and checkpoint schedules are edited separately.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {

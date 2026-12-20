@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Product>Briefcase</Product>
+    <AssemblyTitle>Briefcase</AssemblyTitle>
+    <ApplicationIcon>Brand/Briefcase.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
@@ -15,6 +18,8 @@
   <ItemGroup>
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="PDFtoImage" Version="5.4.0" />
+    <Resource Include="Brand/*.png" />
+    <Resource Include="Brand/*.ttf" />
     <EmbeddedResource Include="Templates/*.xml" />
     <EmbeddedResource Include="Templates/Notice.wav" />
     <None Update="ThirdPartyNotices/**" CopyToPublishDirectory="PreserveNewest" />

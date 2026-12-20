@@ -1,8 +1,8 @@
 namespace StudioHub;
 
-public sealed record ScheduledCheckup(Guid Id, string Title, string Designer, DateOnly Due, string Expected, string? RequestedById = null)
+public sealed record ScheduledCheckup(Guid Id, string Title, string Designer, DateOnly Due, string Expected, string? RequestedById = null, TimeOnly? DueTime = null)
 {
-    public string DueLabel => Project.FormatDate(Due);
+    public string DueLabel => Project.FormatDate(Due) + (DueTime is TimeOnly time ? $" · {time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} Cairo" : "");
     public string Label => $"{Title}  ·  {DueLabel}";
 }
 
@@ -25,29 +25,29 @@ public sealed record MyDayItem(string ProjectId, string ProjectTitle, string Tas
 internal sealed partial class DemoStore
 {
     internal ScheduledCheckup SaveCheckpoint(string projectId, Guid? checkpointId, string title,
-        string? designer, DateOnly due, string expected) =>
-        SaveCheckpoint(projectId, checkpointId, title, designer, due, expected, null);
+        string? designer, DateOnly due, string expected, TimeOnly? time = null) =>
+        SaveCheckpoint(projectId, checkpointId, title, designer, due, expected, null, time);
 
     private ScheduledCheckup SaveCheckpoint(string projectId, Guid? checkpointId, string title,
-        string? designer, DateOnly due, string expected, string? requestedById)
+        string? designer, DateOnly due, string expected, string? requestedById, TimeOnly? time)
     {
         RequireSession(requestedById == null ? P.ScheduleCheckups : P.RequestCheckups);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
         if (project.DeliveredOn is not null)
             throw new ArgumentException("This project has already been delivered.");
         if (designer is null || !project.IsAssignedTo(designer))
-            throw new ArgumentException("Choose an assigned designer for the check-up.");
+            throw new ArgumentException("Choose an assigned designer for the checkpoint.");
         if (string.IsNullOrWhiteSpace(title))
-            throw new ArgumentException("Enter a name for the check-up.");
+            throw new ArgumentException("Enter a name for the checkpoint.");
 
         var checkpoints = project.Checkpoints ?? [];
         var existing = checkpoints.FirstOrDefault(item => item.Id == checkpointId);
         if (checkpointId.HasValue && existing is null)
-            throw new ArgumentException("Select a scheduled check-up.");
+            throw new ArgumentException("Select a scheduled checkpoint.");
         if (existing is not null && LatestCheckpointSubmission(project, existing.Id) is not null && existing.Designer != designer)
-            throw new ArgumentException("Keep the designer for a check-up that already has a submission.");
+            throw new ArgumentException("Keep the designer for a checkpoint that already has a submission.");
 
-        var checkpoint = new ScheduledCheckup(existing?.Id ?? Guid.NewGuid(), title.Trim(), designer, due, expected.Trim(), existing?.RequestedById ?? requestedById);
+        var checkpoint = new ScheduledCheckup(existing?.Id ?? Guid.NewGuid(), title.Trim(), designer, due, expected.Trim(), existing?.RequestedById ?? requestedById ?? sessionId, time);
         if (checkpoint == existing)
             return checkpoint;
 
@@ -83,7 +83,7 @@ internal sealed partial class DemoStore
         {
             var latest = LatestCheckpointSubmission(project, checkpoint.Id);
             string status = latest?.Status ?? (project.DeliveredOn is not null ? "Project delivered"
-                : checkpoint.Due < today ? "Overdue" : "Scheduled");
+                : checkpoint.Due < today || (checkpoint.Due == today && today == CairoToday() && checkpoint.DueTime is TimeOnly at && at < TimeOnly.FromDateTime(InCairo(DateTimeOffset.UtcNow).DateTime)) ? "Overdue" : "Scheduled");
             return new CheckpointRow(checkpoint, status);
         }).ToArray();
 
@@ -100,8 +100,8 @@ internal sealed partial class DemoStore
             {
                 if (CheckpointOpen(project, checkpoint, designer))
                     items.Add(new MyDayItem(project.Id, project.Title, checkpoint.Title, checkpoint.Due,
-                        DueBucket(checkpoint.Due, today), checkpoint.Id,
-                        PersonName: designer, Agency: project.ClientLabel, Activity: "Check-up", PersonId: personId));
+                        DueBucket(checkpoint.Due, today), checkpoint.Id, Time: checkpoint.DueTime,
+                        PersonName: designer, Agency: project.ClientLabel, Activity: "Checkpoint", PersonId: personId));
             }
         }
         AddMeetingItems(items, personId, designer, today);
@@ -184,8 +184,8 @@ internal sealed partial class DemoStore
             {
                 if (CheckpointOpen(project, checkpoint, checkpoint.Designer))
                     items.Add(new MyDayItem(project.Id, project.Title, checkpoint.Title, checkpoint.Due,
-                        DueBucket(checkpoint.Due, today), checkpoint.Id, PersonName: checkpoint.Designer,
-                        Agency: project.ClientLabel, Activity: "Check-up", PersonId: DesignPersonId(checkpoint.Designer)));
+                        DueBucket(checkpoint.Due, today), checkpoint.Id, Time: checkpoint.DueTime, PersonName: checkpoint.Designer,
+                        Agency: project.ClientLabel, Activity: "Checkpoint", PersonId: DesignPersonId(checkpoint.Designer)));
                 else if (LatestCheckpointSubmission(project, checkpoint.Id) is { Decision: null } submission)
                     items.Add(new MyDayItem(project.Id, project.Title, $"Review {checkpoint.Title} · v{submission.Version}",
                         checkpoint.Due, DueBucket(checkpoint.Due, today), checkpoint.Id,

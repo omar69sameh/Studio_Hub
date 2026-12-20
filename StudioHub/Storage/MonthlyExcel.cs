@@ -144,7 +144,7 @@ internal sealed partial class DemoStore
         var tabs = new XElement(x + "sheets");
         foreach (string file in new[] { "styles", "theme1" })
         {
-            using var template = InvoicePdf.Template($"{kind}-{file}");
+            using var template = ExportTemplates.Open(file == "theme1" ? "Workbook-theme1" : $"{kind}-{file}");
             Save(file == "styles" ? "xl/styles.xml" : "xl/theme/theme1.xml", XElement.Load(template));
         }
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -161,7 +161,7 @@ internal sealed partial class DemoStore
             tabs.Add(new XElement(x + "sheet", new XAttribute("name", name), new XAttribute("sheetId", number), new XAttribute(r + "id", id)));
             links.Add(Link(id, "worksheet", file));
             content.Add(Part("xl/" + file, "spreadsheetml.worksheet"));
-            using var source = InvoicePdf.Template(sheet.Layout);
+            using var source = ExportTemplates.Open(sheet.Layout);
             var root = XElement.Load(source);
             root.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "uid")?.Remove();
             root.Element(x + "sheetViews")?.Remove();

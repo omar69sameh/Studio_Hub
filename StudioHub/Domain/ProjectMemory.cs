@@ -44,7 +44,9 @@ public sealed record BriefVersion(
     string? ConfirmedById = null,
     DateTimeOffset? ConfirmedAt = null,
     string? AffectedOutputs = null,
-    DateOnly? ImpactedDeadline = null)
+    DateOnly? ImpactedDeadline = null,
+    string? ReplacesFile = null, int? BasedOnVersion = null,
+    string? SourceText = null, BriefAnalysis? ArchivedAnalysis = null)
 {
     public string StatusLabel => Status.ToString();
     public string AuthorName => DemoAccount.PersonName(AuthorId);

@@ -5,23 +5,8 @@ using Xunit;
 
 namespace StudioHub.Tests;
 
-public sealed class ScheduleAndAttendanceTests : IDisposable
+public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
 {
-    private readonly string tempDir;
-    private readonly string storePath;
-
-    public ScheduleAndAttendanceTests()
-    {
-        tempDir = Path.Combine(Path.GetTempPath(), $"studiohub-f6-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        storePath = Path.Combine(tempDir, "projects.json");
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(tempDir))
-            Directory.Delete(tempDir, recursive: true);
-    }
 
     [Fact]
     public void CreativeMyDay_AndStudioAgendaFilters_ReturnExpectedBucketsAndActivities()
@@ -140,8 +125,7 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         Assert.Equal(5, mariam.DaysPresent);
         Assert.Equal(2, mariam.DaysOff);
         Assert.Equal(2, mariam.DaysLate);
-        Assert.Equal(2.00, mariam.HoursLate);
-        Assert.Equal("02:00:00", mariam.LateFormatted);
+        Assert.Equal(TimeSpan.FromHours(2), mariam.TotalLate);
 
         Assert.Equal(TimeSpan.FromHours(25.5), mariam.TotalWorked);
         Assert.Equal(TimeSpan.FromHours(1.5), mariam.TotalOvertime);
@@ -166,7 +150,9 @@ public sealed class ScheduleAndAttendanceTests : IDisposable
         Assert.Equal("2", cells[3].Value);
         Assert.Equal("2", cells[4].Value);
         Assert.Equal("2", cells[5].Value);
+        Assert.Equal("5", cells[5].Attribute("s")?.Value);
         Assert.Equal("4", cells[6].Attribute("s")?.Value);
+        Assert.Equal(2, (double)cells[6].Element(ns + "v")! * 24, 6);
         Assert.Equal(25.5, (double)cells[7].Element(ns + "v")! * 24, 6);
         Assert.Equal(1.5, (double)cells[8].Element(ns + "v")! * 24, 6);
         Assert.Equal("1", cells[9].Value);

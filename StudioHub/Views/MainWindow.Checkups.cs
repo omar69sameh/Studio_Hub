@@ -25,15 +25,11 @@ public partial class MainWindow
 
     private sealed record MyCheckupRow(Project Project, ScheduledCheckup Request, string Requester, string Status, bool Open);
 
+    private Guid? requestedCheckup;
+
     private void LoadMyCheckups(Guid? selectedId = null)
     {
-        if (ProjectCheckupHost.Child is not null)
-        {
-            ProjectCheckupHost.Child = null;
-            MyCheckupHost.Child = DesignerCheckupPanel;
-        }
         DesignerCheckpointLabel.Visibility = DesignerCheckpointBox.Visibility = Visibility.Collapsed;
-        SelectDesignerCheckup((DesignerGrid.SelectedItem as DesignerRow)?.Project);
         var today = DemoStore.CairoToday();
         var rows = AccessibleProjects().SelectMany(project => DemoStore.CheckpointRows(project, today)
                 .Where(row => row.Designer == account.Name)
@@ -41,7 +37,7 @@ public partial class MainWindow
                     row.Checkpoint.RequestedById is string id ? store.PersonName(id) : "Admin",
                     row.Status, DemoStore.CheckpointOpen(project, row.Checkpoint, account.Name))))
             .OrderByDescending(row => row.Open).ThenBy(row => row.Request.Due).ToArray();
-        MyCheckupsSummary.Text = rows.Length == 0 ? "No check-ups yet" : $"{rows.Count(row => row.Open)} to send";
+        MyCheckupsSummary.Text = rows.Length == 0 ? "No checkpoints yet" : $"{rows.Count(row => row.Open)} to send";
         MyCheckupsGrid.Visibility = VisibleWhen(rows.Length > 0);
         MyCheckupsGrid.ItemsSource = rows;
         MyCheckupsGrid.SelectedItem = rows.FirstOrDefault(row => row.Request.Id == selectedId) ?? rows.FirstOrDefault();
@@ -67,13 +63,17 @@ public partial class MainWindow
         var choices = scheduled.Select(checkpoint => new DesignerCheckpointChoice(checkpoint)).ToList();
         choices.AddRange(feedback.Select(round => new DesignerCheckpointChoice(Feedback: round)));
         DesignerCheckupPanel.Visibility = VisibleWhen(choices.Count > 0);
-        DesignerCheckupHeading.Text = scheduled.Length == 0 ? "Client revisions"
-            : feedback.Length == 0 ? "Scheduled check-ups" : "Scheduled check-ups and client revisions";
-        DesignerCheckpointBox.ItemsSource = choices;
-        DesignerCheckpointBox.SelectedItem = choices.FirstOrDefault(choice => project is not null
-            && ((choice.Checkpoint is ScheduledCheckup checkpoint && DemoStore.CheckpointOpen(project, checkpoint, account.Name))
-                || (choice.Feedback is ClientFeedbackRound round && DemoStore.ClientFeedbackOpen(project, round, account.Name))))
-            ?? choices.FirstOrDefault();
+        DesignerCheckupHeading.Text = inbox ? "Scheduled checkpoints" : "Client revisions";
+        DesignerCheckpointBox.SelectionChanged -= DesignerCheckpointChanged;
+        try
+        {
+            DesignerCheckpointBox.ItemsSource = choices;
+            DesignerCheckpointBox.SelectedItem = choices.FirstOrDefault(choice => project is not null
+                && ((choice.Checkpoint is ScheduledCheckup checkpoint && DemoStore.CheckpointOpen(project, checkpoint, account.Name))
+                    || (choice.Feedback is ClientFeedbackRound round && DemoStore.ClientFeedbackOpen(project, round, account.Name))))
+                ?? choices.FirstOrDefault();
+        }
+        finally { DesignerCheckpointBox.SelectionChanged += DesignerCheckpointChanged; }
         LoadDesignerCheckupVersions();
     }
 
@@ -98,8 +98,13 @@ public partial class MainWindow
         DesignerCheckupStatus.Text = feedback is not null ? "Awaiting your revised files."
             : checkpoint is not null ? $"Due {checkpoint.DueLabel} · No submission yet." : "";
         DesignerCheckupBox.Visibility = VisibleWhen(ownCheckups.Length > 0);
-        DesignerCheckupBox.ItemsSource = ownCheckups;
-        DesignerCheckupBox.SelectedIndex = ownCheckups.Length > 0 ? 0 : -1;
+        DesignerCheckupBox.SelectionChanged -= DesignerCheckupChanged;
+        try
+        {
+            DesignerCheckupBox.ItemsSource = ownCheckups;
+            DesignerCheckupBox.SelectedIndex = ownCheckups.Length > 0 ? 0 : -1;
+        }
+        finally { DesignerCheckupBox.SelectionChanged += DesignerCheckupChanged; }
         UpdateDesignerCheckup();
     }
 
@@ -119,8 +124,8 @@ public partial class MainWindow
         DesignerCheckupFeedback.Visibility = VisibleWhen(DesignerCheckupFeedback.Text.Length > 0);
         DownloadOwnCheckupButton.Visibility = VisibleWhen(checkup is not null);
         CheckupRevisionHint.Text = returnedVersion is null ? "" : alreadyRevised
-            ? $"A revision was already sent for check-up {returnedVersion}."
-            : $"Your next submission will revise check-up {returnedVersion}.";
+            ? $"A revision was already sent for checkpoint {returnedVersion}."
+            : $"Your next submission will revise checkpoint {returnedVersion}.";
         CheckupRevisionHint.Visibility = VisibleWhen(CheckupRevisionHint.Text.Length > 0 && (project is { DeliveredOn: null } || feedback is not null));
 
         bool canSend = project is not null && !alreadyRevised && (feedback is not null
@@ -146,41 +151,25 @@ public partial class MainWindow
         CheckupNotesBox.DataContext = draft;
         CheckupSources.ItemsSource = draft.Sources;
         SendCheckupButton.Content = feedback is not null ? "_Submit revised files"
-            : returnedVersion is null ? "_Send check-up" : "_Send revised check-up";
+            : returnedVersion is null ? "_Send checkpoint" : "_Send revised checkpoint";
         UpdateCheckupDraft();
     }
 
     private void AddCheckupFiles(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFileDialog { Title = "Add check-up source files", Multiselect = true, Filter = "All files (*.*)|*.*" };
-        if (picker.ShowDialog(this) == true)
-            AddCheckupSources(picker.FileNames.Select(path => new CheckupSource(path, IsFolder: false)));
+        PickSources(CheckupSources.ItemsSource as ICollection<CheckupSource>, "Add checkpoint source files", false);
+        UpdateCheckupDraft();
     }
 
     private void AddCheckupFolder(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFolderDialog { Title = "Add a check-up source folder" };
-        if (picker.ShowDialog(this) == true)
-            AddCheckupSources([new CheckupSource(picker.FolderName, IsFolder: true)]);
-    }
-
-    private void AddCheckupSources(IEnumerable<CheckupSource> sources)
-    {
-        if (CheckupSources.ItemsSource is not ObservableCollection<CheckupSource> draft)
-            return;
-
-        foreach (var source in sources)
-        {
-            if (!draft.Any(item => string.Equals(item.Path, source.Path, StringComparison.OrdinalIgnoreCase)))
-                draft.Add(source);
-        }
+        PickSources(CheckupSources.ItemsSource as ICollection<CheckupSource>, "Add a checkpoint source folder", true);
         UpdateCheckupDraft();
     }
 
     private void RemoveCheckupSource(object sender, RoutedEventArgs e)
     {
-        if (CheckupSources.SelectedItem is CheckupSource source && CheckupSources.ItemsSource is ObservableCollection<CheckupSource> draft)
-            draft.Remove(source);
+        RemoveSource(CheckupSources);
         UpdateCheckupDraft();
     }
 
@@ -210,12 +199,13 @@ public partial class MainWindow
         {
             checkupDrafts.Remove((row.Id, checkpointId, feedbackId, revisesVersion));
             LoadDesignerProjects(row.Id);
-            DesignerCheckpointBox.SelectedItem = DesignerCheckpointBox.Items.OfType<DesignerCheckpointChoice>()
-                .FirstOrDefault(choice => choice.Checkpoint?.Id == checkpointId && choice.Feedback?.Id == feedbackId);
             if (MyCheckupsNav.IsChecked == true) LoadMyCheckups(checkpointId);
+            else
+                DesignerCheckpointBox.SelectedItem = DesignerCheckpointBox.Items.OfType<DesignerCheckpointChoice>()
+                    .FirstOrDefault(choice => choice.Checkpoint?.Id == checkpointId && choice.Feedback?.Id == feedbackId);
             LoadNotifications();
             StatusText.Text = feedbackId.HasValue ? $"Client revision {checkup.Version} sent to the admin."
-                : $"Check-up {checkup.Version} sent to the admin.";
+                : $"Checkpoint {checkup.Version} sent to the admin.";
         });
     }
 
@@ -234,7 +224,7 @@ public partial class MainWindow
         var checkup = AdminCheckupBox.SelectedItem as ProjectCheckup;
         var project = ProjectsGrid.SelectedItem as Project;
         var checkpoint = project?.Checkpoints?.FirstOrDefault(item => item.Id == checkup?.CheckpointId);
-        string schedule = checkpoint is null ? "" : $"Scheduled check-up: {checkpoint.Title} (due {checkpoint.DueLabel}).\n";
+        string schedule = checkpoint is null ? "" : $"Scheduled checkpoint: {checkpoint.Title} (due {checkpoint.DueLabel}).\n";
         var feedback = project?.ClientFeedback?.FirstOrDefault(item => item.Id == checkup?.ClientFeedbackId);
         string feedbackContext = feedback is null ? "" : $"{feedback.Title}\nClient comments: {feedback.Comments}\n";
         string revision = checkup?.RevisesVersion is int prior ? $"Revision of version {prior}.\n" : "";
@@ -260,7 +250,7 @@ public partial class MainWindow
     }
 
     private Task SaveCheckupPackage(ProjectCheckup checkup) =>
-        SaveSourcePackage(checkup.PackageId, checkup.PackageName, "Save check-up source package");
+        SaveSourcePackage(checkup.PackageId, checkup.PackageName, "Save checkpoint source package");
 
     private async Task SaveSourcePackage(Guid packageId, string packageName, string title)
     {
@@ -291,12 +281,12 @@ public partial class MainWindow
     private void SaveCheckupDecision(ReviewDecision decision) => TryAction(() =>
     {
         var project = ProjectsGrid.SelectedItem as Project ?? throw new ArgumentException("Select a project.");
-        var checkup = AdminCheckupBox.SelectedItem as ProjectCheckup ?? throw new ArgumentException("Select a check-up.");
+        var checkup = AdminCheckupBox.SelectedItem as ProjectCheckup ?? throw new ArgumentException("Select a checkpoint.");
         store.DecideCheckup(project.Id, checkup.Version, decision, CheckupCommentsBox.Text);
         RefreshAssignmentProjects(project.Id);
         AdminCheckupBox.SelectedItem = AdminCheckupBox.Items.OfType<ProjectCheckup>()
             .First(item => item.Version == checkup.Version);
-        string label = checkup.ClientFeedbackId.HasValue ? "Client revision" : "Check-up";
+        string label = checkup.ClientFeedbackId.HasValue ? "Client revision" : "Checkpoint";
         return decision == ReviewDecision.Approved
             ? $"{label} {checkup.Version} approved."
             : $"{label} {checkup.Version} sent back to {checkup.Designer}.";

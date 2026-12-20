@@ -15,9 +15,9 @@ public partial class MainWindow
         CheckpointScheduleHelp.Text = project switch
         {
             { DeliveredOn: not null } => "This project has been delivered.",
-            { Lead: null } => "Assign the project before scheduling a check-up.",
-            _ when CheckpointGrid.Items.Count == 0 => "No check-ups scheduled yet.",
-            _ => "Select a check-up to edit its schedule, or add a new one."
+            { Lead: null } => "Assign the project before scheduling a checkpoint.",
+            _ when CheckpointGrid.Items.Count == 0 => "No checkpoints scheduled yet.",
+            _ => "Select a checkpoint to edit its schedule, or add a new one."
         };
         LoadCheckpointEditor(project, null);
     }
@@ -33,9 +33,11 @@ public partial class MainWindow
         CheckpointOwnerBox.IsEnabled = checkpoint is null || project is null || DemoStore.LatestCheckpointSubmission(project, checkpoint.Id) is null;
         CheckpointTitleBox.Text = checkpoint?.Title ?? "";
         CheckpointDueBox.Date = checkpoint?.Due;
+        CheckpointTime.ItemsSource = ClockOptions();
+        CheckpointTime.Text = checkpoint?.DueTime?.ToString("h:mm tt", CultureInfo.InvariantCulture) ?? "";
         CheckpointExpectedBox.Text = checkpoint?.Expected ?? "";
         NewCheckpointButton.IsEnabled = checkpoint is not null;
-        SaveCheckpointButton.Content = checkpoint is null ? "_Schedule check-up" : "_Save schedule changes";
+        SaveCheckpointButton.Content = checkpoint is null ? "_Schedule checkpoint" : "_Save schedule changes";
         CheckpointSaveStatus.Text = "";
     }
 
@@ -45,10 +47,10 @@ public partial class MainWindow
     {
         var project = ProjectsGrid.SelectedItem as Project ?? throw new ArgumentException("Select a project.");
         var existing = (CheckpointGrid.SelectedItem as CheckpointRow)?.Checkpoint;
-        var due = CheckpointDueBox.Date ?? throw new ArgumentException("Choose the check-up due date.");
+        var due = CheckpointDueBox.Date ?? throw new ArgumentException("Choose the checkpoint due date.");
 
         var checkpoint = store.SaveCheckpoint(project.Id, existing?.Id, CheckpointTitleBox.Text,
-            CheckpointOwnerBox.SelectedItem as string, due, CheckpointExpectedBox.Text);
+            CheckpointOwnerBox.SelectedItem as string, due, CheckpointExpectedBox.Text, ParseClock(CheckpointTime.Text));
         RefreshAssignmentProjects(project.Id);
         CheckpointGrid.SelectedItem = CheckpointGrid.Items.OfType<CheckpointRow>().First(row => row.Checkpoint.Id == checkpoint.Id);
         CheckpointSaveStatus.Text = $"{checkpoint.Title} is due {checkpoint.DueLabel}.";
@@ -100,16 +102,23 @@ public partial class MainWindow
             items = store.MyDayFor(account, today);
         }
 
-        if (AgendaCalendarToggle.IsChecked == true && AgendaCalendar.SelectedDate is DateTime date)
+        bool weekly = AgendaWeekMode.IsChecked == true;
+        WeekTools.Visibility = VisibleWhen(weekly);
+        PeriodLabel.Visibility = AgendaPeriod.Visibility = VisibleWhen(!weekly);
+        if (weekly)
+            items = items.Where(i => i.Due >= weekStart && i.Due < weekStart.AddDays(7)).ToArray();
+        else if (AgendaCalendarToggle.IsChecked == true && AgendaCalendar.SelectedDate is DateTime date)
             items = items.Where(item => item.Due == DateOnly.FromDateTime(date)).ToArray();
         else if (SelectedAgendaFilter(AgendaPeriod) is string period && period != "All dates")
             items = items.Where(item => item.When == period || period == "This week" && item.When == "Today").ToArray();
 
-        MyDayDate.Text = today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
+        MyDayDate.Text = weekly ? weekStart.ToString("d MMM", CultureInfo.InvariantCulture) + " – " +
+            weekStart.AddDays(6).ToString("d MMM yyyy", CultureInfo.InvariantCulture) : today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
         MyDayGrid.ItemsSource = items;
         MyDayGrid.SelectedIndex = items.Length > 0 ? 0 : -1;
-        MyDayGrid.Visibility = VisibleWhen(items.Length > 0);
-        MyDayEmpty.Visibility = VisibleWhen(items.Length == 0);
+        agendaItems = items;
+        DisplayAgenda();
+        MyDayEmpty.Visibility = VisibleWhen(!weekly && items.Length == 0);
     }
 
     private void AgendaCalendarChanged(object sender, RoutedEventArgs e)
@@ -131,7 +140,11 @@ public partial class MainWindow
     private void AgendaCalendarDateChanged(object sender, SelectionChangedEventArgs e)
     {
         if (IsLoaded)
+        {
+            if (AgendaWeekMode.IsChecked == true && AgendaCalendar.SelectedDate is DateTime chosen)
+                weekStart = StartOfWeek(DateOnly.FromDateTime(chosen));
             LoadMyDay();
+        }
     }
 
     private static void PopulateAgendaFilter(ComboBox box, IEnumerable<string> values)
@@ -173,7 +186,7 @@ public partial class MainWindow
     }
 
     private void MyDaySelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        OpenMyDayButton.Visibility = VisibleWhen(MyDayGrid.SelectedItem is MyDayItem);
+        OpenMyDayButton.Visibility = VisibleWhen(AgendaListMode.IsChecked == true && MyDayGrid.SelectedItem is MyDayItem);
 
     private void OpenMyDayProject(object sender, RoutedEventArgs e)
     {
@@ -192,9 +205,7 @@ public partial class MainWindow
                 var project = store.Projects.FirstOrDefault(row => row.Id == item.ProjectId);
                 if (project is null)
                     return "This project is unavailable.";
-                AccountingNav.IsChecked = true;
-                AccountingMonthBox.SelectedItem = StartOfMonth(project.Received);
-                LoadAccountingProjects(project.Id);
+            SelectAccountingProject(project);
                 return "";
             }
             if (account.Can(P.Projects))
@@ -207,6 +218,7 @@ public partial class MainWindow
                 }
                 ProjectsNav.IsChecked = true;
                 RefreshAssignmentProjects(item.ProjectId);
+                SetProjectFocus(true);
                 if (item.CheckupVersion is int checkupVersion)
                 {
                     OpenAdminProjectTab(AdminCheckupSection);
@@ -247,9 +259,14 @@ public partial class MainWindow
 
         if (showCheckup && checkpointId is Guid id && clientFeedbackId is null)
         {
-            MyCheckupsNav.IsChecked = true;
-            LoadMyCheckups(id);
-            if (SelectedDesignerCheckpoint?.Id != id) return "This check-up is unavailable.";
+            if (MyCheckupsNav.IsChecked == true) LoadMyCheckups(id);
+            else
+            {
+                requestedCheckup = id;
+                try { MyCheckupsNav.IsChecked = true; }
+                finally { requestedCheckup = null; }
+            }
+            if (SelectedDesignerCheckpoint?.Id != id) return "This checkpoint is unavailable.";
             if (version is int requested)
                 DesignerCheckupBox.SelectedItem = DesignerCheckupBox.Items.OfType<ProjectCheckup>()
                     .FirstOrDefault(item => item.Version == requested) ?? DesignerCheckupBox.SelectedItem;
@@ -284,11 +301,12 @@ public partial class MainWindow
         {
             if (packageOperationRunning) return;
             if (account.Can(P.Checkups)) store.EnsureCheckupReminders(account.Name);
-            var fresh = store.NotificationsFor(account).Where(item => !item.IsRead &&
-                announced.Add((item.ProjectId, item.NoticeId, item.Version, item.CreatedAt))).ToArray();
-            if (fresh.Length == 0) return;
-            LoadNotifications(NotificationsGrid.SelectedItem as ReviewNotification);
-            ShowUnreadPopup();
+            var notices = store.NotificationsFor(account);
+            bool fresh = false;
+            foreach (var item in notices)
+                if (!item.IsRead)
+                    fresh |= announced.Add((item.ProjectId, item.NoticeId, item.Version, item.CreatedAt));
+            if (fresh) LoadNotifications(NotificationsGrid.SelectedItem as ReviewNotification, notices, announce: true);
         }
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(store.Settings.AlertSeconds) };
         timer.Tick += (_, _) =>
@@ -307,16 +325,20 @@ public partial class MainWindow
         timer.Start();
     }
 
-    private void ShowUnreadPopup()
+    private void ShowUnreadPopup(IReadOnlyList<ReviewNotification> notices, bool playSound)
     {
-        var unread = store.NotificationsFor(account).Where(notice => !notice.IsRead).ToArray();
+        var unread = notices.Where(notice => !notice.IsRead).ToArray();
         if (unread.Length == 0)
+        {
+            UnreadPopup.Visibility = Visibility.Collapsed;
+            UnreadPopupItems.ItemsSource = null;
             return;
+        }
 
         UnreadPopupTitle.Text = unread.Length == 1 ? "1 unread notification" : $"{unread.Length} unread notifications";
         UnreadPopupItems.ItemsSource = unread.Take(3);
         UnreadPopup.Visibility = Visibility.Visible;
-        if (!store.Settings.Sound) return;
+        if (!playSound || !store.Settings.Sound) return;
         try { noticeSound.Play(); }
         catch (Exception error) when (error is InvalidOperationException or System.IO.IOException or TimeoutException)
         { System.Media.SystemSounds.Asterisk.Play(); }

@@ -1,17 +1,37 @@
-# Studio Hub
+# Briefcase
 
-Studio Hub is a Windows desktop application for running creative projects from the first brief through delivery, invoicing and monthly review. It uses WPF and .NET 8.
+Briefcase is a Windows desktop application for running creative projects from the first brief through delivery, invoicing and monthly review. It uses WPF and .NET 8.
+
+The app was previously called Studio Hub. The solution, executable and local data paths still use the original name.
 
 ## What you can do
 
 | Area | Features |
 | --- | --- |
 | Project intake | Attach briefs and references, capture requirements, set deadlines and assign work. |
-| Production | Route creative handoffs, request progress check-ups, review submissions and track revisions. |
-| Studio operations | Plan meetings, review capacity, record attendance and manage leave. |
+| Production | Route creative handoffs, request progress checkpoints, review submissions and track revisions. |
+| Studio operations | Schedule meetings, reschedule work on the agenda, record attendance and manage leave. |
 | Finance | Prepare quotations, export invoice PDFs and record payments, refunds and credits. |
 | Monthly reports | Review the project pipeline and team performance, save snapshots and export Excel or CSV files. |
 | Administration | Manage access, team leadership, activity history and local backups separately from project work. |
+
+### Projects and checkpoints
+
+Use the glass navigation bar to switch pages by clicking a tab or dragging the selector. On **Projects**, switch between Gallery and List. Gallery cards show the lead designer’s initial and the latest available render from the newest submission. If that submission has no usable image, Briefcase looks for an image in the current brief, then falls back to a labeled sample cover.
+
+Select **Checkpoint** on Home, hover over a gallery card for its shortcut, or choose **Request checkpoint** in project details. Check the designer, choose a deadline and add an optional note. Designers can open requests from Home or **Checkpoints** and submit progress separately from final delivery.
+
+### Studio Agenda and My Day
+
+| View | How to use it |
+| --- | --- |
+| Board | Drag a card to Today, This week or Upcoming, then confirm the exact date and time. |
+| Week | Browse Sunday through Saturday. Drop a card on a day to save immediately while keeping its time. Use **Undo** to reverse the latest eligible move. |
+| List | Scan dates and activities in a table. Double-click a row to open the linked work. |
+
+Right-click an editable card to choose a date. Permissions determine who can move final deadlines, creative handoffs, meetings, meeting actions and checkpoints. Review cards follow their source records. Meetings and checkpoints can return to today at their original time, even after that time has passed. Earlier dates remain blocked.
+
+When scheduling a meeting, selecting a project adds its lead designer if available. Use the attendee dropdown to invite others or choose participants for an unassigned project.
 
 ### Monthly reviews
 
@@ -40,6 +60,16 @@ $env:STUDIO_HUB_DEMO_DATA = Join-Path $workspace 'projects.json'
 dotnet run --project StudioHub/StudioHub.csproj
 Remove-Item Env:STUDIO_HUB_DEMO_DATA
 ```
+
+### Update the local demo
+
+Close Briefcase, then publish to the existing demo folder from the repository root.
+
+```powershell
+dotnet publish StudioHub/StudioHub.csproj -c Release
+```
+
+Launch `StudioHub/Demo/StudioHub.exe` on Windows with the .NET 8 Desktop Runtime installed.
 
 ### Optional local AI
 

@@ -4,23 +4,8 @@ using Xunit;
 
 namespace StudioHub.Tests;
 
-public sealed class DemoStoreIntegrationTests : IDisposable
+public sealed class DemoStoreIntegrationTests : TemporaryStoreTest
 {
-    private readonly string tempDir;
-    private readonly string storePath;
-
-    public DemoStoreIntegrationTests()
-    {
-        tempDir = Path.Combine(Path.GetTempPath(), $"studiohub-tests-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        storePath = Path.Combine(tempDir, "projects.json");
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(tempDir))
-            Directory.Delete(tempDir, recursive: true);
-    }
 
     [Fact]
     public void CreateAssignSubmitAndApprove_PersistsAcrossStoreReload()

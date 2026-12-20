@@ -202,6 +202,8 @@ public partial class MainWindow
         {
             await ReadBriefDraft(project.Brief, project.Attachments, request.Token, SetProjectSummaryStatus, draft =>
             {
+                if (store.Projects.FirstOrDefault(item => item.Id == project.Id)?.LatestConfirmedBriefVersion?.Id
+                    != project.LatestConfirmedBriefVersion?.Id) return;
                 if (editing is null || store.Projects.Any(item => item.Id == project.Id && item.BriefIsShared))
                 {
                     TryAction(() =>
@@ -266,7 +268,7 @@ public partial class MainWindow
         }
         catch (JsonException)
         {
-            Report("Ollama returned a draft Studio Hub could not read. Try generating it again.");
+            Report("Ollama returned a draft Briefcase could not read. Try generating it again.");
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
@@ -329,7 +331,7 @@ public partial class MainWindow
             ProjectSummary.Text = saved.BriefSummary ?? "";
             ProjectSummaryStatus.Text = saved.BriefSummaryPending
                 ? "Analysis is running. The shared brief is read-only."
-                : "The shared brief is read-only. Use Project updates to send changes to the team.";
+                : "The shared brief is read-only. Use Brief history to confirm a revision.";
             ShowProjectDeadline(saved.SuggestedDeadline);
             SetAnalysisButton(ProjectAnalysisButton, saved.Analysis);
             SetProjectDraftBusy(false);

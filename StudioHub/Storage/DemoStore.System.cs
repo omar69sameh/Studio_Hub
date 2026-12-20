@@ -140,7 +140,7 @@ internal sealed partial class DemoStore
             throw new ArgumentException("Choose an empty folder. Live studio data will stay unchanged.");
         using var zip = ZipFile.OpenRead(archivePath);
         if (zip.GetEntry(Path.GetFileName(AccessPath)) is null || zip.GetEntry(Path.GetFileName(filePath)) is null)
-            throw new ArgumentException("Choose a Studio Hub backup.");
+            throw new ArgumentException("Choose a Briefcase backup.");
         zip.ExtractToDirectory(folder, overwriteFiles: false);
         Audit("Backup recovered to separate folder", actor.PersonId);
     }

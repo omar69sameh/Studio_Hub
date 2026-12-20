@@ -38,7 +38,7 @@ public partial class LoginWindow : Window
         {
             var current = PasswordBox.Password;
             PasswordBox.Clear();
-            var prompt = new Window { Title = "Secure your account", Owner = this, Width = 420,
+            var prompt = new Window { FontFamily = FontFamily, Background = Background, Title = "Secure your account", Owner = this, Width = 420,
                 SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var panel = new StackPanel { Margin = new Thickness(24) };
             prompt.Content = panel;

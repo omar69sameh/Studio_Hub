@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 
-using static StudioHub.MainWindow;
+using static StudioHub.WorkspaceDialogs;
 
 namespace StudioHub;
 
@@ -72,14 +72,14 @@ public partial class DeveloperWindow
         panel.Children.Add(backups);
         Command(backups, "Create backup", () =>
         {
-            var save = new SaveFileDialog { FileName = $"StudioHub-{DateTime.Now:yyyyMMdd-hhmmss-tt}.zip", Filter = "Studio Hub backup|*.zip" };
+            var save = new SaveFileDialog { FileName = $"StudioHub-{DateTime.Now:yyyyMMdd-hhmmss-tt}.zip", Filter = "Briefcase backup|*.zip" };
             if (save.ShowDialog(window) != true) return "";
             store.CreateBackup(account, save.FileName);
             return $"Backup saved to {save.FileName}";
         });
         Command(backups, "Recover a copy", () =>
         {
-            var open = new OpenFileDialog { Filter = "Studio Hub backup|*.zip" };
+            var open = new OpenFileDialog { Filter = "Briefcase backup|*.zip" };
             var destination = new OpenFolderDialog { Title = "Choose an empty folder for the recovered copy" };
             if (open.ShowDialog(window) != true || destination.ShowDialog(window) != true) return "";
             store.RecoverCopy(account, open.FileName, destination.FolderName);
@@ -87,14 +87,14 @@ public partial class DeveloperWindow
         });
 
         Heading("Application updates");
-        Note($"Studio Hub {typeof(App).Assembly.GetName().Version}  ·  Manual updates. Back up before installing.");
+        Note($"Briefcase {typeof(App).Assembly.GetName().Version}  ·  Manual updates. Back up before installing.");
         Command(panel, "Select update installer…", () =>
         {
-            var picker = new OpenFileDialog { Title = "Select a trusted Studio Hub installer", Filter = "Windows Installer|*.msi" };
+            var picker = new OpenFileDialog { Title = "Select a trusted Briefcase installer", Filter = "Windows Installer|*.msi" };
             if (picker.ShowDialog(window) != true) return "";
             if (!Path.GetExtension(picker.FileName).Equals(".msi", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Choose a Windows Installer package.");
-            WorkspaceForm(window, "Verify Studio Hub update", form =>
+            WorkspaceForm(window, "Verify Briefcase update", form =>
             {
                 form.Children.Add(new TextBlock { Text = picker.FileName, TextWrapping = TextWrapping.Wrap });
                 var checksum = FormText(form, "SHA-256 from the trusted release publisher");

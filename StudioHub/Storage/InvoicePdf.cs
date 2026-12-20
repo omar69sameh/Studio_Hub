@@ -7,9 +7,6 @@ namespace StudioHub;
 
 internal static class InvoicePdf
 {
-    internal static Stream Template(string file) => typeof(InvoicePdf).Assembly.GetManifestResourceStream($"StudioHub.Templates.{file}.xml")
-        ?? throw new IOException($"Missing export template {file}.");
-
     internal static XDocument Fill(Project project)
     {
         if (project.EffectiveFee is not decimal fee || fee <= 0 || string.IsNullOrWhiteSpace(project.EffectiveCurrency))
@@ -32,7 +29,7 @@ internal static class InvoicePdf
             ["credits"] = project.EffectiveCredits == 0 ? "" : Money(-project.EffectiveCredits),
             ["total"] = Money(fee - project.EffectivePaid - project.EffectiveCredits)
         };
-        using var source = Template("Invoice");
+        using var source = ExportTemplates.Open("Invoice");
         var document = XDocument.Load(source, LoadOptions.PreserveWhitespace);
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         foreach (var node in document.Descendants(w + "t").Where(node => node.Value.Contains("{{")))
@@ -70,21 +67,4 @@ internal static class InvoicePdf
             File.Delete(staged);
         }
     }
-}
-
-public partial class MainWindow
-{
-    private void DownloadInvoicePdf(object sender, System.Windows.RoutedEventArgs e) => TryAction(() =>
-    {
-        if (!account.Can(P.FinanceExport) || AccountingGrid.SelectedItem is not Project selected)
-            throw new ArgumentException("Select a project in Accounting.");
-        if (selected.Finance is null && (FeeBox.Text != (selected.Fee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
-            PaidBox.Text != (selected.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
-            CurrencyBox.Text != selected.EffectiveCurrency))
-            throw new ArgumentException("Save the opening figures before downloading the invoice.");
-        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = $"Invoice-{selected.Id}.pdf", Filter = "PDF invoice (*.pdf)|*.pdf" };
-        if (dialog.ShowDialog(this) != true) return "";
-        InvoicePdf.Export(selected, dialog.FileName);
-        return $"Saved {dialog.SafeFileName}.";
-    });
 }

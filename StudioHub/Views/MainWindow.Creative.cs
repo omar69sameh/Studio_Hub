@@ -41,7 +41,7 @@ public partial class MainWindow
         if (project is { DesignReleased: false })
             messages.Add("Design assignments are held until a creative version is approved.");
         if (routing?.ScheduleReviewRequired == true)
-            messages.Add("Route changed. Review the design deadline and scheduled check-ups.");
+            messages.Add("Route changed. Review the design deadline and scheduled checkpoints.");
         CreativeRouteStatus.Text = string.Join(" ", messages);
         ConfirmCreativeScheduleButton.Visibility = VisibleWhen(routing?.ScheduleReviewRequired == true);
     }
@@ -181,12 +181,8 @@ public partial class MainWindow
             && DemoStore.CanReviewCreative(project, account) && version is { Decision: null } && version == project.CreativeDirections?.LastOrDefault());
     }
 
-    private void AddCreativeFiles(object sender, RoutedEventArgs e)
-    {
-        var picker = new OpenFileDialog { Title = "Select direction files", Multiselect = true };
-        if (picker.ShowDialog(this) == true)
-            AddCreativeSources(picker.FileNames.Select(path => new CheckupSource(path, IsFolder: false)));
-    }
+    private void AddCreativeFiles(object sender, RoutedEventArgs e) =>
+        PickSources((CreativeDraftEditor.DataContext as DirectionDraft)?.Sources, "Select direction files", false);
 
     private void AttachCreativeDesignerBrief(object sender, RoutedEventArgs e)
     {
@@ -226,26 +222,10 @@ public partial class MainWindow
         RemoveDesignerBriefButton.Visibility = VisibleWhen(path is not null);
     }
 
-    private void AddCreativeFolder(object sender, RoutedEventArgs e)
-    {
-        var picker = new OpenFolderDialog { Title = "Select a direction folder" };
-        if (picker.ShowDialog(this) == true)
-            AddCreativeSources([new CheckupSource(picker.FolderName, IsFolder: true)]);
-    }
+    private void AddCreativeFolder(object sender, RoutedEventArgs e) =>
+        PickSources((CreativeDraftEditor.DataContext as DirectionDraft)?.Sources, "Select a direction folder", true);
 
-    private void AddCreativeSources(IEnumerable<CheckupSource> sources)
-    {
-        if (CreativeDraftEditor.DataContext is not DirectionDraft draft)
-            return;
-        foreach (var source in sources.Where(source => !draft.Sources.Any(file => string.Equals(file.Path, source.Path, StringComparison.OrdinalIgnoreCase))))
-            draft.Sources.Add(source);
-    }
-
-    private void RemoveCreativeFile(object sender, RoutedEventArgs e)
-    {
-        if (CreativeDraftEditor.DataContext is DirectionDraft draft && CreativeDraftSources.SelectedItem is CheckupSource source)
-            draft.Sources.Remove(source);
-    }
+    private void RemoveCreativeFile(object sender, RoutedEventArgs e) => RemoveSource(CreativeDraftSources);
 
     private async void SubmitCreativeDirection(object sender, RoutedEventArgs e)
     {

@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
-using static StudioHub.MainWindow;
+using static StudioHub.WorkspaceDialogs;
 
 namespace StudioHub;
 
@@ -13,9 +13,6 @@ public partial class DeveloperWindow
     {
         public string Email => Account.Email;
     }
-
-    private PasswordBox PasswordField(Panel panel, string label) =>
-        FormField(panel, label, new PasswordBox { MaxLength = 128, Padding = new Thickness(10, 8, 10, 8) });
 
     private void AddMemberForm(Window window) => WorkspaceForm(window, "Add team member", panel =>
         {
@@ -67,7 +64,8 @@ public partial class DeveloperWindow
                     supervisor is null ? "" : store.PersonName(supervisor.PersonId),
                     leader is null ? "" : string.Join(", ", leader.MemberIds.Select(store.PersonName)));
             }).ToArray();
-            AccountSummary.Text = $"{rows.Length} accounts    ·    {rows.Count(row => store.LeadershipFor(row.Account.PersonId) != null)} team leaders";
+            var leaders = rows.Count(row => store.LeadershipFor(row.Account.PersonId) != null);
+            AccountSummary.Text = $"{rows.Length} {(rows.Length == 1 ? "account" : "accounts")}    ·    {leaders} {(leaders == 1 ? "team leader" : "team leaders")}";
             grid.ItemsSource = rows;
             grid.SelectedItem = rows.FirstOrDefault(row => row.Account.PersonId == selectedId);
         }
@@ -83,6 +81,8 @@ public partial class DeveloperWindow
             else
             {
                 if (label == "Delete member") button.Foreground = System.Windows.Media.Brushes.Firebrick;
+                if (label == "Edit account") button.SetResourceReference(BackgroundProperty, "LinkMint");
+                if (label == "Set leader & direct reports") button.SetResourceReference(BackgroundProperty, "LinkLilac");
                 actions.Children.Add(button);
             }
             if (available is not null)

@@ -9,6 +9,20 @@ public sealed record ProjectUpdate(Guid Id, string Title, string Details, DateTi
 
 internal sealed partial class DemoStore
 {
+    private IEnumerable<(string PersonId, DemoRole Role)> ProjectRecipients(Project project)
+    {
+        var recipients = new List<(string PersonId, DemoRole Role)>();
+        if (project.DesignReleased)
+            recipients.AddRange(AssignedDesignNames(project).Select(name => (DesignPersonId(name), DemoRole.Designer)));
+        if (project.EffectiveRoute == ProductionRoute.CreativeFirst && project.Routing is CreativeRouting routing)
+        {
+            recipients.AddRange(routing.ContributorIds.Concat(routing.LeadId is string lead ? [lead] : [])
+                .Select(id => (id, DemoRole.Creative)));
+            recipients.AddRange(routing.ReviewerIds.Select(id => (id, DemoRole.Reviewer)));
+        }
+        return recipients.Distinct();
+    }
+
     internal ProjectUpdate PostProjectUpdate(string projectId, string title, string details,
         IReadOnlyList<BriefAttachment> attachments, DemoAccount actor)
     {
@@ -24,17 +38,7 @@ internal sealed partial class DemoStore
 
         var now = DateTimeOffset.UtcNow;
         var update = new ProjectUpdate(Guid.NewGuid(), title.Trim(), details.Trim(), now, attachments.ToArray());
-        var recipients = new List<(string PersonId, DemoRole Role)>();
-        if (project.DesignReleased)
-            recipients.AddRange(AssignedDesignNames(project).Select(name => (DesignPersonId(name), DemoRole.Designer)));
-        if (project.EffectiveRoute == ProductionRoute.CreativeFirst && project.Routing is CreativeRouting routing)
-        {
-            recipients.AddRange(routing.ContributorIds.Concat(routing.LeadId is string lead ? [lead] : [])
-                .Select(id => (id, DemoRole.Creative)));
-            recipients.AddRange(routing.ReviewerIds.Select(id => (id, DemoRole.Reviewer)));
-        }
-
-        var notices = recipients.Distinct().Select(recipient => new ProjectNotice(Guid.NewGuid(),
+        var notices = ProjectRecipients(project).Select(recipient => new ProjectNotice(Guid.NewGuid(),
             ProjectNoticeKind.ProjectUpdatePosted, null, $"Project update: {update.Title}", now, Comments: update.Details,
             RecipientPersonId: recipient.PersonId, RecipientRole: recipient.Role.ToString(), ProjectUpdateId: update.Id));
         Replace(project with

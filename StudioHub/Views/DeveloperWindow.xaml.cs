@@ -22,6 +22,15 @@ public partial class DeveloperWindow : Window
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
+        PreviewMouseDown += (_, _) =>
+        {
+            if (ProfilePanel.IsVisible && !ProfilePanel.IsMouseOver && !ProfileButton.IsMouseOver)
+                ProfilePanel.Visibility = Visibility.Collapsed;
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape) ProfilePanel.Visibility = Visibility.Collapsed;
+        };
         DeveloperName.Text = $"{account.Name} · {store.EmployeeId(account.PersonId)}";
         DeveloperInitial.Text = account.Name[..1];
         InitializeAccounts();
@@ -36,6 +45,12 @@ public partial class DeveloperWindow : Window
         Day.SelectedDateChanged += (_, _) => RefreshActivity();
         People.SelectionChanged += (_, _) => { if (!loading) Filter(); };
         RefreshActivity();
+    }
+
+    private void ToggleProfile(object sender, RoutedEventArgs e)
+    {
+        ProfilePanel.Visibility = ProfilePanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+        if (ProfilePanel.IsVisible) RefreshAttendance();
     }
 
     private void RefreshAttendance()
@@ -138,24 +153,7 @@ public partial class DeveloperWindow : Window
 
     private void ChangePassword(object sender, RoutedEventArgs e)
     {
-        MainWindow.WorkspaceForm(this, "Change password", panel =>
-        {
-            PasswordBox Field(string label)
-            {
-                var input = new PasswordBox { MaxLength = 128 };
-                panel.Children.Add(new Label { Content = label, Target = input });
-                panel.Children.Add(input);
-                return input;
-            }
-            var current = Field("Current password");
-            var next = Field("New password (at least 12 characters)");
-            var confirm = Field("Repeat password");
-            return () =>
-            {
-                if (next.Password != confirm.Password) throw new ArgumentException("Passwords must match.");
-                store.ChangePassword(account, current.Password, next.Password);
-            };
-        });
+        WorkspaceDialogs.ChangePasswordForm(this, store, account);
         RefreshActivity();
     }
 
@@ -175,7 +173,7 @@ public partial class DeveloperWindow : Window
     {
         if (ActivityGrid.SelectedItem is not ActivityEntry row) return;
         store.RequireDeveloper(account);
-        var window = MainWindow.DialogWindow(this, "Activity details", 950, 640);
+        var window = WorkspaceDialogs.DialogWindow(this, "Activity details", 950, 640);
         var layout = new DockPanel { Margin = new Thickness(24) };
         window.Content = layout;
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };

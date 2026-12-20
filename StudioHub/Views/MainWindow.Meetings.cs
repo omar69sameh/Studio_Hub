@@ -81,6 +81,48 @@ public partial class MainWindow
             EditMeeting(row, row.ProjectId);
     }
 
+    private readonly List<TeamProfile> invites = [];
+    private TeamProfile? automaticInvite;
+
+    private void PickAttendee(object sender, SelectionChangedEventArgs e)
+    {
+        if (MeetingAttendeesBox.SelectedItem is not TeamProfile person) return;
+        if (!invites.Contains(person)) invites.Add(person);
+        RenderInvites();
+    }
+
+    private void MeetingProjectChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (automaticInvite != null) invites.Remove(automaticInvite);
+        var lead = (MeetingProjectBox.SelectedItem as Project)?.Lead;
+        automaticInvite = null;
+        if (lead != null && store.ProfileForDesignKey(lead) is { Active: true } person && !invites.Contains(person))
+        {
+            automaticInvite = person;
+            invites.Add(person);
+        }
+        RenderInvites();
+    }
+
+    private void RenderInvites()
+    {
+        MeetingAttendeesBox.SelectedIndex = -1;
+        MeetingAttendeesBox.ItemsSource = store.Team.Where(p => p.Active && !invites.Any(i => i.Id == p.Id)).OrderBy(p => p.Name).ToArray();
+        MeetingInvites.Children.Clear();
+        foreach (var person in invites)
+        {
+            var chip = new Button { Content = person.Name + "  ×", ToolTip = "Remove " + person.Name,
+                Style = (Style)FindResource("Mint"), Margin = new Thickness(0,0,6,4), Padding = new Thickness(12,5,12,5) };
+            chip.Click += (_, _) =>
+            {
+                invites.Remove(person);
+                if (automaticInvite == person) automaticInvite = null;
+                RenderInvites();
+            };
+            MeetingInvites.Children.Add(chip);
+        }
+    }
+
     private void EditMeeting(MeetingRow? row, string? projectId)
     {
         if (row is null)
@@ -110,6 +152,7 @@ public partial class MainWindow
             MeetingScheduleTab.IsSelected = true;
         else if (MeetingMinutesTab.Visibility == Visibility.Visible)
             MeetingMinutesTab.IsSelected = true;
+        MeetingProjectBox.SelectionChanged -= MeetingProjectChanged;
         MeetingProjectBox.ItemsSource = store.Projects;
         MeetingProjectBox.SelectedItem = store.Projects.FirstOrDefault(project => project.Id == projectId);
         MeetingProjectBox.IsEnabled = row is null;
@@ -123,9 +166,18 @@ public partial class MainWindow
         MeetingPlaceBox.Text = item?.Location ?? "";
         MeetingGuestBox.Text = item?.Guests ?? "";
         MeetingAgendaBox.Text = item?.Agenda ?? "";
-        MeetingAttendeesBox.ItemsSource = store.Team.Where(person => person.Active || item?.Attendees.Contains(person.Id) == true).ToArray();
-        foreach (var profile in MeetingAttendeesBox.Items.OfType<TeamProfile>().Where(person => item?.Attendees.Contains(person.Id) == true))
-            MeetingAttendeesBox.SelectedItems.Add(profile);
+        invites.Clear();
+        automaticInvite = null;
+        if (item == null)
+        {
+            MeetingProjectBox.SelectionChanged += MeetingProjectChanged;
+            MeetingProjectChanged(MeetingProjectBox, null!);
+        }
+        else
+        {
+            invites.AddRange(store.Team.Where(p => item.Attendees.Contains(p.Id)));
+            RenderInvites();
+        }
         SaveMeetingDraftButton.Visibility = VisibleWhen(item?.Confirmed != true);
         ConfirmMeetingButton.Content = scheduled ? "_Save schedule changes" : "_Confirm schedule";
         CancelMeetingButton.Visibility = VisibleWhen(item is not null);
@@ -154,7 +206,7 @@ public partial class MainWindow
         var current = (MeetingsGrid.SelectedItem as MeetingRow)?.Meeting;
         var item = store.SaveMeeting(account, project.Id, new(current?.Id ?? Guid.NewGuid(), MeetingNameBox.Text,
             MeetingTypeBox.SelectedItem as string ?? "Other", account.PersonId,
-            MeetingAttendeesBox.SelectedItems.OfType<TeamProfile>().Select(person => person.Id).ToArray(), day, time, minutes,
+            invites.Select(person => person.Id).ToArray(), day, time, minutes,
             MeetingPlaceBox.Text.Trim(), MeetingGuestBox.Text.Trim(), MeetingAgendaBox.Text.Trim()), confirm);
         LoadMeetings(item.Id);
         return item.Confirmed ? "Meeting schedule saved." : "Meeting draft saved.";
