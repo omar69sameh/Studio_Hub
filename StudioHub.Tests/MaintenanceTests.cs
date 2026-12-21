@@ -7,6 +7,43 @@ namespace StudioHub.Tests;
 public class MaintenanceTests : TemporaryStoreTest
 {
     [Fact]
+    public void ProjectDeletionRequiresAdminAndPreservesAssignmentAndIdAcrossRestart()
+    {
+        var admin = TestAccounts.Find("admin@studiohub.example");
+        var designer = TestAccounts.Find("designer@studiohub.example");
+        string id;
+        using (var store = TestAccounts.Open(storePath))
+        {
+            id = store.Create("Fern", "BigBuzz", "Egypt", false, "Stand", "", [], null, null,
+                assignment: new("Mariam", DemoStore.CairoToday().AddDays(2), null)).Id;
+            Assert.Throws<ArgumentException>(() => store.SetProjectDeleted(id, true));
+            store.BeginSession(designer);
+            Assert.Throws<ArgumentException>(() => store.SetProjectDeleted(id, true));
+            store.EndSession();
+            store.BeginSession(admin);
+            store.SetProjectDeleted(id, true);
+            Assert.DoesNotContain(store.Projects, p => p.Id == id);
+            Assert.NotEqual(id, store.Create("Other", "BigBuzz", "Egypt", false, "New", "", [], null, null).Id);
+        }
+        using (var reopened = TestAccounts.Open(storePath))
+        {
+            reopened.BeginSession(designer);
+            Assert.Empty(reopened.DeletedProjects());
+            Assert.Throws<ArgumentException>(() => reopened.SetProjectDeleted(id, false));
+            reopened.EndSession();
+            reopened.BeginSession(admin);
+            Assert.Equal(id, Assert.Single(reopened.DeletedProjects()).Id);
+            reopened.SetProjectDeleted(id, false);
+            Assert.Empty(reopened.DeletedProjects());
+        }
+        using var restored = TestAccounts.Open(storePath);
+        var project = Assert.Single(restored.Projects, p => p.Id == id);
+        Assert.Equal("Mariam", project.Lead);
+        Assert.Single(project.DesignAssignmentHistory!);
+        Assert.Null(project.DeletedAt);
+    }
+
+    [Fact]
     public void SupportAndRecoveryAreLocalAndDeveloperOnly()
     {
         var dev = new DemoAccount("dev@example.com","Developer",DemoRole.Developer,DemoAccount.DeveloperId);

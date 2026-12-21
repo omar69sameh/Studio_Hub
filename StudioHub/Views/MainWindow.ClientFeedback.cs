@@ -45,7 +45,7 @@ public partial class MainWindow
             && DemoStore.LatestClientRevision(project, row.Round.Id) is ProjectCheckup revision)
         {
             AdminCheckupBox.SelectedItem = revision;
-            AdminCheckupPanel.BringIntoView();
+            OpenAdminProjectTab(AdminCheckupSection);
         }
     }
 }

@@ -139,7 +139,7 @@ internal sealed partial class DemoStore
     {
         RequireDeveloper(actor);
         var samples = SampleProjects();
-        return hidden ? archived : Projects.Where(p => samples.Any(s =>
+        return hidden ? archived.Where(p => p.ArchivedDemo && p.DeletedAt == null).ToArray() : Projects.Where(p => samples.Any(s =>
             s.Id == p.Id && s.Title == p.Title && s.Brief == p.Brief && s.Client == p.Client)).ToArray();
     }
 
@@ -148,13 +148,32 @@ internal sealed partial class DemoStore
         var record = DemoRecords(actor, restore).SingleOrDefault(x => x.Id == id)
             ?? throw new ArgumentException("Select a sample project.");
         LocalBackup(actor, "Before-cleanup");
-        var active = restore ? Projects.Append(record with { ArchivedDemo = false }).ToArray() :
-            Projects.Where(p => p.Id != id).ToArray();
-        var hidden = restore ? archived.Where(p => p.Id != id).ToArray() :
-            archived.Append(record with { ArchivedDemo = true }).ToArray();
+        MoveProject(record with { ArchivedDemo = !restore }, restore);
+        Audit($"{(restore ? "Restored" : "Archived")} sample project · {id} · {record.Title}", actor.PersonId);
+    }
+
+    internal bool CanDeleteProjects => sessionId != null && !Suspended(sessionId) &&
+        AllAccounts.Any(a => a.PersonId == sessionId && a.Role == DemoRole.Admin && a.Can(P.Projects));
+
+    internal Project[] DeletedProjects() => CanDeleteProjects
+        ? archived.Where(p => p.DeletedAt != null && !p.ArchivedDemo).OrderByDescending(p => p.DeletedAt).ToArray()
+        : [];
+
+    internal void SetProjectDeleted(string id, bool deleted)
+    {
+        if (!CanDeleteProjects) throw new ArgumentException("Only an admin with project access can delete or restore projects.");
+        var project = (deleted ? Projects : DeletedProjects()).SingleOrDefault(p => p.Id == id)
+            ?? throw new ArgumentException("This project is no longer available.");
+        MoveProject(project with { DeletedAt = deleted ? DateTimeOffset.UtcNow : null }, restore: !deleted);
+        Audit($"{(deleted ? "Deleted" : "Restored")} project · {id} · {project.Title}", sessionId);
+    }
+
+    private void MoveProject(Project record, bool restore)
+    {
+        var active = restore ? Projects.Append(record).ToArray() : Projects.Where(p => p.Id != record.Id).ToArray();
+        var hidden = restore ? archived.Where(p => p.Id != record.Id).ToArray() : archived.Append(record).ToArray();
         WriteData(filePath, active.Concat(hidden).ToArray(), projectJsonOptions);
         Projects = active;
         archived = hidden;
-        Audit($"{(restore ? "Restored" : "Archived")} sample project · {id} · {record.Title}", actor.PersonId);
     }
 }

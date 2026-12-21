@@ -108,6 +108,7 @@ public partial class DeveloperWindow
         else if (DateTime.UtcNow-latest.LastWriteTimeUtc>TimeSpan.FromHours(26)) concerns.Add("Local backup overdue");
         if (checks.FirstOrDefault() is { Passed:false } && check?.Passed!=false) concerns.Add("Last backup check failed");
         if (missing>0) concerns.Add($"{missing} missing checkpoint files");
+        bool recoveryNeedsAttention = concerns.Count > 0;
         if (openErrors>0) concerns.Add($"{openErrors} unresolved errors");
         if (pending>0) concerns.Add($"{pending} open reports");
         var events = store.ActivityFor(account, DemoStore.CairoToday());
@@ -132,21 +133,9 @@ public partial class DeveloperWindow
         status.Foreground=concerns.Count==0 ? (System.Windows.Media.Brush)FindResource("Accent") : System.Windows.Media.Brushes.Sienna;
         Note(panel, $"Members  {store.Accounts.Count}   ·   Leaders  {store.Accounts.Count(a => store.IsTeamLeader(a))}   ·   {store.Accounts.Count(a=>store.Suspended(a.PersonId))} suspended");
         Note(panel, $"{events.Length} events today   ·   {events.Count(a=>a.Action=="Authentication failed")} failed sign-ins");
-        var actions = new WrapPanel { Margin = new Thickness(0,12,0,0) };
-        if (pending+openErrors>0) Command(actions,"Review issues",()=>{Go(DiagnosticsNav);return "";});
-        else if (concerns.Count>0) Command(actions,"Review backups",()=>{Go(BackupsNav);return "";});
-        panel.Children.Add(actions);
-        var people = WorkspaceButton("Manage accounts");
-        people.Style = (Style)FindResource("Primary");
-        people.Click += (_,_) => Go(AccountsButton);
-        actions.Children.Add(people);
-        var roles = WorkspaceButton("Roles and permissions");
-        roles.Style = (Style)FindResource("Mint");
-        roles.Click += Roles;
-        actions.Children.Add(roles);
         var highlights = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Margin = new Thickness(-6,0,-6,0) };
         ToolsBody.Children.Add(highlights);
-        void Tile(string title, string detail, string tint, RadioButton link)
+        void Tile(string title, string detail, string tint, RadioButton link, bool needsAttention = false)
         {
             var content = new StackPanel();
             content.Children.Add(new TextBlock { Text = title+"  ↗", FontSize = 18, FontWeight = FontWeights.Bold });
@@ -154,11 +143,19 @@ public partial class DeveloperWindow
             var tile = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Background = (System.Windows.Media.Brush)FindResource(tint), Padding = new Thickness(20,15,20,15),
                 Margin = new Thickness(6,0,6,16) };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(tile, "Overview" + link.Name);
+            if (needsAttention)
+            {
+                tile.BorderBrush = System.Windows.Media.Brushes.Sienna;
+                tile.BorderThickness = new Thickness(2);
+                content.Children.Add(new TextBlock { Text = "Needs attention", Foreground = System.Windows.Media.Brushes.Sienna,
+                    FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,6,0,0) });
+            }
             tile.Click += (_,_) => Go(link);
             highlights.Children.Add(tile);
         }
-        Tile("Recovery",latest==null?"Create a local backup":$"{Stamp(latest.LastWriteTimeUtc)}\n{(check==null?"Unchecked":check.Passed?"Verified":"Failed check")}", "LinkMint", BackupsNav);
-        Tile("Support",$"{pending} open reports   ·   {openErrors} unresolved errors", "LinkPeach", DiagnosticsNav);
+        Tile("Recovery",latest==null?"Create a local backup":$"{Stamp(latest.LastWriteTimeUtc)}\n{(check==null?"Unchecked":check.Passed?"Verified":"Failed check")}", "LinkMint", BackupsNav, recoveryNeedsAttention);
+        Tile("Support",$"{pending} open reports   ·   {openErrors} unresolved errors", "LinkPeach", DiagnosticsNav, pending + openErrors > 0);
         Tile("Briefcase", "Version " + version, "LinkLilac", UpdatesNav);
         panel = Card("Today’s activity");
         foreach (var entry in events.OrderByDescending(a=>a.At).Take(5))

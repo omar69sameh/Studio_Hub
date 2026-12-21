@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         TeamCheckupsNav.Visibility = VisibleWhen(store.IsTeamLeader(account));
 
         IntakeNav.Visibility = VisibleWhen(account.Can(P.Intake) || account.Can(P.Assign));
+        if (!account.Can(P.Intake)) IntakeNav.Content = "Assign";
         IntakeStep.Visibility = VisibleWhen(account.Can(P.Intake));
         AssignmentStep.Visibility = UnassignedNav.Visibility = VisibleWhen(account.Can(P.Assign));
         ProjectsNav.Visibility = VisibleWhen(account.Can(P.Projects));
@@ -89,13 +90,7 @@ public partial class MainWindow : Window
         if (account.Can(P.Intake) && account.Role == DemoRole.Admin)
             OllamaChat.WarmupInBackground();
 
-        if (account.CanViewFinance)
-        {
-            var currentMonth = StartOfMonth(DemoStore.CairoToday());
-            AccountingMonthBox.ItemsSource = store.Projects.Select(project => StartOfMonth(project.Received))
-                .Append(currentMonth).Distinct().OrderDescending().ToArray();
-            AccountingMonthBox.SelectedItem = currentMonth;
-        }
+        if (account.CanViewFinance) RefreshAccountingMonths();
 
         if (account.Can(P.Projects) || account.Can(P.Intake))
         {
@@ -153,7 +148,6 @@ public partial class MainWindow : Window
             return;
 
         HomePage.Visibility = HomeDate.Visibility = VisibleWhen(sender == HomeNav);
-        if (TeamProgress.Visibility == Visibility.Visible) UpdateProgressShortcut();
         BackToProjects.Visibility = Visibility.Collapsed;
         PageHeading.Margin = new Thickness(0, 0, 8, 14);
         PageTitle.Visibility = Visibility.Visible;
@@ -165,6 +159,7 @@ public partial class MainWindow : Window
         TeamLinks.Visibility = VisibleWhen(!account.Can(P.Team) || sender == TeamNav);
         CalendarLinks.Visibility = VisibleWhen(!account.Can(P.Agenda) || sender == MyDayNav);
         IntakeAssignmentPage.Visibility = VisibleWhen(sender == IntakeNav);
+        if (sender == IntakeNav && account.Can(P.Intake)) IntakeStep.IsChecked = true;
         UnassignedPage.Visibility = VisibleWhen(sender == UnassignedNav);
         ProjectsPage.Visibility = VisibleWhen(sender == ProjectsNav);
         CreativePage.Visibility = VisibleWhen(sender == CreativeNav);
@@ -672,7 +667,7 @@ public partial class MainWindow : Window
     {
         if (DesignerGrid.SelectedItem is not DesignerRow row) throw new ArgumentException("Select a project.");
         string folder = Path.Combine(DemoStore.DesktopProjectPath(DemoStore.DesignerRoot(account), row.Project), "final submission");
-        if (!Directory.Exists(folder)) throw new ArgumentException("The desktop folder is unavailable. Use Add final folder to select your files.");
+        if (!Directory.Exists(folder)) throw new ArgumentException("The desktop folder is unavailable. Select Add files or folder to choose another folder.");
         return AttachFinalFolder(folder);
     });
 
@@ -718,6 +713,8 @@ public partial class MainWindow : Window
 
     private void RefreshAssignmentProjects(string? projectId = null)
     {
+        DeleteProjectButton.Visibility = VisibleWhen(store.CanDeleteProjects);
+        DeletedProjectsButton.Visibility = VisibleWhen(store.DeletedProjects().Length > 0);
         AssignmentProject.ItemsSource = store.Projects;
         var selected = store.Projects.FirstOrDefault(project => project.Id == projectId) ?? store.Projects.FirstOrDefault();
         AssignmentProject.SelectedItem = selected;
@@ -814,6 +811,21 @@ public partial class MainWindow : Window
         try { AccountingMonthBox.SelectedItem = StartOfMonth(project.Received); }
         finally { AccountingMonthBox.SelectionChanged += AccountingMonthChanged; }
         LoadAccountingProjects(project.Id);
+    }
+
+    private void RefreshAccountingMonths()
+    {
+        var current = StartOfMonth(DemoStore.CairoToday());
+        var months = store.Projects.Select(p => StartOfMonth(p.Received)).Append(current).Distinct().OrderDescending().ToArray();
+        var selected = AccountingMonthBox.SelectedItem is DateOnly month && months.Contains(month) ? month : current;
+        AccountingMonthBox.SelectionChanged -= AccountingMonthChanged;
+        try
+        {
+            AccountingMonthBox.ItemsSource = months;
+            AccountingMonthBox.SelectedItem = selected;
+        }
+        finally { AccountingMonthBox.SelectionChanged += AccountingMonthChanged; }
+        LoadAccountingProjects();
     }
 
     private void AccountingMonthChanged(object sender, SelectionChangedEventArgs e)

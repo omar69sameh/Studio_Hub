@@ -137,14 +137,30 @@ public partial class MainWindow
         }
     }
 
-    private void OpenAdminProjectTab(TabItem tab)
+    private void OpenUploadMenu(object sender, RoutedEventArgs e)
     {
-        // WPF can select a collapsed tab through a shortcut even when its header is hidden.
-        if (tab.Visibility != Visibility.Visible) return;
-        for (var parent = LogicalTreeHelper.GetParent(tab); parent != null; parent = LogicalTreeHelper.GetParent(parent))
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
+    private void ProjectSectionExpanded(object sender, RoutedEventArgs e)
+    {
+        // Nested editors also raise Expanded. Only collapse siblings of the section itself.
+        if (sender != e.OriginalSource || sender is not Expander { Parent: StackPanel group } section) return;
+        foreach (var sibling in group.Children.OfType<Expander>())
+            if (sibling != section) sibling.IsExpanded = false;
+        if (section.IsVisible)
+            Dispatcher.InvokeAsync(() => section.BringIntoView(new Rect(0, 0, section.ActualWidth, 44)));
+    }
+
+    private void OpenAdminProjectTab(Expander section)
+    {
+        if (section.Visibility != Visibility.Visible) return;
+        for (var parent = LogicalTreeHelper.GetParent(section); parent != null; parent = LogicalTreeHelper.GetParent(parent))
             if (parent is TabItem group) group.IsSelected = true;
-        tab.IsSelected = true;
-        Dispatcher.BeginInvoke(new Action(() => tab.BringIntoView()));
+        section.IsExpanded = true;
+        Dispatcher.InvokeAsync(() => section.BringIntoView(new Rect(0, 0, section.ActualWidth, 44)));
     }
 
     private void OpenProjectSection(Expander section)

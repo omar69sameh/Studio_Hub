@@ -6,6 +6,36 @@ namespace StudioHub.UiTests;
 
 public class StudioHubDesktopUiTests
 {
+    [Fact]
+    public void AdminCanCancelDeleteAndRestoreProject()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+        var timeout = TimeSpan.FromSeconds(10);
+        var main = Retry.WhileNull(() => session.App.GetAllTopLevelWindows(session.Automation)
+            .FirstOrDefault(w => w.Title == "Briefcase"), timeout).Result!;
+        AutomationElement Find(string id) => Retry.WhileNull(() =>
+            main.FindFirstDescendant(cf => cf.ByAutomationId(id)), timeout).Result!;
+        Find("ProjectsNav").AsRadioButton().IsChecked = true;
+        Find("Gallery-SH-003").AsButton().Invoke();
+        void Delete(bool confirm)
+        {
+            Find("DeleteProjectButton").AsButton().Invoke();
+            var prompt = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Delete project"), timeout).Result!;
+            Assert.Contains(prompt.FindAllDescendants(), a => a.Name.Contains("SH-003"));
+            prompt.FindFirstDescendant(cf => cf.ByAutomationId(confirm ? "6" : "7"))!.AsButton().Invoke();
+            Assert.True(Retry.WhileFalse(() => main.ModalWindows.Length == 0, timeout).Success);
+        }
+        Delete(false);
+        Delete(true);
+        Find("DeletedProjectsButton").AsButton().Invoke();
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("Gallery-SH-003")));
+        var restore = Retry.WhileNull(() => session.Automation.GetDesktop().FindFirstDescendant(cf =>
+            cf.ByProcessId(session.App.ProcessId).And(cf.ByAutomationId("Restore-SH-003"))), timeout).Result!;
+        restore.AsMenuItem().Invoke();
+        Assert.NotNull(Find("Gallery-SH-003"));
+    }
+
     [Theory]
     [InlineData(true, true, true, "TeamNav", "GateExportAttendanceWorkbook13")]
     [InlineData(false, true, true, "AccountingNav", "GateExportAttendanceWorkbook16")]
@@ -35,21 +65,40 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
-    public void AdminProgressOpensFromTeamAndReportsWithoutEnrollment()
+    public void AdminProgressOpensOnlyFromTeamWithoutEnrollment()
     {
-        using var session = new StudioHubAppSession();
-        session.SignIn("admin@studiohub.example");
-        var main = session.WaitForWindow("Briefcase");
-        foreach (var page in new[] { "Team", "Reports" })
+        using var session = new StudioHubAppSession(true, path =>
         {
-            main.FindFirstDescendant(cf=>cf.ByAutomationId(page+"Nav"))!.AsRadioButton().IsChecked=true;
-            var button = Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId(page+"Progress")),TimeSpan.FromSeconds(5)).Result!;
-            Assert.False(button.IsOffscreen);
-            Assert.Single(main.FindAllDescendants(cf=>cf.ByName("Daily progress")),
-                b=>b.ControlType == FlaUI.Core.Definitions.ControlType.Button && !b.IsOffscreen);
+            var admin = TestAccounts.Find("admin@studiohub.example") with { FinanceViewer = true };
+            var designer = TestAccounts.Find("designer@studiohub.example");
+            var access = new TeamAccess([DemoStore.CreateCredential(admin, TestAccounts.Password),
+                DemoStore.CreateCredential(designer, TestAccounts.Password)], []);
+            System.IO.File.WriteAllText(path+".accounts.json",System.Text.Json.JsonSerializer.Serialize(access));
+        });
+        session.SignIn("admin@studiohub.example");
+        var main = Retry.WhileNull(() => session.App.GetAllTopLevelWindows(session.Automation)
+            .FirstOrDefault(w => w.Title == "Briefcase"), TimeSpan.FromSeconds(15)).Result!;
+        foreach (var page in new[] { "Home", "Projects", "MyDay", "Accounting", "Reports", "Team" })
+        {
+            var nav = Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByAutomationId(page + "Nav")),
+                TimeSpan.FromSeconds(4)).Result;
+            Assert.True(nav != null, $"Missing {page} navigation");
+            nav.AsRadioButton().IsChecked = true;
+            var buttons = main.FindAllDescendants(cf => cf.ByName("Daily progress"))
+                .Where(b => b.ControlType == FlaUI.Core.Definitions.ControlType.Button && !b.IsOffscreen);
+            Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("ProgressButton")));
+            if (page != "Team")
+            {
+                Assert.Empty(buttons);
+                continue;
+            }
+            var button = Assert.Single(buttons);
+            Assert.Equal("TeamProgress", button.AutomationId);
             button.AsButton().Invoke();
-            var report = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
-            Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName(page=="Team" ? "No screenshots shared for this day." : "Daily breakdown")));
+            var report = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Daily progress"), TimeSpan.FromSeconds(5)).Result!;
+            Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("No screenshots shared for this day.")));
+            report.FindFirstDescendant(cf => cf.ByName("Month"))!.AsButton().Invoke();
+            Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("Daily breakdown")));
             report.Close();
         }
     }
@@ -268,7 +317,15 @@ public class StudioHubDesktopUiTests
         var top = profile.BoundingRectangle.Top;
         Find("ProjectsNav").AsRadioButton().IsChecked = true;
         Assert.False(Find("IntakeNav").IsOffscreen);
+        Assert.Equal("Intake", Find("IntakeNav").Name);
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("NewProjectButton")));
         Assert.InRange(profile.BoundingRectangle.Top, top - 2, top + 2);
+        Find("IntakeNav").AsRadioButton().IsChecked = true;
+        Assert.True(Find("IntakeStep").AsRadioButton().IsChecked);
+        Find("AssignmentStep").AsRadioButton().IsChecked = true;
+        Find("ProjectsNav").AsRadioButton().IsChecked = true;
+        Find("IntakeNav").AsRadioButton().IsChecked = true;
+        Assert.True(Find("IntakeStep").AsRadioButton().IsChecked);
         Find("TeamNav").AsRadioButton().IsChecked = true;
         Assert.False(Find("GateExportAttendanceWorkbook13").IsOffscreen);
         Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("CapacityNav")));
@@ -298,6 +355,40 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
+    public void BriefPreviewOpensSavedSummaryWithOneSourceLink()
+    {
+        var analysis = new BriefAnalysis([new("A", "floor.txt", new(0), "Text", "Analyzed")], [], [], [], [], null);
+        string id = "";
+        using var session = new StudioHubAppSession(false, path =>
+        {
+            using var store = TestAccounts.Open(path);
+            id = store.Create("Fern", "BigBuzz", "Egypt", false, "Entrance", "",
+                [new("floor.txt", "6 m"u8.ToArray())], "Entrance width 6 m", null, analysis: analysis).Id;
+        });
+        session.SignIn("admin@studiohub.example");
+        var timeout = TimeSpan.FromSeconds(8);
+        var main = Retry.WhileNull(() => session.App.GetAllTopLevelWindows(session.Automation)
+            .FirstOrDefault(w => w.Title == "Briefcase"), timeout).Result!;
+        AutomationElement Find(string key) => Retry.WhileNull(() =>
+            main.FindFirstDescendant(cf => cf.ByAutomationId(key)), timeout).Result!;
+        Find("ProjectsNav").AsRadioButton().IsChecked = true;
+        Find("Gallery-" + id).AsButton().Invoke();
+        Find("OpenOverviewBrief").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Find("BriefGroup").Patterns.SelectionItem.Pattern.IsSelected.Value, timeout).Success);
+        var files = Find("OriginalBriefTab").Patterns.ExpandCollapse.Pattern;
+        Assert.Equal(FlaUI.Core.Definitions.ExpandCollapseState.Expanded, files.ExpandCollapseState.Value);
+        Find("ProjectSummaryPanel").Patterns.ExpandCollapse.Pattern.Expand();
+        Assert.Equal(FlaUI.Core.Definitions.ExpandCollapseState.Collapsed, files.ExpandCollapseState.Value);
+        Assert.DoesNotContain(analysis.CoverageLabel, Find("ProjectSummaryStatus").Name);
+        var sources = Find("ProjectAnalysisButton").AsButton();
+        Assert.Contains("Open sources", sources.Name);
+        sources.Invoke();
+        var dialog = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Brief analysis"), timeout).Result!;
+        Assert.Equal(analysis.CoverageLabel, dialog.FindFirstDescendant(cf => cf.ByAutomationId("CoverageTitle"))!.Name);
+        dialog.Close();
+    }
+
+    [Fact]
     public void GalleryFiltersAndOpensLatestRender()
     {
         string id = "";
@@ -323,7 +414,11 @@ public class StudioHubDesktopUiTests
         Find($"Gallery-{id}").AsButton().Invoke();
         Assert.Equal("Fern Hall", Find("SelectedProjectTitle").Name);
         Assert.NotNull(Find("OverviewStatus"));
-        Assert.NotNull(Find("OpenOverviewBrief"));
+        Assert.Equal("View brief", Find("OpenOverviewBrief").Name);
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByName("See activity ↗")));
+        Find("ActivityGroup").Patterns.SelectionItem.Pattern.Select();
+        Assert.NotNull(Find("AdminUpdatesPanel"));
+        Find("ProjectDetailsSection").Patterns.SelectionItem.Pattern.Select();
         if (Environment.GetEnvironmentVariable("BRIEFCASE_DETAILS_CAPTURE") is string output)
             main.CaptureToFile(output);
         Find("ProjectCheckpoints").Patterns.SelectionItem.Pattern.Select();
@@ -367,10 +462,20 @@ public class StudioHubDesktopUiTests
         var main = session.WaitForWindow("Briefcase");
         Assert.NotNull(main.FindFirstDescendant(cf => cf.ByName("Move desk right")));
         main.FindFirstDescendant(cf => cf.ByName("Submit revision"))!.AsButton().Invoke();
-        Assert.True(Retry.WhileFalse(() => main.FindFirstDescendant(cf => cf.ByAutomationId("GateAddFinalFiles5"))
+        Assert.True(Retry.WhileFalse(() => main.FindFirstDescendant(cf => cf.ByAutomationId("FinalUpload"))
             is { } add && !add.Properties.IsOffscreen.Value, TimeSpan.FromSeconds(5)).Success);
         Assert.NotNull(main.FindFirstDescendant(cf => cf.ByAutomationId("DesignTask")));
         Assert.Equal("6.5 m", main.FindFirstDescendant(cf => cf.ByAutomationId("DesignerExcerpt"))!.Name);
+        Assert.NotNull(main.FindFirstDescendant(cf => cf.ByAutomationId("GateUseDesktopFinal6")));
+        main.FindFirstDescendant(cf => cf.ByAutomationId("FinalUpload"))!.AsButton().Invoke();
+        var menuItems = Retry.WhileNull(() =>
+        {
+            var items = session.Automation.GetDesktop().FindAllDescendants(cf => cf.ByProcessId(session.App.ProcessId)
+                .And(cf.ByControlType(FlaUI.Core.Definitions.ControlType.MenuItem)));
+            return items.Length >= 2 ? items : null;
+        }, TimeSpan.FromSeconds(5)).Result!;
+        Assert.Contains(menuItems, item => item.Name == "Choose files…");
+        Assert.Contains(menuItems, item => item.Name == "Choose folder…");
     }
 
     [Fact]
@@ -427,7 +532,10 @@ public class StudioHubDesktopUiTests
         session.SignIn("dev@example.com","private1234");
         var main=session.WaitForWindow("Briefcase — Developer");
         void Page(string id)=>main.FindFirstDescendant(cf=>cf.ByAutomationId(id))!.AsRadioButton().Click();
-        Page("DiagnosticsNav");
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByName("Manage accounts")));
+        var support = main.FindFirstDescendant(cf => cf.ByAutomationId("OverviewDiagnosticsNav"))!;
+        Assert.NotNull(support.FindFirstDescendant(cf => cf.ByName("Needs attention")));
+        support.AsButton().Invoke();
         Named(main,"View report").AsButton().Invoke();
         var details=Dialog(main,"Problem details");
         Assert.NotNull(Named(details,"Fictional problem"));
@@ -458,6 +566,8 @@ public class StudioHubDesktopUiTests
         });
         session.SignIn("dev@example.com", "private1234");
         var main = session.WaitForWindow("Briefcase — Developer");
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByName("Roles and permissions")));
+        main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton"))!.AsRadioButton().Click();
         main.FindFirstDescendant(cf => cf.ByName("Roles and permissions"))!.AsButton().Invoke();
         var window = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
             dialog.Title == "Roles and permissions"), TimeSpan.FromSeconds(8)).Result!;
@@ -811,7 +921,9 @@ public class StudioHubDesktopUiTests
         records.Close();
         Assert.True(Retry.WhileFalse(() => main.ModalWindows.Length == 0, TimeSpan.FromSeconds(5)).Success);
         Assert.NotNull(main.FindFirstDescendant(cf => cf.ByAutomationId("BillingTask")));
-        main.FindFirstDescendant(cf => cf.ByAutomationId("BillingPayment"))!.AsButton().Invoke();
+        var payment = main.FindFirstDescendant(cf => cf.ByAutomationId("BillingPayment"))!;
+        Assert.Equal("Record transaction…", payment.Name);
+        payment.AsButton().Invoke();
         WaitForDialog("Record transaction").Close();
     }
 
@@ -967,7 +1079,7 @@ public class StudioHubDesktopUiTests
         main.FindFirstDescendant(cf => cf.ByAutomationId("Gallery-SH-003"))!.AsButton().Invoke();
         main.FindFirstDescendant(cf => cf.ByAutomationId("BriefGroup"))!.Patterns.SelectionItem.Pattern.Select();
         var briefHistoryTab = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefHistoryPanel"))!;
-        briefHistoryTab.Patterns.SelectionItem.Pattern.Select();
+        briefHistoryTab.Patterns.ExpandCollapse.Pattern.Expand();
 
         var expander = main.FindFirstDescendant(cf => cf.ByAutomationId("ProposeBriefChangeExpander"))!;
         expander.Patterns.ExpandCollapse.Pattern.Expand();

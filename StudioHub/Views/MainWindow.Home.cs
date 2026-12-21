@@ -19,9 +19,7 @@ public partial class MainWindow
     private void RefreshPageActions(object page)
     {
         PageActions.Children.Clear();
-        void Link(string label, Action action) => PageActions.Children.Add(HomeButton(label, action, "Quiet"));
-        if (page == UnassignedNav && account.Can(P.Intake)) Link("New project", () => OpenNewProject(this, new RoutedEventArgs()));
-        else if (page == DesignerNav)
+        if (page == DesignerNav)
         {
             var ask = HomeButton("Ask AI", () => OpenProjectSection(DesignerBriefChatPanel), "Quiet");
             ask.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = DesignerBriefChatPanel });
@@ -90,9 +88,9 @@ public partial class MainWindow
         }
         else if (admin)
         {
-            LoadAdminPriorities(projects);
             var focus = active.FirstOrDefault(p => p.FinalSubmissions?.LastOrDefault()?.Decision == ReviewDecision.ChangesRequested)
                 ?? active.FirstOrDefault(p => NextAction(p) != ProjectAction.None) ?? active.FirstOrDefault();
+            LoadAdminPriorities(projects, focus);
             if (focus != null)
             {
                 featured = focus;
@@ -130,7 +128,7 @@ public partial class MainWindow
         if (Priorities.Children.Count == 0)
             Priorities.Children.Add(Caption(account.Role switch
             {
-                DemoRole.Admin => "No pending reviews or assignments.",
+                DemoRole.Admin => "No other pending reviews or assignments.",
                 DemoRole.Accountant => "No outstanding project balances.",
                 DemoRole.Designer => "No active assignments.",
                 _ => "No handoffs need your attention."
@@ -148,8 +146,6 @@ public partial class MainWindow
         }
         if (todaysItems.Count == 0)
             HomeAgenda.Children.Add(Caption("Nothing scheduled for today."));
-        if (todaysItems.Count > store.Settings.AgendaLimit)
-            HomeAgenda.Children.Add(HomeButton($"View all {todaysItems.Count} items", () => MyDayNav.IsChecked = true, "Quiet"));
 
         foreach (var p in active.Where(p => p != featured).Take(4))
             AddRow(ActiveProjects, p.Title, admin && NextSteps(p) is { } steps ? steps : $"{p.ClientLabel}  ·  {p.Id}", account.Role switch
@@ -177,11 +173,11 @@ public partial class MainWindow
         _ => project.FinalSubmissions?.LastOrDefault()?.Status ?? project.Status
     };
 
-    private void LoadAdminPriorities(Project[] projects)
+    private void LoadAdminPriorities(Project[] projects, Project? featured)
     {
         foreach (var (project, action) in projects.Select(p => (Project: p, Action: NextAction(p))).OrderBy(item => item.Action))
         {
-            if (action == ProjectAction.None) continue;
+            if (action == ProjectAction.None || (action == ProjectAction.ReviewFinal && project.Id == featured?.Id)) continue;
             var (detail, verb, glyph) = action switch
             {
                 ProjectAction.ReviewFinal => ($"Final review · {project.FinalSubmissions![^1].Designer} · v{project.FinalSubmissions![^1].Version}", "Review", "\uE8A5"),

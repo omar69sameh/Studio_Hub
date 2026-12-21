@@ -295,8 +295,6 @@ public partial class MainWindow
             AddProjectTools();
             var explain = WorkspaceButton("Explain report…");
             tools.Children.Add(explain);
-            if (store.CanViewProgress(account))
-                ProgressView.Button(actions,"Daily progress",()=>ProgressView.Show(owner,store,account,true)).Name = "ReportsProgress";
             actions.Children.Add(projects);
             actions.Children.Add(back);
             actions.Children.Add(open);

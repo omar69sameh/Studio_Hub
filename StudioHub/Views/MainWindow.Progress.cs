@@ -12,20 +12,12 @@ namespace StudioHub;
 public partial class MainWindow
 {
     private ProgressSession? progress;
-    private void UpdateProgressShortcut()
-    {
-        // The editor and live tracking status must remain available to designers.
-        bool hasPageAction = TeamNav.IsChecked == true && TeamProgress.Visibility == Visibility.Visible
-            || ReportsNav.IsChecked == true;
-        ProgressButton.Visibility = VisibleWhen(account.Role == DemoRole.Designer || !hasPageAction);
-    }
 
     private void InitProgress()
     {
         if (!store.CanViewProgress(account)) return;
         TeamProgress.Visibility = VisibleWhen(account.Can(P.Team));
-        UpdateProgressShortcut();
-        ProgressButton.Content = account.Role == DemoRole.Designer ? "Progress off" : "Daily progress";
+        ProgressButton.Visibility = VisibleWhen(account.Role == DemoRole.Designer);
         Closed += (_,_) => progress?.Dispose();
         if (account.Role == DemoRole.Designer && store.ClockRecord(account, DateTime.Now) is { DepartureAt: null } clock &&
             store.CanTrack(account, clock.Date))

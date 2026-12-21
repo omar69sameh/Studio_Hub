@@ -98,7 +98,7 @@ public sealed partial record Project(
     ProjectHold[]? Holds = null,
     Guid? ContractId = null,
     string? FinalReviewerId = null, bool ArchivedDemo = false, Dictionary<string, string>? BoardPositions = null,
-    ProjectStageChange[]? StageHistory = null, bool BriefSummaryProvisional = false)
+    ProjectStageChange[]? StageHistory = null, bool BriefSummaryProvisional = false, DateTimeOffset? DeletedAt = null)
 {
     [JsonIgnore] public string CurrentBriefTitle => LatestConfirmedBriefVersion is { } version
         ? $"Current brief v{version.Version} · Confirmed" : "Current brief";
@@ -217,8 +217,8 @@ internal sealed partial class DemoStore : IDisposable
             {
                 Projects = SampleProjects();
             }
-            archived = Projects.Where(p => p.ArchivedDemo).ToArray();
-            Projects = Projects.Where(p => !p.ArchivedDemo).Select(RecoverSharedSummary).ToArray();
+            archived = Projects.Where(p => p.ArchivedDemo || p.DeletedAt != null).ToArray();
+            Projects = Projects.Where(p => !p.ArchivedDemo && p.DeletedAt == null).Select(RecoverSharedSummary).ToArray();
             LoadSettings();
             LoadAccess();
             LoadTeam();

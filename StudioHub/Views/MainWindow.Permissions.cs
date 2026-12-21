@@ -29,7 +29,7 @@ public partial class MainWindow
         GateExportAttendanceWorkbook16.Visibility = VisibleWhen(export == GateExportAttendanceWorkbook16);
 
         // Guard the whole editor when all its actions require the same permission.
-        Gate(P.Intake, HomeNew, CreateProjectButton, NewProjectButton);
+        Gate(P.Intake, HomeNew, CreateProjectButton);
         Gate(P.Agenda, GateOpenCalendar0);
         Gate(P.Rules, GateEditAdviserRules1);
         Gate(P.Assign, SuggestLeadButton, UseLeadSuggestionButton, DismissAdviceButton,
@@ -38,7 +38,7 @@ public partial class MainWindow
         Gate(P.Deliver, DesignerFinalShortcut, SubmitFinalButton, DesignerFinalPanel);
         Gate(P.SendCheckups, GateAddCheckupFiles3, GateAddCheckupFolder4, SendCheckupButton);
         Gate(P.ReviewCreative, ApproveCreativeButton, ReturnCreativeButton);
-        Gate(P.SubmitCreative, AttachDesignerBriefButton, GateAddCreativeFiles8, GateAddCreativeFolder9,
+        Gate(P.SubmitCreative, AttachDesignerBriefButton, CreativeUpload,
             SubmitCreativeButton);
         Gate(P.Contracts, BulkContractsButton, ProjectContractButton);
         Gate(P.Meetings, GateOpenProjectMeetings10);

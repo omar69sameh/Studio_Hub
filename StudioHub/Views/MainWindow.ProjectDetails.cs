@@ -45,6 +45,42 @@ public partial class MainWindow
             LoadAccountingProjects(project.Id);
     }
 
+    private void DeleteProject(object sender, RoutedEventArgs e)
+    {
+        if (!store.CanDeleteProjects || ProjectsGrid.SelectedItem is not Project project) return;
+        if (MessageBox.Show(this, $"Delete {project.Title} ({project.Id})?\n\n" +
+            "This removes the project from assignments, the agenda, reports and financial totals. " +
+            "Files and history are kept. Restore it from Projects → Deleted projects.",
+            "Delete project", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+            ChangeProjectVisibility(project, deleted: true);
+    }
+
+    private void ShowDeletedProjects(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = DeletedProjectsButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var project in store.DeletedProjects())
+        {
+            var item = new MenuItem { Header = new TextBlock { Text = $"Restore {project.Title} · {project.Id}" } };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(item, "Restore-" + project.Id);
+            item.Click += (_, _) => ChangeProjectVisibility(project, deleted: false);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = menu.HasItems;
+    }
+
+    private void ChangeProjectVisibility(Project project, bool deleted) => TryAction(() =>
+    {
+        store.SetProjectDeleted(project.Id, deleted);
+        if (deleted && savedSummaryJobs.Remove(project.Id, out var job)) job.Cancellation.Cancel();
+        SetProjectFocus(false);
+        RefreshAssignmentProjects(deleted ? null : project.Id);
+        if (account.CanViewFinance) RefreshAccountingMonths();
+        if (account.Can(P.Work)) LoadDesignerProjects();
+        if (account.Can(P.Notifications)) LoadNotifications();
+        if (!deleted) ResumeSavedBriefSummaries();
+        return $"{project.Title} {(deleted ? "deleted" : "restored")}.";
+    });
+
     private void SetProjectFocus(bool focused)
     {
         var list = ListMode.IsChecked == true;
@@ -61,8 +97,6 @@ public partial class MainWindow
         PageHeading.Margin = focused ? new Thickness(0, 0, 8, 4) : new Thickness(0, 0, 8, 14);
         PageScroll.ScrollToTop();
     }
-
-    private void ShowActivityTab(object sender, RoutedEventArgs e) => OpenAdminProjectTab(AdminUpdatesPanel);
 
     private void OpenClickedProject(object sender, MouseButtonEventArgs e)
     {

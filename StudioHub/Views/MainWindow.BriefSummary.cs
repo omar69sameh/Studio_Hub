@@ -54,7 +54,7 @@ public partial class MainWindow
 
     private void ResumeSavedBriefSummaries()
     {
-        foreach (var project in store.Projects.Where(project => DemoStore.CanResumeSummary(project, account)))
+        foreach (var project in store.Projects.Where(project => !savedSummaryJobs.ContainsKey(project.Id) && DemoStore.CanResumeSummary(project, account)))
         {
             var job = new AutomaticSummaryJob { ProjectId = project.Id };
             savedSummaryJobs.Add(project.Id, job);
@@ -347,7 +347,7 @@ public partial class MainWindow
     }
 
     private static string DraftStatus(BriefDraft draft, string message) =>
-        $"{draft.Analysis.CoverageLabel}. {message}"
+        message
         + (draft.Warnings.Count == 0 ? "" : $" {draft.Warnings[0]}");
 
     private void SetProjectDraftBusy(bool busy)
@@ -558,7 +558,18 @@ public partial class MainWindow
     private static void SetAnalysisButton(Button button, BriefAnalysis? analysis)
     {
         button.Visibility = VisibleWhen(analysis is not null);
-        button.Content = analysis is not null ? $"{analysis.CoverageLabel} · Open sources…" : "";
+        button.ToolTip = analysis?.CoverageLabel;
+        System.Windows.Automation.AutomationProperties.SetName(button,
+            analysis == null ? "" : $"Open sources · {analysis.CoverageLabel}");
+        button.Content = analysis == null ? null : new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Inlines =
+            {
+                new System.Windows.Documents.Run(analysis.CoverageLabel + "   ") { FontWeight = FontWeights.Normal },
+                new System.Windows.Documents.Run("Open sources ↗") { TextDecorations = TextDecorations.Underline }
+            }
+        };
     }
 
     private void ShowAssignmentAnalysis(Project? project)
