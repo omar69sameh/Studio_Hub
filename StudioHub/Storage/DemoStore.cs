@@ -97,7 +97,8 @@ public sealed partial record Project(
     ProjectFinance? Finance = null,
     ProjectHold[]? Holds = null,
     Guid? ContractId = null,
-    string? FinalReviewerId = null)
+    string? FinalReviewerId = null, bool ArchivedDemo = false, Dictionary<string, string>? BoardPositions = null,
+    ProjectStageChange[]? StageHistory = null)
 {
     [JsonIgnore] public string CurrentBriefTitle => LatestConfirmedBriefVersion is { } version
         ? $"Current brief v{version.Version} · Confirmed" : "Current brief";
@@ -105,9 +106,13 @@ public sealed partial record Project(
     public BriefVersion? LatestConfirmedBriefVersion =>
         BriefVersions?.Where(v => v.Status == BriefVersionStatus.Confirmed).MaxBy(v => v.Version);
 
-    public string Status => DeliveredOn is not null ? "Delivered"
+    [JsonIgnore] public string? AgendaStage => StageHistory?.LastOrDefault()?.Lane;
+    [JsonIgnore] public bool CompletedByAdmin => AgendaStage == DemoStore.CompletedLane && DeliveredOn != null;
+    public string Status => CompletedByAdmin ? DemoStore.CompletedLane : DeliveredOn is not null ? "Delivered"
+        : AgendaStage is { } lane ? StageLabel(lane)
         : EffectiveRoute == ProductionRoute.CreativeFirst && !DesignReleased ? "Creative"
         : Lead is null ? "Received" : "Assigned";
+    internal static string StageLabel(string lane) => lane == DemoStore.ProjectsLane ? "In progress" : lane;
     public string ClientLabel => string.IsNullOrWhiteSpace(Client) ? "—" : Client;
     public string LeadLabel => string.IsNullOrWhiteSpace(Lead) ? "Unassigned" : Lead;
     [JsonIgnore] public string LeadInitial => string.IsNullOrWhiteSpace(Lead) ? "–" :
@@ -212,6 +217,8 @@ internal sealed partial class DemoStore : IDisposable
             {
                 Projects = SampleProjects();
             }
+            archived = Projects.Where(p => p.ArchivedDemo).ToArray();
+            Projects = Projects.Where(p => !p.ArchivedDemo).ToArray();
             LoadSettings();
             LoadAccess();
             LoadTeam();
@@ -250,7 +257,7 @@ internal sealed partial class DemoStore : IDisposable
 
         client = CanonicalAgency(client);
         ValidateContract(contractId, client);
-        int nextNumber = Projects.Select(project => int.Parse(project.Id.AsSpan(3), CultureInfo.InvariantCulture))
+        int nextNumber = Projects.Concat(archived).Select(project => int.Parse(project.Id.AsSpan(3), CultureInfo.InvariantCulture))
             .DefaultIfEmpty(0).Max() + 1;
         var project = new Project($"SH-{nextNumber:000}", title.Trim(), client.Trim(), region, brief.Trim(),
             missingDetails.Trim(), CairoToday(), attachments.ToArray(), IsFreelance: isFreelance,
@@ -406,6 +413,7 @@ internal sealed partial class DemoStore : IDisposable
         RequireSession(P.Deliver);
         var project = Projects.FirstOrDefault(item => item.Id == projectId && item.IsDesignAvailableTo(designer))
             ?? throw new ArgumentException("Select a project assigned to you.");
+        if (project.CompletedByAdmin) throw new ArgumentException("Reopen the project before submitting files.");
         if (files.Count == 0)
             throw new ArgumentException("Add final files or a folder before submitting.");
         if (files.Sum(file => (long)file.Content.Length) > AttachmentLimit)
@@ -428,6 +436,7 @@ internal sealed partial class DemoStore : IDisposable
 
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
+        if (project.CompletedByAdmin) throw new ArgumentException("Reopen the project before reviewing files.");
         if (sessionId != null && !Accounts.Any(a => a.PersonId == sessionId && CanDecideFinal(a, project)))
             throw new ArgumentException("Only the designated reviewer can decide this submission.");
         if (!project.DesignReleased)
@@ -562,7 +571,7 @@ internal sealed partial class DemoStore : IDisposable
         FinalReviewers.FirstOrDefault(a => a.PersonId == project.FinalReviewerId)?.Name ?? "Admin team";
 
     internal bool CanReviewSubmission(DemoAccount actor, Project? project, FinalSubmission? submission) =>
-        project is { DesignReleased: true } && submission is { Decision: null } &&
+        project is { DesignReleased: true, CompletedByAdmin: false } && submission is { Decision: null } &&
         project.FinalSubmissions?.LastOrDefault() == submission && CanDecideFinal(actor, project);
 
     internal bool CanDecideFinal(DemoAccount actor, Project project)
@@ -595,7 +604,7 @@ internal sealed partial class DemoStore : IDisposable
         var previous = Projects.ToDictionary(item => item.Id);
         var edits = projects.Where(item => !ReferenceEquals(item, previous.GetValueOrDefault(item.Id)))
             .Select(item => (Project: item, Fields: Changes(previous.GetValueOrDefault(item.Id), item))).ToArray();
-        WriteData(filePath, projects, projectJsonOptions);
+        WriteData(filePath, projects.Concat(archived).ToArray(), projectJsonOptions);
         Projects = projects;
         var automated = action is nameof(EnsureCheckupReminders) or nameof(SaveBriefAnalysis);
         foreach (var edit in edits)

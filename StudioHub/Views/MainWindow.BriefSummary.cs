@@ -94,6 +94,7 @@ public partial class MainWindow
                     }
                     catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
                     {
+                        store.ReportError("Saving brief",error);
                         Report($"Summary could not be saved. {error.Message}");
                         return;
                     }
@@ -234,7 +235,7 @@ public partial class MainWindow
         }
     }
 
-    private static async Task ReadBriefDraft(string brief, IReadOnlyList<BriefAttachment> attachments,
+    private async Task ReadBriefDraft(string brief, IReadOnlyList<BriefAttachment> attachments,
         CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult, IProgress<string>? preview = null)
     {
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -258,20 +259,24 @@ public partial class MainWindow
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException error)
         {
+            store.ReportError("Brief analysis",error);
             Report("Ollama took too long to respond. Try analyzing a smaller batch of pages or images.");
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException error)
         {
+            store.ReportError("Brief analysis",error);
             Report("Could not reach Ollama. Open Ollama on this PC and try again.");
         }
-        catch (JsonException)
+        catch (JsonException error)
         {
+            store.ReportError("Brief analysis",error);
             Report("Ollama returned a draft Briefcase could not read. Try generating it again.");
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
+            store.ReportError("Brief analysis",error);
             Report(error.Message);
         }
         finally

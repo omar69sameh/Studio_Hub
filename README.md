@@ -85,6 +85,10 @@ Keep Ollama running locally. Review generated summaries and suggested dates agai
 
 The desktop build stores data under `%LOCALAPPDATA%\StudioHubDemo` by default. Project data, supporting files, settings and activity history belong to the same workspace. Keep these files and backups private and outside version control.
 
+Staff can use **Profile → Report a problem** to share a description and optional screenshot with the developer in the same local workspace. Reports include the page, employee name, time and app and Windows versions. They are included in workspace backups. There is no cross-PC delivery yet.
+
+The developer can triage reports and recurring errors in **Support**, inspect saved permissions in **Accounts → Preview access**, and review backup checks under **Backups**. Missing checkpoint packages can be restored individually from a verified backup. For a full restore, recover a copy into an empty folder first.
+
 The current store uses an exclusive file lock. Each installation runs locally. Do not point several computers at a shared JSON file or sync the live folder between PCs. A shared installation requires a central service for concurrent access and authorization.
 
 ## Development and tests

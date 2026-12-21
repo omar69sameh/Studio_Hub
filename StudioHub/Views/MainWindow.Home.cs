@@ -9,10 +9,12 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
-    private IEnumerable<Project> AccessibleProjects() => store.Projects.Where(project =>
+    private IEnumerable<Project> AccessibleProjects() => store.Projects.Where(project => HasProjectAccess(project, account));
+
+    internal static bool HasProjectAccess(Project project, DemoAccount account) =>
         account.Can(P.Projects) || account.Can(P.Finance) ||
         account.Can(P.Work) && project.IsDesignAvailableTo(account.Name) ||
-        DemoStore.CanOpenCreative(project, account));
+        DemoStore.CanOpenCreative(project, account);
 
     private void RefreshPageActions(object page)
     {
@@ -136,16 +138,17 @@ public partial class MainWindow
 
         var agenda = !account.Can(P.Agenda) ? [] : account.Can(P.StudioAgenda) ? store.StudioAgenda(today, viewer: account) : store.MyDayFor(account, today);
         var todaysItems = agenda.Where(i => i.Due == today).OrderBy(i => i.Time ?? TimeOnly.MaxValue).ToList();
+        if (!string.IsNullOrWhiteSpace(store.Settings.StudioName)) HomeDate.Text += "    ·    " + store.Settings.StudioName;
         if (todaysItems.Count > 0)
             HomeDate.Text += $"    ·    {todaysItems.Count} agenda {(todaysItems.Count == 1 ? "item" : "items")} today";
-        foreach (var item in todaysItems.Take(3))
+        foreach (var item in todaysItems.Take(store.Settings.AgendaLimit))
         {
             var time = item.Time?.ToString("h:mm tt", CultureInfo.InvariantCulture) ?? "Today";
             AddRow(HomeAgenda, item.Task, $"{time} · {item.ProjectTitle}", "", () => OpenAgendaItem(item), timeline: true);
         }
         if (todaysItems.Count == 0)
             HomeAgenda.Children.Add(Caption("Nothing scheduled for today."));
-        if (todaysItems.Count > 3)
+        if (todaysItems.Count > store.Settings.AgendaLimit)
             HomeAgenda.Children.Add(HomeButton($"View all {todaysItems.Count} items", () => MyDayNav.IsChecked = true, "Quiet"));
 
         foreach (var p in active.Where(p => p != featured).Take(4))
@@ -162,9 +165,9 @@ public partial class MainWindow
             ActiveProjects.Children.Add(Caption(account.Role == DemoRole.Designer ? "No other active assignments." : "No projects to display."));
     }
 
-    private string HomeStatus(Project project) => account.Role switch
+    private string HomeStatus(Project project) => project.AgendaStage != null && account.Role != DemoRole.Accountant ? project.Status : account.Role switch
     {
-        DemoRole.Accountant when account.Can(P.Finance) => project.RemainingAmount.HasValue ? project.RemainingLabel : "Fee pending",
+        DemoRole.Accountant when account.Can(P.Finance) => (project.AgendaStage == null ? "" : project.Status + " · ") + (project.RemainingAmount.HasValue ? project.RemainingLabel : "Fee pending"),
         DemoRole.Creative or DemoRole.Reviewer => project.CreativeDirections?.LastOrDefault()?.Decision switch
         {
             ReviewDecision.Approved => "Approved",

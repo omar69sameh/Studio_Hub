@@ -10,7 +10,6 @@ public partial class MainWindow
     private void RefreshAttendanceStatus()
     {
         var today = store.ClockRecord(account, DateTime.Now);
-        ArrivalButton.IsEnabled = today?.ArrivalAt is null;
         DepartureButton.IsEnabled = today?.ArrivalAt is not null && today?.DepartureAt is null;
 
         AttendanceStatusText.Text = today switch
@@ -21,16 +20,13 @@ public partial class MainWindow
         };
     }
 
-    private void RecordArrival(object sender, RoutedEventArgs e) => TryAction(() =>
-    {
-        var record = store.RecordArrival(account);
-        RefreshAttendanceStatus();
-        return $"Arrival recorded at {record.ArrivalLabel} (local time).";
-    });
-
     private void RecordDeparture(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        var record = store.RecordDeparture(account);
+        var departureTime = DateTimeOffset.Now;
+        progress?.Stop();
+        if (account.Role == DemoRole.Designer && store.LocalPolicy() != null && store.ClockRecord(account,DateTime.Now) is { } shift && store.CanTrack(account,shift.Date))
+            ProgressView.Safe(this,()=>OpenProgressPanel(true));
+        var record = store.RecordDeparture(account, departureTime);
         RefreshAttendanceStatus();
         return $"Departure recorded at {record.DepartureLabel} (local time).";
     });

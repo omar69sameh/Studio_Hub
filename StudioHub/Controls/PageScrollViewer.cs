@@ -7,13 +7,15 @@ public sealed class PageScrollViewer : ScrollViewer
 {
     private const double PixelsPerNotch = 24;
 
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    protected override void OnMouseWheel(MouseWheelEventArgs e) => ScrollPage(this, e);
+
+    internal static void ScrollPage(ScrollViewer viewer, MouseWheelEventArgs e)
     {
-        if (e.Handled || e.Delta == 0 || ScrollableHeight <= 0)
+        if (e.Handled || e.Delta == 0 || viewer.ScrollableHeight <= 0)
             return;
 
-        double offset = VerticalOffset - e.Delta * PixelsPerNotch / Mouse.MouseWheelDeltaForOneLine;
-        ScrollToVerticalOffset(Math.Clamp(offset, 0, ScrollableHeight));
+        double offset = viewer.VerticalOffset - e.Delta * PixelsPerNotch / Mouse.MouseWheelDeltaForOneLine;
+        viewer.ScrollToVerticalOffset(Math.Clamp(offset, 0, viewer.ScrollableHeight));
         e.Handled = true;
     }
 }

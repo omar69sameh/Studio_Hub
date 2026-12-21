@@ -181,7 +181,8 @@ public partial class MainWindow
             label = (TextBlock)surface.Children[surface.Children.Count - 1];
             label.Visibility = Visibility.Visible;
         }
-        var previewButton = target == ProjectCover ? ViewRender : target == SpotlightCover ? HomeRender : null;
+        var previewButton = target == ProjectCover ? ViewRender : target == SpotlightCover ? HomeRender :
+            target == AssignmentCover ? DesignPreview : target == DirectionCover ? DirectionPreview : null;
         if (previewButton != null) { previewButton.Visibility = Visibility.Collapsed; previewButton.Content = "View render"; }
         var files = project.FinalSubmissions?.LastOrDefault()?.Files ?? [];
         bool current() => coverJobs.TryGetValue(target, out var latest) && latest == token;
@@ -239,7 +240,8 @@ public partial class MainWindow
 
     private void PreviewRender(object sender, RoutedEventArgs e)
     {
-        var cover = sender == HomeRender ? SpotlightCover : ProjectCover;
+        var cover = sender == HomeRender ? SpotlightCover : sender == DesignPreview ? AssignmentCover :
+            sender == DirectionPreview ? DirectionCover : ProjectCover;
         if (cover.Background is not ImageBrush brush) return;
         new Window { Owner = this, Title = cover.ToolTip as string ?? "Render", Width = ActualWidth * .85, Height = ActualHeight * .85,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes.Black,
@@ -254,7 +256,7 @@ public partial class MainWindow
             last is { Decision: null } ? 3 : p.Lead != null ? 2 : p.Routing?.LeadId != null ? 1 : 0;
         string[] labels = ["Brief", "Assigned", "Design", "Review", "Approved"];
         if (last?.Decision == ReviewDecision.ChangesRequested) labels[2] = "Revision";
-        if (p.DeliveredOn != null) labels[4] = "Delivered";
+        if (p.DeliveredOn != null) labels[4] = p.Status;
         for (var i = 0; i < labels.Length; i++)
         {
             var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };

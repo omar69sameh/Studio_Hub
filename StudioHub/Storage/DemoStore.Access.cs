@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace StudioHub;
 
-internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false, bool MustChangePassword = false, int EmployeeNumber = 0);
+internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false, bool MustChangePassword = false, int EmployeeNumber = 0, bool Suspended = false);
 internal sealed record TeamLeader(string PersonId, string[] MemberIds);
 internal sealed record TeamAccess(MemberAccess[] Members, TeamLeader[] Leaders);
 
@@ -101,7 +101,7 @@ internal sealed partial class DemoStore
         var credential = member ?? InitialMembers[0];
         var digest = HashPassword(password, Convert.FromBase64String(credential.Salt));
         bool matches = CryptographicOperations.FixedTimeEquals(digest, Convert.FromBase64String(credential.PasswordHash));
-        var result = matches ? member?.Account : null;
+        var result = matches && member?.Suspended == false ? member.Account : null;
         Audit(result is null ? "Authentication failed" : "Authenticated", result?.PersonId);
         return result;
     }
@@ -176,7 +176,7 @@ internal sealed partial class DemoStore
     {
         RequireDeveloper(actor);
         ProtectDeveloper(id);
-        SavePassword(id, password);
+        SavePassword(id, password, preserveRequirement: true);
         Audit($"Password reset for {PersonName(id)}", actor.PersonId);
     }
 
@@ -184,17 +184,17 @@ internal sealed partial class DemoStore
     {
         if (Authenticate(actor.Email, current) != actor)
             throw new ArgumentException("The current password is incorrect.");
-        if (actor.IsSuperAdmin && (replacement == current || replacement.Length < 12))
+        if ((actor.IsSuperAdmin || NeedsPasswordChange(actor)) && (replacement == current || replacement.Length < 12))
             throw new ArgumentException("Choose a different password of at least 12 characters.");
         SavePassword(actor.PersonId, replacement);
         Audit("Password changed", actor.PersonId);
     }
 
-    private void SavePassword(string id, string password)
+    private void SavePassword(string id, string password, bool preserveRequirement = false)
     {
         var account = AllAccounts.FirstOrDefault(item => item.PersonId == id) ?? throw new ArgumentException("Select an active member.");
         var credential = CreateCredential(account, password);
-        SaveAccess(access with { Members = access.Members.Select(item => item.Account.PersonId == id ? credential : item).ToArray() });
+        SaveAccess(access with { Members = access.Members.Select(item => item.Account.PersonId == id ? credential with { Suspended = item.Suspended, MustChangePassword = preserveRequirement && item.MustChangePassword } : item).ToArray() });
     }
 
     internal bool IsTeamLeader(DemoAccount actor) => actor.Can(P.RequestCheckups) && Accounts.Contains(actor)

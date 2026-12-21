@@ -7,6 +7,38 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
+    private void ShowProjectPeople(ContentControl host, Project project)
+    {
+        static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "–" :
+            System.Globalization.StringInfo.GetNextTextElement(name.Trim()).ToUpperInvariant();
+        var designer = project.LeadLabel;
+        var creative = project.Routing?.LeadId;
+        var other = creative == null ? store.ReviewerName(project) : store.PersonName(creative);
+        host.Content = new { Designer = designer, Initial = Initial(designer), Other = other,
+            OtherInitial = Initial(other), Role = creative == null ? "Final reviewer" : "Creative lead" };
+    }
+
+    private void JumpDetail(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: FrameworkElement section }) return;
+        if (section is Expander expander) expander.IsExpanded = true;
+        Dispatcher.BeginInvoke(new Action(() => section.BringIntoView()));
+    }
+
+    private void LeaderRequestClick(object sender, RoutedEventArgs e)
+    {
+        if (DesignerGrid.SelectedItem is DesignerRow row && CanRequestFor(row.Project))
+            RequestCheckpoint(row.Project);
+    }
+
+    private void RecordProjectPayment(object sender, RoutedEventArgs e)
+    {
+        if (!account.Can(P.Finance) || !account.Can(P.Payments) || AccountingGrid.SelectedItem is not Project project) return;
+        EditTransaction(this, project);
+        if (store.Projects.FirstOrDefault(p => p.Id == project.Id)?.Finance != project.Finance)
+            LoadAccountingProjects(project.Id);
+    }
+
     private void SetProjectFocus(bool focused)
     {
         var list = ListMode.IsChecked == true;
@@ -69,7 +101,7 @@ public partial class MainWindow
             $"{latest.Designer} · {Project.FormatDate(latest.SubmittedOn)} · {latest.Files.Length} {(latest.Files.Length == 1 ? "file" : "files")}";
         // With no submission, Open brief already takes the user to the source files.
         OverviewFiles.Visibility = VisibleWhen(latest != null && NextAction(project) != ProjectAction.ReviewFinal);
-        OverviewStatus.Text = project.FinalSubmissions?.LastOrDefault() is { } final
+        OverviewStatus.Text = project.AgendaStage != null ? project.Status : project.FinalSubmissions?.LastOrDefault() is { } final
             ? $"Version {final.Version}   ·   {final.Status}" : project.Status;
         OverviewBrief.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) ? project.BriefSummary
             : string.IsNullOrWhiteSpace(project.Brief) ? "See the original files for the brief." : project.Brief;
@@ -77,8 +109,8 @@ public partial class MainWindow
         var contractLabel = contract is null ? "" : contract.Archived ? $"\nContract    {contract.Name} (archived)" : $"\nContract    {contract.Name}";
         OverviewDeadline.Text = project.Due.HasValue ? $"Due {project.DueLabel}" : "No deadline";
         DetailCheckpoint.Visibility = VisibleWhen(CanRequestFor(project));
-        OverviewLead.Text = project.LeadLabel;
-        OverviewReviewer.Text = store.ReviewerName(project);
+        ShowProjectPeople(AdminPeople, project);
+        LatestSubmission.Text = latest == null ? "" : $"v{latest.Version} · {LatestSubmission.Text} · Reviewer: {store.ReviewerName(project)}";
         OverviewBriefTitle.Text = project.CurrentBriefTitle;
         OverviewDetails.Text = contractLabel.Trim();
         OverviewDetails.Visibility = VisibleWhen(contract != null);

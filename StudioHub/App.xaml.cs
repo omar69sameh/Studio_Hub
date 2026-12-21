@@ -25,16 +25,35 @@ public partial class App : Application
 
         if (e.Args is [DesignerStartup.Command, var personId])
         {
-            var designer = store.Accounts.FirstOrDefault(item => item.PersonId == personId && item.Can(P.Downloads));
+            var designer = store.Accounts.FirstOrDefault(item => item.PersonId == personId && !store.Suspended(personId) && !store.NeedsPasswordChange(item) && item.Can(P.Downloads));
             if (designer != null)
             {
                 try { store.DownloadAssignments(designer, DemoStore.DesignerRoot(designer)); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-                { MessageBox.Show(error.Message, "Briefcase downloads"); }
+                { store.ReportError("Downloads", error); MessageBox.Show(error.Message, "Briefcase downloads"); }
             }
             Shutdown();
             return;
         }
+        try { store.PruneProgress(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { store.ReportError("Progress retention",error); }
+        store.TrackBuild();
+        DispatcherUnhandledException += (_, args) => store.ReportError("Desktop", args.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex) store.ReportError("Runtime", ex);
+        };
+        void Backup()
+        {
+            try { store.DailyBackup(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+            { store.ReportError("Daily backup", error); }
+        }
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+        timer.Tick += (_, _) => Backup();
+        timer.Start();
+        Backup();
         ShowLogin();
     }
 
@@ -45,6 +64,12 @@ public partial class App : Application
         if (store is not null)
         {
             store.BeginSession(account);
+            try { store.AutoArrive(account); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or JsonException)
+            {
+                store.ReportError("Automatic arrival", error);
+                MessageBox.Show("Couldn’t confirm your arrival. Sign in again or contact your manager.", "Attendance");
+            }
             void SignOut()
             {
                 store.EndSession();

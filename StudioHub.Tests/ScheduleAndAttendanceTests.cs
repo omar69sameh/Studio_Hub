@@ -9,6 +9,40 @@ public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
 {
 
     [Fact]
+    public void BoardStatusPersistsAndAdminCompletionRequiresConfirmation()
+    {
+        var today = DemoStore.CairoToday();
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
+        string id;
+        using (var store = TestAccounts.Open(storePath))
+        {
+            id = store.Create("Board move", "Agency", "Egypt", false, "Stand", "", [], null, null).Id;
+            store.Assign(id, "Mariam", [], today.AddDays(3));
+            var item = store.StudioAgenda(today, viewer: admin).Single(i => i.ProjectId == id && i.Activity == "Deadline");
+            store.SetBoardLane(admin, item, DemoStore.VariationsLane);
+            Assert.Equal(DemoStore.VariationsLane, store.Projects.Single(p => p.Id == id).Status);
+            store.SetBoardLane(admin, item, DemoStore.HoldLane);
+            Assert.Equal(DemoStore.HoldLane, store.Projects.Single(p => p.Id == id).Status);
+            Assert.Throws<ArgumentException>(() => store.SetBoardLane(admin, item, DemoStore.CompletedLane));
+            Assert.Throws<ArgumentException>(() => store.SetBoardLane(admin with { Role = DemoRole.Designer }, item, DemoStore.CompletedLane, true));
+            store.SetBoardLane(admin, item, DemoStore.CompletedLane, true);
+        }
+        using var reopened = TestAccounts.Open(storePath);
+        var project = reopened.Projects.Single(p => p.Id == id);
+        var deadline = reopened.StudioAgenda(today, viewer: admin, includeBoardCompletions: true).Single(i => i.ProjectId == id && i.Activity == "Deadline");
+        Assert.Equal(DemoStore.CompletedLane, DemoStore.BoardLane(project, deadline, today));
+        Assert.Equal(today, project.DeliveredOn);
+        Assert.Equal(DemoStore.CompletedLane, project.Status);
+        Assert.Single(DemoStore.HoldsThrough(project, today));
+        Assert.DoesNotContain(reopened.StudioAgenda(today, viewer: admin), i => i.ProjectId == id);
+        reopened.SetBoardLane(admin, deadline, DemoStore.ProjectsLane);
+        var active = reopened.Projects.Single(p => p.Id == id);
+        Assert.Null(active.DeliveredOn);
+        Assert.Equal("In progress", active.Status);
+        Assert.Equal(today.AddDays(3), deadline.Due);
+    }
+
+    [Fact]
     public void CreativeMyDay_AndStudioAgendaFilters_ReturnExpectedBucketsAndActivities()
     {
         using var store = TestAccounts.Open(storePath);
@@ -27,6 +61,26 @@ public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
         Assert.Single(filtered);
         Assert.Equal("Harhash", filtered[0].PersonName);
         Assert.Equal("Expo Pavilion", filtered[0].ProjectTitle);
+    }
+
+    [Fact]
+    public void AutomaticArrivalPreservesFirstTimeAndOvernightDeparture()
+    {
+        var actor = TestAccounts.Find("creative@studiohub.example")!;
+        using var store = TestAccounts.Open(storePath);
+        var first = new DateTimeOffset(2026, 12, 14, 10, 30, 45, TimeSpan.FromHours(2));
+        store.AutoArrive(actor, first);
+        store.AutoArrive(actor, first.AddMinutes(30));
+        var overnight = first.AddHours(15);
+        store.AutoArrive(actor, overnight);
+        Assert.Equal(first, store.ClockRecord(actor, overnight.DateTime)?.ArrivalAt);
+        store.RecordDeparture(actor, overnight);
+        var next = first.AddDays(1);
+        store.AutoArrive(actor, next);
+        store.RecordDeparture(actor, next.AddHours(8));
+        store.AutoArrive(actor, next.AddHours(9));
+        Assert.Equal(next, store.ClockRecord(actor, next.DateTime)?.ArrivalAt);
+        Assert.Equal(next.AddHours(8), store.ClockRecord(actor, next.DateTime)?.DepartureAt);
     }
 
     [Fact]

@@ -111,6 +111,15 @@ internal sealed partial class DemoStore
                 exit.ToString(format, CultureInfo.InvariantCulture))]);
     }
 
+    internal void AutoArrive(DemoAccount actor, DateTimeOffset? timestamp = null)
+    {
+        if (!actor.IsSuperAdmin && !actor.Can(P.Attendance)) return;
+        var now = timestamp ?? DateTimeOffset.Now;
+        // Keep an unfinished overnight shift available for departure until 7 AM.
+        if (ClockRecord(actor, now.DateTime)?.ArrivalAt == null)
+            RecordArrival(actor, now);
+    }
+
     internal AttendanceRecord RecordArrival(DemoAccount actor, DateTimeOffset? timestamp = null)
     {
         if (actor.IsSuperAdmin) RequireDeveloper(actor);

@@ -34,6 +34,7 @@ public partial class MainWindow
 
     private ProjectAction NextAction(Project project)
     {
+        if (project.CompletedByAdmin) return ProjectAction.None;
         if (store.CanReviewSubmission(account, project, project.FinalSubmissions?.LastOrDefault()))
             return ProjectAction.ReviewFinal;
         if (account.Can(P.ReviewCheckups) && project.Checkups?.Any(checkup => checkup.Decision is null) == true)
@@ -77,6 +78,7 @@ public partial class MainWindow
     private string DescribeNextAction(Project project, ProjectAction action) =>
         action switch
         {
+            _ when project.CompletedByAdmin => "Completed by admin without final approval.",
             ProjectAction.ReviewFinal => "Final files are ready for review.",
             ProjectAction.ReviewCheckup => "A checkpoint or client revision is ready for review.",
             ProjectAction.ReviewCreative => "Creative direction is ready for review.",

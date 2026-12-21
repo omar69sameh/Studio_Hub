@@ -44,7 +44,22 @@ public partial class DeveloperWindow : Window
         Day.SelectedDate = DemoStore.CairoToday().ToDateTime(TimeOnly.MinValue);
         Day.SelectedDateChanged += (_, _) => RefreshActivity();
         People.SelectionChanged += (_, _) => { if (!loading) Filter(); };
+        ActivitySearch.TextChanged += (_,_) => Filter();
+        ChangesOnly.Checked += (_,_) => Filter();
+        ChangesOnly.Unchecked += (_,_) => Filter();
         RefreshActivity();
+        OpenPage(OverviewNav, new RoutedEventArgs());
+    }
+
+    private void ScrollGrid(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        for (var node = e.OriginalSource as System.Windows.Media.Visual; node != null && node != sender;
+             node = System.Windows.Media.VisualTreeHelper.GetParent(node) as System.Windows.Media.Visual)
+        {
+            if (node is not ScrollViewer viewer) continue;
+            PageScrollViewer.ScrollPage(viewer, e);
+            return;
+        }
     }
 
     private void ToggleProfile(object sender, RoutedEventArgs e)
@@ -56,7 +71,6 @@ public partial class DeveloperWindow : Window
     private void RefreshAttendance()
     {
         var record = store.ClockRecord(account, DateTime.Now);
-        ArrivalButton.IsEnabled = record?.ArrivalAt == null;
         DepartureButton.IsEnabled = record?.ArrivalAt != null && record.DepartureAt == null;
         AttendanceStatus.Text = record == null ? "Not clocked in today" :
             $"In {record.ArrivalLabel} · Out {record.DepartureLabel}";
@@ -66,8 +80,7 @@ public partial class DeveloperWindow : Window
     {
         try
         {
-            if (sender == ArrivalButton) store.RecordArrival(account);
-            else store.RecordDeparture(account);
+            store.RecordDeparture(account);
             RefreshAttendance();
             RefreshActivity();
         }
@@ -112,7 +125,11 @@ public partial class DeveloperWindow : Window
     private void Filter()
     {
         var id = People.SelectedValue as string;
-        visible = string.IsNullOrEmpty(id) ? entries : entries.Where(row => row.ActorId == id).ToArray();
+        var search = ActivitySearch.Text.Trim();
+        visible = entries.Where(row => (string.IsNullOrEmpty(id) || row.ActorId == id)
+            && (ChangesOnly.IsChecked != true || row.Changes is { Length: > 0 })
+            && (row.Actor.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Action.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
         ActivityGrid.ItemsSource = visible;
         ExportButton.IsEnabled = visible.Length > 0;
         var signIns = visible.Count(row => row.Action == "Signed in");
@@ -137,6 +154,7 @@ public partial class DeveloperWindow : Window
     private void OpenTeamAccounts(object sender, RoutedEventArgs e) => SelectPage(true);
     private void SelectPage(bool accounts)
     {
+        ToolsScroll.Visibility = Visibility.Collapsed;
         PageTitle.Text = accounts ? "Accounts & leaders" : "Daily activity";
         AccountsPanel.Visibility = accounts ? Visibility.Visible : Visibility.Collapsed;
         ActivityPanel.Visibility = accounts ? Visibility.Collapsed : Visibility.Visible;

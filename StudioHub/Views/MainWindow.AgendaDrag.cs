@@ -15,12 +15,25 @@ public partial class MainWindow
 
     private void EnableMove(Button card, MyDayItem item, StackPanel source)
     {
-        if (!DemoStore.CanReschedule(account, item)) return;
-        card.ToolTip += "\nDrag to reschedule or right-click to choose a date.";
+        if (!DemoStore.CanMoveCard(account, item)) return;
+        card.ToolTip += item.Activity == "Deadline" ? "\nDrag to change project status." : "\nDrag to change board status.";
         var menu = new ContextMenu();
-        var edit = new MenuItem { Header = "Reschedule…" };
-        edit.Click += (_, _) => ChangeDate(item, item.When);
-        menu.Items.Add(edit);
+        if (DemoStore.CanReschedule(account, item) && !(item.Activity == "Deadline" && source.Tag is DemoStore.CompletedLane))
+        {
+            var edit = new MenuItem { Header = "Reschedule…" };
+            edit.Click += (_, _) => ChangeDate(item);
+            menu.Items.Add(edit);
+            menu.Items.Add(new Separator());
+        }
+        foreach (string status in new[] { DemoStore.ProjectsLane, DemoStore.VariationsLane, DemoStore.HoldLane, DemoStore.CompletedLane })
+        {
+            if (item.Activity == "Deadline" && status == DemoStore.CompletedLane &&
+                (account.Role != DemoRole.Admin || !account.Can(P.ReviewFinal))) continue;
+            if (item.Activity == "Deadline" && status == DemoStore.HoldLane && !account.Can(P.Holds)) continue;
+            var move = new MenuItem { Header = status, IsChecked = Equals(source.Tag, status), IsEnabled = !Equals(source.Tag, status) };
+            move.Click += (_, _) => MoveBoardCard(item, status);
+            menu.Items.Add(move);
+        }
         card.ContextMenu = menu;
         Point start = default;
         bool pressed = false, dragging = false;
@@ -74,11 +87,10 @@ public partial class MainWindow
             e.Handled = true;
             var point = e.GetPosition(AgendaBoard);
             bool moved = dragging || Moved(point);
-            var period = DropLane(point)?.Tag;
+            var destinationTag = DropLane(point)?.Tag;
             Reset();
             if (!moved) OpenAgendaItem(item);
-            else if (period is DateOnly date) MoveToDay(item, date);
-            else if (period is string bucket) ChangeDate(item, bucket);
+            else if (destinationTag is string lane && !Equals(source.Tag, lane)) MoveBoardCard(item, lane);
         };
         card.LostMouseCapture += (_, _) => { if (pressed) Reset(); };
         card.PreviewKeyDown += (_, e) =>
@@ -111,15 +123,10 @@ public partial class MainWindow
         lane.Background = new SolidColorBrush(Color.FromArgb(42,0,120,104));
     }
 
-    private void ChangeDate(MyDayItem item, string period)
+    private void ChangeDate(MyDayItem item)
     {
         var today = DemoStore.CairoToday();
-        var proposed = period == item.When && item.Due >= today ? item.Due : period switch
-        {
-            "Upcoming" => today.AddDays(8),
-            "This week" => today.AddDays(1),
-            _ => today
-        };
+        var proposed = item.Due >= today ? item.Due : today;
         var timed = item.Activity is "Meeting" or "Checkpoint";
         var dialog = DialogWindow(this, "Reschedule", 470, timed ? 475 : 395);
         var panel = new StackPanel { Margin = new Thickness(24) };
@@ -145,6 +152,9 @@ public partial class MainWindow
         var save = WorkspaceButton("Save date");
         save.Style = (Style)FindResource("Primary");
         actions.Children.Add(save);
+        var useToday = WorkspaceButton("Today");
+        useToday.Click += (_, _) => day.Date = today;
+        actions.Children.Add(useToday);
         var cancel = WorkspaceButton("Cancel");
         cancel.IsCancel = true;
         actions.Children.Add(cancel);

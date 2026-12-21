@@ -4,6 +4,34 @@ namespace StudioHub.Tests;
 public class AgendaMoveTests : TemporaryStoreTest
 {
     [Fact]
+    public void ProjectMovesPreserveCheckpointsAndActualReviewDecisions()
+    {
+        using var store = TestAccounts.Open(storePath);
+        var admin = TestAccounts.Find("admin@studiohub.example")!;
+        var today = DemoStore.CairoToday();
+        var id = store.Create("Project move", "Agency", "Egypt", false, "Stand", "", [], "Brief", null).Id;
+        store.Assign(id, "Mariam", [], today.AddDays(2));
+        store.SaveCheckpoint(id, null, "Draft", "Mariam", today, "Show layout");
+        var items = store.StudioAgenda(today, viewer: admin).Where(i => i.ProjectId == id).ToArray();
+        var deadline = items.Single(i => i.Activity == "Deadline");
+        var checkpoint = items.Single(i => i.Activity == "Checkpoint");
+        Project Read() => store.Projects.Single(p => p.Id == id);
+        store.SetBoardLane(admin, checkpoint, DemoStore.CompletedLane);
+        Assert.Null(Read().DeliveredOn);
+        Assert.Equal("Assigned", Read().Status);
+        store.SetBoardLane(admin, deadline, DemoStore.VariationsLane);
+        Assert.Equal(DemoStore.CompletedLane, DemoStore.BoardLane(Read(), checkpoint, today));
+        store.SubmitFinal(id, "Mariam", [new("layout.txt", [65])]);
+        store.SetBoardLane(admin, deadline, DemoStore.CompletedLane, true);
+        Assert.Null(Read().FinalSubmissions!.Single().Decision);
+        Assert.False(store.CanReviewSubmission(admin, Read(), Read().FinalSubmissions!.Single()));
+        store.SetBoardLane(admin, deadline, DemoStore.ProjectsLane);
+        store.DecideFinal(id, 1, ReviewDecision.Approved, "");
+        Assert.Equal("Delivered", Read().Status);
+        Assert.Throws<ArgumentException>(() => store.SetBoardLane(admin, deadline, DemoStore.ProjectsLane));
+    }
+
+    [Fact]
     public void TimedCheckpointCanReturnToTodayByDragOrUndo()
     {
         using var store = TestAccounts.Open(storePath);

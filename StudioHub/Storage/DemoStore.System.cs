@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace StudioHub;
 
-internal sealed record StudioSettings(int AlertSeconds = 15, bool Sound = true);
+internal sealed record StudioSettings(int AlertSeconds = 15, bool Sound = true, bool AutoBackup = false, int BackupHour = 18, string StudioName = "", int AgendaLimit = 3);
 
 internal sealed partial class DemoStore
 {
@@ -87,6 +87,8 @@ internal sealed partial class DemoStore
     {
         RequireDeveloper(actor);
         if (settings.AlertSeconds is < 5 or > 300) throw new ArgumentException("Use 5 to 300 seconds.");
+        if (settings.BackupHour is < 0 or > 23 || settings.AgendaLimit is < 1 or > 10 || settings.StudioName.Length > 50)
+            throw new ArgumentException("Use a studio name up to 50 characters and 1–10 agenda items.");
         WriteData(SettingsPath, settings);
         Audit("Studio notification settings changed", actor.PersonId, Changes(Settings, settings));
         Settings = settings;
@@ -103,10 +105,15 @@ internal sealed partial class DemoStore
     internal void CreateBackup(DemoAccount actor, string destination)
     {
         RequireDeveloper(actor);
-        var files = new[] { filePath, AccessPath, TeamPath, AgenciesPath, AttendancePath, ContractsPath,
+        WriteBackup(destination, actor.PersonId);
+    }
+
+    private void WriteBackup(string destination, string actorId)
+    {
+        var files = new[] { ResolutionPath, CheckPath, BuildsPath, DiagnosticsPath, DiagnosticsPath + ".previous", filePath, AccessPath, TeamPath, AgenciesPath, AttendancePath, ContractsPath,
             AdviserRulesPath, ReportsPath, ReviewsPath, SettingsPath, LogPath, LogPath + ".previous" };
         var attachments = Path.Combine(DataFolder, "attachments");
-        if (Path.GetFullPath(destination).StartsWith(attachments + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (Path.GetFullPath(destination).StartsWith(PackageDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || Path.GetFullPath(destination).StartsWith(attachments + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Choose a folder outside studio attachments.");
         var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -114,21 +121,29 @@ internal sealed partial class DemoStore
             using (var archive = ZipFile.Open(temp, ZipArchiveMode.Create))
             {
                 foreach (var path in Directory.EnumerateFiles(DataFolder, Path.GetFileName(filePath) + ".activity-*.jsonl"))
-                    archive.CreateEntryFromFile(path, Path.GetFileName(path));
+                    AddBackupFile(archive, path, Path.GetFileName(path));
                 foreach (var path in files.Where(File.Exists))
-                    archive.CreateEntryFromFile(path, Path.GetFileName(path));
+                    AddBackupFile(archive, path, Path.GetFileName(path));
                 if (!File.Exists(filePath))
                 {
                     using var output = archive.CreateEntry(Path.GetFileName(filePath)).Open();
                     JsonSerializer.Serialize(output, Projects, JsonOptions);
                 }
+                if (Directory.Exists(SupportRoot))
+                    foreach (var report in Directory.EnumerateFiles(SupportRoot, "*.json*").Where(p=>p.EndsWith(".json") || p.EndsWith(".json.jpg")))
+                        AddBackupFile(archive,report,Path.GetRelativePath(DataFolder,report).Replace('\\','/'));
+                if (Directory.Exists(PackageDirectory))
+                    foreach (var package in Directory.EnumerateFiles(PackageDirectory, "*.zip"))
+                        AddBackupFile(archive, package, Path.GetRelativePath(DataFolder, package).Replace('\\','/'), CompressionLevel.NoCompression);
                 if (Directory.Exists(attachments))
                     foreach (var path in Directory.EnumerateFiles(attachments, "*", new EnumerationOptions
                         { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false }))
-                        archive.CreateEntryFromFile(path, Path.GetRelativePath(DataFolder, path).Replace('\\', '/'), CompressionLevel.Fastest);
+                        AddBackupFile(archive, path, Path.GetRelativePath(DataFolder, path).Replace('\\', '/'), CompressionLevel.Fastest);
             }
+            VerifyArchive(temp);
             File.Move(temp, destination);
-            Audit("Backup created", actor.PersonId);
+            RecordCheck(destination,true);
+            Audit("Backup created · " + Path.GetFileName(destination), actorId);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -138,6 +153,7 @@ internal sealed partial class DemoStore
         RequireDeveloper(actor);
         if (Directory.EnumerateFileSystemEntries(folder).Any())
             throw new ArgumentException("Choose an empty folder. Live studio data will stay unchanged.");
+        VerifyBackup(actor,archivePath);
         using var zip = ZipFile.OpenRead(archivePath);
         if (zip.GetEntry(Path.GetFileName(AccessPath)) is null || zip.GetEntry(Path.GetFileName(filePath)) is null)
             throw new ArgumentException("Choose a Briefcase backup.");

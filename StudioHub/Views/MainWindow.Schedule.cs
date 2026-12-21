@@ -73,7 +73,7 @@ public partial class MainWindow
         MyDayItem[] items;
         if (isManagement)
         {
-            var allItems = store.StudioAgenda(today, viewer: account);
+            var allItems = store.StudioAgenda(today, viewer: account, includeBoardCompletions: AgendaBoardMode.IsChecked == true);
             if (!updatingAgendaFilters)
             {
                 updatingAgendaFilters = true;
@@ -95,30 +95,24 @@ public partial class MainWindow
                 SelectedAgendaFilter(AgendaPersonFilter),
                 SelectedAgendaFilter(AgendaProjectFilter),
                 SelectedAgendaFilter(AgendaAgencyFilter),
-                SelectedAgendaFilter(AgendaActivityFilter), account);
+                SelectedAgendaFilter(AgendaActivityFilter), account, includeBoardCompletions: AgendaBoardMode.IsChecked == true);
         }
         else
         {
             items = store.MyDayFor(account, today);
         }
 
-        bool weekly = AgendaWeekMode.IsChecked == true;
-        WeekTools.Visibility = VisibleWhen(weekly);
-        PeriodLabel.Visibility = AgendaPeriod.Visibility = VisibleWhen(!weekly);
-        if (weekly)
-            items = items.Where(i => i.Due >= weekStart && i.Due < weekStart.AddDays(7)).ToArray();
-        else if (AgendaCalendarToggle.IsChecked == true && AgendaCalendar.SelectedDate is DateTime date)
+        if (AgendaCalendarToggle.IsChecked == true && AgendaCalendar.SelectedDate is DateTime date)
             items = items.Where(item => item.Due == DateOnly.FromDateTime(date)).ToArray();
         else if (SelectedAgendaFilter(AgendaPeriod) is string period && period != "All dates")
             items = items.Where(item => item.When == period || period == "This week" && item.When == "Today").ToArray();
 
-        MyDayDate.Text = weekly ? weekStart.ToString("d MMM", CultureInfo.InvariantCulture) + " – " +
-            weekStart.AddDays(6).ToString("d MMM yyyy", CultureInfo.InvariantCulture) : today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
+        MyDayDate.Text = today.ToString("dddd, dd MMMM yyyy", CultureInfo.InvariantCulture);
         MyDayGrid.ItemsSource = items;
         MyDayGrid.SelectedIndex = items.Length > 0 ? 0 : -1;
         agendaItems = items;
         DisplayAgenda();
-        MyDayEmpty.Visibility = VisibleWhen(!weekly && items.Length == 0);
+        MyDayEmpty.Visibility = VisibleWhen(items.Length == 0);
     }
 
     private void AgendaCalendarChanged(object sender, RoutedEventArgs e)
@@ -141,8 +135,6 @@ public partial class MainWindow
     {
         if (IsLoaded)
         {
-            if (AgendaWeekMode.IsChecked == true && AgendaCalendar.SelectedDate is DateTime chosen)
-                weekStart = StartOfWeek(DateOnly.FromDateTime(chosen));
             LoadMyDay();
         }
     }
@@ -341,7 +333,7 @@ public partial class MainWindow
         if (!playSound || !store.Settings.Sound) return;
         try { noticeSound.Play(); }
         catch (Exception error) when (error is InvalidOperationException or System.IO.IOException or TimeoutException)
-        { System.Media.SystemSounds.Asterisk.Play(); }
+        { store.ReportError("Notification sound",error); System.Media.SystemSounds.Asterisk.Play(); }
     }
 
     private void OpenPopupNotifications(object sender, RoutedEventArgs e)

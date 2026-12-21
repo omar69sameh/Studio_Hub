@@ -7,14 +7,96 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
-    public void WeeklyDragSavesAndUndoesWithoutDialog()
+    public void AdminProgressOpensFromTeamAndReportsWithoutEnrollment()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Briefcase");
+        foreach (var page in new[] { "Team", "Reports" })
+        {
+            main.FindFirstDescendant(cf=>cf.ByAutomationId(page+"Nav"))!.AsRadioButton().IsChecked=true;
+            var button = Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId(page+"Progress")),TimeSpan.FromSeconds(5)).Result!;
+            Assert.False(button.IsOffscreen);
+            button.AsButton().Invoke();
+            var report = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
+            Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName(page=="Team" ? "No screenshots shared for this day." : "Daily breakdown")));
+            report.Close();
+        }
+    }
+
+    [Fact]
+    public void ProgressTracksOnlyOnEnrolledWorkspaceAndOpensHistory()
+    {
+        using var session = new StudioHubAppSession(true, path =>
+        {
+            var dev = new DemoAccount("dev@example.com", "Developer", DemoRole.Developer, DemoAccount.DeveloperId);
+            var user = TestAccounts.Find("designer@studiohub.example");
+            var access = new TeamAccess([DemoStore.CreateCredential(dev,"test pass"),DemoStore.CreateCredential(user, TestAccounts.Password),
+                DemoStore.CreateCredential(TestAccounts.Find("admin@studiohub.example"), TestAccounts.Password)],[]);
+            System.IO.File.WriteAllText(path+".accounts.json", System.Text.Json.JsonSerializer.Serialize(access));
+            using var store = new DemoStore(path);
+            var project=store.Create("Study", "Agency", "Egypt", false, "Design", "", [], null, null);
+            store.Assign(project.Id,user.Name,[],DemoStore.CairoToday().AddDays(1));
+            store.BeginSession(dev);
+            store.ConfigureProgress(dev,true,5,30,StudioPolicy.Defaults,false);
+            store.EndSession();
+            store.BeginSession(user);
+            store.AutoArrive(user);
+            var day=store.ReadProgress(user,user.PersonId,DateOnly.FromDateTime(DateTime.Today));
+            foreach (bool end in new[]{false,true})
+            {
+                day.Shots.Add(new(DateTimeOffset.Now,project.Id,end,"Fictional",Guid.NewGuid()));
+                store.SaveProgress(user,day,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+            }
+            store.EndSession();
+        });
+        session.SignIn("designer@studiohub.example");
+        var main = session.WaitForWindow("Briefcase");
+        var dialog = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"), TimeSpan.FromSeconds(6)).Result!;
+        Assert.NotNull(dialog);
+        Assert.NotNull(dialog.FindFirstDescendant(cf=>cf.ByName("Pause tracking")));
+        dialog.FindFirstDescendant(cf=>cf.ByName("My day & month"))!.AsButton().Invoke();
+        var history=Retry.WhileNull(()=>dialog.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(6)).Result!;
+        Assert.NotNull(history);
+        Assert.NotNull(history.FindFirstDescendant(cf=>cf.ByName("Compare images")));
+        history.FindFirstDescendant(cf=>cf.ByName("Month"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>history.FindFirstDescendant(cf=>cf.ByName("Daily breakdown"))!=null,TimeSpan.FromSeconds(5)).Success);
+        history.Close();
+        dialog.Close();
+        var indicator = main.FindFirstDescendant(cf=>cf.ByAutomationId("ProgressButton"))!;
+        Assert.Contains("Progress on", indicator.Name);
+        OpenProfile(main);
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("DepartureButton"))!.AsButton().Invoke();
+        var wrap = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
+        Assert.Equal("Progress off", indicator.Name);
+        Assert.Null(wrap.FindFirstDescendant(cf=>cf.ByName("Resume tracking")));
+        wrap.FindFirstDescendant(cf=>cf.ByName("Continue to departure"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>main.ModalWindows.Length==0,TimeSpan.FromSeconds(5)).Success);
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("designer@studiohub.example");
+        var reopened = session.WaitForWindow("Briefcase");
+        Assert.Equal("Progress off", reopened.FindFirstDescendant(cf=>cf.ByAutomationId("ProgressButton"))!.Name);
+        Assert.Empty(reopened.ModalWindows);
+        OpenProfile(reopened);
+        reopened.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("admin@studiohub.example");
+        var manager = session.WaitForWindow("Briefcase");
+        manager.FindFirstDescendant(cf=>cf.ByAutomationId("TeamNav"))!.AsRadioButton().IsChecked=true;
+        manager.FindFirstDescendant(cf=>cf.ByAutomationId("TeamProgress"))!.AsButton().Invoke();
+        var report = Retry.WhileNull(()=>manager.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
+        Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName("Compare images")));
+        report.Close();
+    }
+
+    [Fact]
+    public void BoardDragChangesLaneWithoutChangingDeadline()
     {
         var now = DemoStore.CairoToday();
         var next = now.AddDays(7-(int)now.DayOfWeek);
         using var session = new StudioHubAppSession(false, path =>
         {
             using var store = TestAccounts.Open(path);
-            var id = store.Create("Week test", "BigBuzz", "Egypt", false, "Stand", "", [], "Brief", null).Id;
+            var id = store.Create("Board test", "BigBuzz", "Egypt", false, "Stand", "", [], "Brief", null).Id;
             store.Assign(id, "Mariam", [], next.AddDays(1));
         });
         session.SignIn("admin@studiohub.example");
@@ -22,18 +104,33 @@ public class StudioHubDesktopUiTests
         AutomationElement Find(string id) => Retry.WhileNull(() => main.FindFirstDescendant(cf=>cf.ByAutomationId(id)),
             TimeSpan.FromSeconds(4)).Result!;
         AutomationElement Card(DateOnly date) => Retry.WhileNull(() => main.FindAllDescendants(cf=>cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button))
-            .FirstOrDefault(b=>b.Name.StartsWith("Week test, Final deadline,") && b.Name.Contains(Project.FormatDate(date))),TimeSpan.FromSeconds(4)).Result!;
+            .FirstOrDefault(b=>b.Name.StartsWith("Board test, Final deadline,") && b.Name.Contains(Project.FormatDate(date))),TimeSpan.FromSeconds(4)).Result!;
         Find("MyDayNav").AsRadioButton().IsChecked = true;
-        Find("AgendaWeekMode").AsRadioButton().IsChecked = true;
-        Find("WeekNext").AsButton().Invoke();
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("AgendaWeekMode")));
         var source = Card(next.AddDays(1));
         Thread.Sleep(800);
-        var target = main.FindFirstDescendant(cf=>cf.ByName(next.AddDays(3).ToString("ddd d",System.Globalization.CultureInfo.InvariantCulture)));
-        FlaUI.Core.Input.Mouse.Drag(source.GetClickablePoint(),target.GetClickablePoint());
-        Assert.NotNull(Card(next.AddDays(3)));
+        var target = main.FindFirstDescendant(cf => cf.ByName("In progress variations"));
+        FlaUI.Core.Input.Mouse.Drag(source.GetClickablePoint(), target.GetClickablePoint());
+        Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1)).AutomationId.StartsWith("In progress variations"), TimeSpan.FromSeconds(4)).Success);
         Assert.Empty(main.ModalWindows);
-        Find("WeekUndo").AsButton().Invoke();
-        Assert.NotNull(Card(next.AddDays(1)));
+        Find("BoardUndo").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1)).AutomationId.StartsWith("In progress projects"), TimeSpan.FromSeconds(4)).Success);
+        void Complete(bool confirm)
+        {
+            var completed = main.FindFirstDescendant(cf => cf.ByName("Completed"));
+            FlaUI.Core.Input.Mouse.Drag(Card(next.AddDays(1)).GetClickablePoint(), completed.GetClickablePoint());
+            var prompt = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Complete project"),
+                TimeSpan.FromSeconds(5)).Result!;
+            Assert.NotNull(prompt);
+            prompt.FindFirstDescendant(cf => cf.ByAutomationId(confirm ? "6" : "7"))!.AsButton().Invoke();
+            Assert.True(Retry.WhileFalse(() => main.ModalWindows.Length == 0, TimeSpan.FromSeconds(5)).Success);
+        }
+        Complete(false);
+        Assert.StartsWith("In progress projects", Card(next.AddDays(1)).AutomationId);
+        Complete(true);
+        Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1)).AutomationId.StartsWith("Completed"), TimeSpan.FromSeconds(4)).Success);
+        Find("BoardUndo").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1)).AutomationId.StartsWith("In progress projects"), TimeSpan.FromSeconds(4)).Success);
     }
 
     [Fact]
@@ -87,19 +184,23 @@ public class StudioHubDesktopUiTests
         Find("AgendaBoardMode").AsRadioButton().IsChecked = true;
         var deadline = main.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button)).First(control => control.Name.StartsWith("Fern Hall, Final deadline,"));
         Assert.True(deadline.BoundingRectangle.Width > 140);
-        var todayLane = main.FindFirstDescendant(cf => cf.ByName("●  Today"));
-        FlaUI.Core.AutomationElements.Window DragToToday()
+        var originalLane = deadline.AutomationId;
+        Window OpenReschedule()
         {
-            FlaUI.Core.Input.Mouse.Drag(deadline.GetClickablePoint(), todayLane.GetClickablePoint());
+            deadline.RightClick();
+            Thread.Sleep(300);
+            FlaUI.Core.Input.Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.DOWN);
+            FlaUI.Core.Input.Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.RETURN);
             return Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Reschedule"),
                 TimeSpan.FromSeconds(4)).Result!;
         }
-        for (int attempt = 0; attempt < 4; attempt++) DragToToday().Close();
-        var move = DragToToday();
+        var move = OpenReschedule();
+        move.FindFirstDescendant(cf => cf.ByName("Today")).AsButton().Invoke();
         move.FindFirstDescendant(cf => cf.ByName("Save date")).AsButton().Invoke();
         deadline = Retry.WhileNull(() => main.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button))
             .FirstOrDefault(b => b.Name.StartsWith("Fern Hall, Final deadline,") && b.Name.Contains(Project.FormatDate(DemoStore.CairoToday()))),
             TimeSpan.FromSeconds(5)).Result!;
+        Assert.Equal(originalLane, deadline.AutomationId);
         deadline.Focus();
         Thread.Sleep(350);
         Assert.False(deadline.IsOffscreen);
@@ -191,6 +292,13 @@ public class StudioHubDesktopUiTests
         Find("GalleryMode").AsRadioButton().IsChecked = true;
         Find($"Gallery-{id}").AsButton().Invoke();
         Assert.Equal("Fern Hall", Find("SelectedProjectTitle").Name);
+        Assert.NotNull(Find("OverviewStatus"));
+        Assert.NotNull(Find("OpenOverviewBrief"));
+        if (Environment.GetEnvironmentVariable("BRIEFCASE_DETAILS_CAPTURE") is string output)
+            main.CaptureToFile(output);
+        Find("ProjectCheckpoints").Patterns.SelectionItem.Pattern.Select();
+        Assert.NotNull(Find("AdminCheckupSection"));
+        Find("ProjectDetailsSection").Patterns.SelectionItem.Pattern.Select();
         Find("ViewRender").AsButton().Invoke();
         var preview = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "hall.png"),
             TimeSpan.FromSeconds(4)).Result;
@@ -231,6 +339,7 @@ public class StudioHubDesktopUiTests
         main.FindFirstDescendant(cf => cf.ByName("Submit revision"))!.AsButton().Invoke();
         Assert.True(Retry.WhileFalse(() => main.FindFirstDescendant(cf => cf.ByAutomationId("GateAddFinalFiles5"))
             is { } add && !add.Properties.IsOffscreen.Value, TimeSpan.FromSeconds(5)).Success);
+        Assert.NotNull(main.FindFirstDescendant(cf => cf.ByAutomationId("DesignTask")));
         Assert.Equal("6.5 m", main.FindFirstDescendant(cf => cf.ByAutomationId("DesignerExcerpt"))!.Name);
     }
 
@@ -261,6 +370,49 @@ public class StudioHubDesktopUiTests
         Assert.True(Retry.WhileFalse(() => main.ModalWindows.Length == 0, TimeSpan.FromSeconds(5)).Result);
         Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("PrioritiesRow0")));
         Assert.True(main.FindFirstDescendant(cf => cf.ByAutomationId("UnreadPopup"))?.Properties.IsOffscreen.Value ?? true);
+    }
+
+    [Fact]
+    public void DeveloperReviewsLocalProblemAndPreviewsAccess()
+    {
+        using var session=new StudioHubAppSession(true,path=>{
+            var dev=new DemoAccount("dev@example.com","Developer",DemoRole.Developer,DemoAccount.DeveloperId);
+            var member=TestAccounts.Find("admin@studiohub.example");
+            var access=new TeamAccess([DemoStore.CreateCredential(dev,"private1234"),
+                DemoStore.CreateCredential(member,TestAccounts.Password)],[]);
+            System.IO.File.WriteAllText(path+".accounts.json",System.Text.Json.JsonSerializer.Serialize(access));
+        });
+        session.SignIn("admin@studiohub.example");
+        var staff=session.WaitForWindow("Briefcase");
+        Window Dialog(Window parent,string title)=>Retry.WhileNull(()=>parent.ModalWindows.FirstOrDefault(w=>w.Title==title),TimeSpan.FromSeconds(5)).Result!;
+        AutomationElement Named(Window parent,string name)=>Retry.WhileNull(()=>parent.FindFirstDescendant(cf=>cf.ByName(name)),TimeSpan.FromSeconds(5)).Result!;
+        OpenProfile(staff);
+        Named(staff,"Report a problem").AsButton().Invoke();
+        var form=Dialog(staff,"Report a problem");
+        form.FindFirstDescendant(cf=>cf.ByAutomationId("IssueDescription"))!.AsTextBox().Text="Fictional problem";
+        Named(form,"Submit report").AsButton().Invoke();
+        Named(form,"Done").AsButton().Invoke();
+        OpenProfile(staff);
+        staff.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        session.SignIn("dev@example.com","private1234");
+        var main=session.WaitForWindow("Briefcase — Developer");
+        void Page(string id)=>main.FindFirstDescendant(cf=>cf.ByAutomationId(id))!.AsRadioButton().Click();
+        Page("DiagnosticsNav");
+        Named(main,"View report").AsButton().Invoke();
+        var details=Dialog(main,"Problem details");
+        Assert.NotNull(Named(details,"Fictional problem"));
+        details.Close();
+        Named(main,"Investigating").AsButton().Invoke();
+        Named(main,"Resolved").AsButton().Invoke();
+        Assert.NotNull(Named(main,"Show resolved items"));
+        Page("BackupsNav");
+        Assert.NotNull(Named(main,"Verification history"));
+        Page("AccountsButton");
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("AccountsGrid"))!.AsGrid().Rows[0].Select();
+        Named(main,"Preview access").AsButton().Invoke();
+        var preview=Dialog(main,"Preview access");
+        Assert.NotNull(Named(preview,"✓   View all studio projects"));
+        preview.Close();
     }
 
     [Fact]
@@ -328,6 +480,15 @@ public class StudioHubDesktopUiTests
         }
         prompt.FindFirstDescendant(cf => cf.ByName("Save and sign in"))!.AsButton().Invoke();
         var main = session.WaitForWindow("Briefcase — Developer");
+        Assert.Equal(FlaUI.Core.Definitions.WindowVisualState.Maximized, main.Patterns.Window.Pattern.WindowVisualState.Value);
+        Assert.NotNull(main.FindFirstDescendant(cf=>cf.ByName("Around the studio")));
+        if (Environment.GetEnvironmentVariable("BRIEFCASE_OVERVIEW_CAPTURE") is string path)
+        {
+            Thread.Sleep(650);
+            main.CaptureToFile(path);
+        }
+        void Page(string id) => main.FindFirstDescendant(cf=>cf.ByAutomationId(id)).AsRadioButton().Click();
+        Page("ActivityNav");
         var activity = main.FindFirstDescendant(cf => cf.ByAutomationId("ActivityGrid"))!;
         var edited = activity.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.DataItem))
             .Single(row => row.FindFirstDescendant(cf => cf.ByName("Profile updated · New manager")) != null);
@@ -339,19 +500,31 @@ public class StudioHubDesktopUiTests
         Assert.NotNull(details.FindFirstDescendant(cf => cf.ByName("New manager")));
         details.Close();
         OpenProfile(main);
-        var arrival = main.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton"))!.AsButton();
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton")));
         var departure = main.FindFirstDescendant(cf => cf.ByAutomationId("DepartureButton"))!.AsButton();
-        arrival.Invoke();
         Assert.True(Retry.WhileTrue(() => !departure.IsEnabled, TimeSpan.FromSeconds(4)).Success);
         departure.Invoke();
         Assert.True(Retry.WhileTrue(() => departure.IsEnabled, TimeSpan.FromSeconds(4)).Success);
         foreach (var id in new[] { "AccountingNav", "HomeNew", "TeamNav", "IntakeNav", "ProjectsNav" })
             Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId(id)));
-        main.FindFirstDescendant(cf => cf.ByAutomationId("SystemNav"))!.AsButton().Invoke();
-        var tools = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
-            dialog.Title == "Developer tools"), TimeSpan.FromSeconds(8)).Result!;
-        Assert.NotNull(tools.FindFirstDescendant(cf => cf.ByName("Create backup")));
-        tools.Close();
+        main.FindFirstDescendant(cf => cf.ByAutomationId("ProfileButton")).AsButton().Invoke();
+        Page("SystemNav");
+        Assert.NotNull(main.FindFirstDescendant(cf=>cf.ByName("Sample projects")));
+        var settings = main.FindFirstDescendant(cf=>cf.ByName("Studio preferences"))!;
+        var start = settings.BoundingRectangle.Top;
+        var bounds = main.FindFirstDescendant(cf=>cf.ByAutomationId("ToolsScroll"))!.BoundingRectangle;
+        FlaUI.Core.Input.Mouse.MoveTo(new System.Drawing.Point(bounds.Left+25,bounds.Top+100));
+        FlaUI.Core.Input.Mouse.Scroll(-1);
+        Assert.True(Retry.WhileFalse(()=>settings.BoundingRectangle.Top < start,TimeSpan.FromSeconds(3)).Success);
+        Assert.InRange(start-settings.BoundingRectangle.Top, 1, 72);
+        FlaUI.Core.Input.Mouse.Scroll(1);
+        Assert.True(Retry.WhileFalse(()=>settings.BoundingRectangle.Top == start,TimeSpan.FromSeconds(3)).Success);
+        Page("DiagnosticsNav");
+        Assert.NotNull(main.FindFirstDescendant(cf=>cf.ByName("Recent errors")));
+        Page("UpdatesNav");
+        Assert.NotNull(main.FindFirstDescendant(cf=>cf.ByName("Release history")));
+        Page("BackupsNav");
+        Assert.NotNull(main.FindFirstDescendant(cf=>cf.ByName("Create backup")));
         main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton"))!.AsRadioButton().Click();
         Assert.NotNull(Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByName("Add member")), TimeSpan.FromSeconds(4)).Result);
         foreach (string label in new[] { "Edit account", "Set leader & direct reports", "Reset password", "Delete member" })
@@ -606,6 +779,10 @@ public class StudioHubDesktopUiTests
         var records = WaitForDialog("Finance records");
         Assert.NotNull(records.FindFirstDescendant(cf => cf.ByName("Record transaction…")));
         records.Close();
+        Assert.True(Retry.WhileFalse(() => main.ModalWindows.Length == 0, TimeSpan.FromSeconds(5)).Success);
+        Assert.NotNull(main.FindFirstDescendant(cf => cf.ByAutomationId("BillingTask")));
+        main.FindFirstDescendant(cf => cf.ByAutomationId("BillingPayment"))!.AsButton().Invoke();
+        WaitForDialog("Record transaction").Close();
     }
 
     [Fact]
@@ -805,15 +982,11 @@ public class StudioHubDesktopUiTests
         Assert.False(myDayNav.Properties.IsOffscreen.ValueOrDefault);
 
         OpenProfile(main);
-        var arrivalBtn = main.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton"))!.AsButton();
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("ArrivalButton")));
         var departureBtn = main.FindFirstDescendant(cf => cf.ByAutomationId("DepartureButton"))!.AsButton();
         var statusText = main.FindFirstDescendant(cf => cf.ByAutomationId("AttendanceStatusText"))!;
 
-        Assert.True(arrivalBtn.IsEnabled);
-        Assert.False(departureBtn.IsEnabled);
-
-        arrivalBtn.Invoke();
-        Retry.WhileFalse(() => departureBtn.IsEnabled, TimeSpan.FromSeconds(5));
+        Assert.True(departureBtn.IsEnabled);
         Assert.Contains("In:", statusText.Name);
 
         departureBtn.Invoke();

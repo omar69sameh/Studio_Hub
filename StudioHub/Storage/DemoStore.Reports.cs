@@ -159,8 +159,25 @@ internal sealed partial class DemoStore
     private static string Money(decimal? amount) => amount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
     private static string Mark(bool value) => value ? "Yes" : "";
 
+    internal static IEnumerable<ProjectHold> HoldsThrough(Project project, DateOnly cutoff)
+    {
+        foreach (var hold in project.Holds ?? []) yield return hold;
+        var history = project.StageHistory ?? [];
+        for (int i = 0; i < history.Length; i++)
+        {
+            var change = history[i];
+            if (change.Day > cutoff || change.Lane != HoldLane) continue;
+            var end = i + 1 < history.Length && history[i + 1].Day <= cutoff ? history[i + 1].Day : cutoff;
+            if (project.DeliveredOn is DateOnly delivery && delivery < end) end = delivery;
+            if (end >= change.Day)
+                yield return new ProjectHold(change.Day, end, "Agenda hold", change.Actor, change.At);
+        }
+    }
+
     private static string HistoricalStatus(Project project, IEnumerable<CapacityAssignment> assignments, DateOnly cutoff) =>
-        project.DeliveredOn <= cutoff ? "Delivered"
+        project.StageHistory?.LastOrDefault(change => change.Day <= cutoff)?.Lane == CompletedLane ? CompletedLane
+        : project.DeliveredOn <= cutoff ? "Delivered"
+        : project.StageHistory?.LastOrDefault(change => change.Day <= cutoff)?.Lane is string lane ? Project.StageLabel(lane)
         : assignments.Any(row => row.Stage == TeamRole.Design && row.AssignedOn <= cutoff && (row.RemovedOn is null || row.RemovedOn > cutoff)) ? "Assigned"
         : assignments.Any(row => row.Stage == TeamRole.Creative && row.AssignedOn <= cutoff && (row.RemovedOn is null || row.RemovedOn > cutoff)) ? "Creative"
         : "Received";
@@ -180,7 +197,7 @@ internal sealed partial class DemoStore
             var original = project.InitialDeadline ?? project.PriorDesignTeam?.Due;
             var agreed = history is not null ? history.Due : project.DesignAssignmentHistory is { Length: > 0 }
                 ? project.PriorDesignTeam?.Due : project.Due;
-            var holds = (project.Holds ?? []).Where(hold => hold.From <= end && hold.Through >= project.Received).ToArray();
+            var holds = HoldsThrough(project, end).Where(hold => hold.From <= end && hold.Through >= project.Received).ToArray();
             int holdDays = holds.SelectMany(hold => Enumerable.Range(Math.Max(project.Received.DayNumber, hold.From.DayNumber),
                 Math.Min(end.DayNumber, hold.Through.DayNumber) - Math.Max(project.Received.DayNumber, hold.From.DayNumber) + 1)).Distinct().Count();
             int elapsed = end.DayNumber - project.Received.DayNumber;
@@ -275,7 +292,7 @@ internal sealed partial class DemoStore
                     .Select(row => $"Final v{row.Version} {row.Status} {row.ReviewComment}")
                     .Concat((item.project.ClientFeedback ?? []).Where(row => InPeriod(row.RecordedOn, filter)).Select(row => $"Client {row.Title} · {row.Comments}"))
                     .Concat((item.project.Updates ?? []).Where(row => InPeriod(DateOnly.FromDateTime(InCairo(row.PostedAt).DateTime), filter)).Select(row => $"Scope change {row.Title}"))
-                    .Concat((item.project.Holds ?? []).Where(hold => hold.From <= filter.Cutoff && hold.Through >= filter.Month).Select(hold => hold.Reason)))], item.row.PersonId)).ToArray(),
+                    .Concat(HoldsThrough(item.project, filter.Cutoff).Where(hold => hold.From <= filter.Cutoff && hold.Through >= filter.Month).Select(hold => hold.Reason)))], item.row.PersonId)).ToArray(),
             groups.Select(group => $"{group.Name} · {group.Counts[0]} participated · {group.Counts[1]} newly assigned · " +
                 $"{group.Counts[2]} active · {group.Counts[3]} handoffs · {group.Counts[4]} lead deliveries").ToArray(),
             ["Participation counts distinct projects per person. Lead delivery is credited to the design lead on the delivery record.",

@@ -29,7 +29,7 @@ internal sealed partial class DemoStore
 
     internal void BeginSession(DemoAccount actor)
     {
-        if (!AllAccounts.Contains(actor) || NeedsPasswordChange(actor)) throw new ArgumentException("Sign in first.");
+        if (!AllAccounts.Contains(actor) || Suspended(actor.PersonId) || NeedsPasswordChange(actor)) throw new ArgumentException("Sign in first.");
         sessionId = actor.PersonId;
         Audit("Signed in");
     }

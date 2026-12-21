@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         AgenciesNav.Visibility = VisibleWhen(account.Can(P.Agencies));
         ReportsNav.Visibility = VisibleWhen(DemoStore.ReportKinds(account).Length > 0);
         NotificationsNav.Visibility = VisibleWhen(account.Can(P.Notifications));
-        AttendanceStatusText.Visibility = ArrivalButton.Visibility = DepartureButton.Visibility = VisibleWhen(account.Can(P.Attendance));
+        AttendanceStatusText.Visibility = DepartureButton.Visibility = VisibleWhen(account.Can(P.Attendance));
         if (account.Can(P.Intake))
         {
             ClientName.SelectionChanged += (_, _) => UpdateIntakeClientFields();
@@ -122,6 +122,7 @@ public partial class MainWindow : Window
             LoadNotifications();
             return "";
         });
+        Loaded += (_,_) => ProgressView.Safe(this,InitProgress);
         if (account.Can(P.Notifications)) Loaded += (_, _) => StartWorkspaceAlerts();
         if (account.Can(P.Downloads) && Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is null)
             Loaded += (_, _) => TryAction(() =>
@@ -598,9 +599,13 @@ public partial class MainWindow : Window
         }
 
         var project = row.Project;
-        PaintCover(AssignmentCover, project, 360);
+        PaintCover(AssignmentCover, project, 1440);
+        ShowProjectPeople(DesignPeople, project);
+        DesignStatus.Text = project.Status;
+        DesignDeadline.Text = project.Due.HasValue ? $"Due {project.DueLabel}" : "No deadline";
+        LeaderRequest.Visibility = VisibleWhen(CanRequestFor(project));
         DesignerDetailTitle.Text = project.Title;
-        DesignerDetailMeta.Text = $"{project.Id}  ·  {project.ClientLabel}  ·  {project.Region}  ·  Due {project.DueLabel}";
+        DesignerDetailMeta.Text = $"{project.Id}  ·  {project.ClientLabel}  ·  {project.Region}";
         DesignerCurrent.Text = CurrentSourceLabel(project);
         DesignerBrief.Visibility = VisibleWhen(project.Brief != project.BriefSummary && !string.IsNullOrWhiteSpace(project.Brief));
         DesignerBrief.Text = string.IsNullOrEmpty(project.Brief) ? "See the original files for the brief." : project.Brief;
@@ -616,14 +621,21 @@ public partial class MainWindow : Window
         ExportButton.Visibility = DesignerFiles.Visibility;
         NoOriginals.Visibility = VisibleWhen(project.Attachments.Length == 0);
         var latest = project.FinalSubmissions?.LastOrDefault();
+        DesignTask.Text = latest?.Decision == ReviewDecision.ChangesRequested ? "Revise your submission" :
+            latest == null ? "Prepare your submission" : latest.Label;
         DesignerSubmissionStatus.Text = latest is null ? "No files submitted yet." : latest.Label;
         bool isApproved = latest?.Decision == ReviewDecision.Approved;
-        DesignerFinalShortcut.Content = latest?.Decision == ReviewDecision.ChangesRequested
+        if (project.CompletedByAdmin)
+        {
+            DesignTask.Text = "Completed by admin";
+            DesignerSubmissionStatus.Text = "Completed without final approval";
+        }
+        DesignerFinalShortcut.Content = project.CompletedByAdmin ? "View submission history" : latest?.Decision == ReviewDecision.ChangesRequested
             ? "Open _final revision" : isApproved ? "View _final approval" : "Go to _final submission";
         var feedback = isApproved ? latest : project.FinalSubmissions?.LastOrDefault(version => version.Decision == ReviewDecision.ChangesRequested);
         DesignerFeedback.Text = feedback?.ReviewComment is string comment ? $"Review comments for version {feedback.Version}\n{comment}" : "";
         DesignerFeedback.Visibility = VisibleWhen(DesignerFeedback.Text.Length > 0);
-        FinalDraftEditor.Visibility = VisibleWhen(!isApproved);
+        FinalDraftEditor.Visibility = VisibleWhen(!isApproved && !project.CompletedByAdmin);
         FinalDraftFiles.ItemsSource = isApproved ? null : GetFinalDraft();
         UpdateFinalDraft();
     }
@@ -878,7 +890,31 @@ public partial class MainWindow : Window
         }
 
         AccountingDetail.Text = $"Received {project.ReceivedLabel}  ·  Contributors: {project.TeamLabel}  ·  Current deadline: {project.DueLabel}\n{ProjectDates(project)}";
-        AccountingEditorTitle.Text = $"{project.Id}  ·  {project.Title}";
+        AccountingEditorTitle.Text = project.Title;
+        BillingTabs.SelectedIndex = 0;
+        var records = FinanceRows(project);
+        BillingInvoices.Content = records.Where(row => row.Type == "Invoice").ToArray();
+        BillingPayments.Content = records.Where(row => row.Type is not ("Invoice" or "Quotation")).ToArray();
+        BillingMeta.Text = $"{project.Status}   ·   {project.ClientLabel}   ·   {project.Region}   ·   {project.Id}";
+        ShowProjectPeople(BillingPeople, project);
+        if (account.Can(P.Projects)) PaintCover(BillingCover, project, 1440);
+        else
+        {
+            BillingCover.Background = Placeholder(project);
+            BillingCover.Child = new TextBlock
+            {
+                Text = "Sample cover", Background = System.Windows.Media.Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+                Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(16)
+            };
+            BillingCover.ToolTip = "Sample cover";
+        }
+        BillingDeadline.Text = $"Received {project.ReceivedLabel}";
+        BillingStatus.Text = project.EffectiveFee == null ? "Fee pending" :
+            project.RemainingAmount <= 0 ? "Paid" : project.EffectivePaid + project.EffectiveCredits > 0 ? "Partially paid" : "Awaiting payment";
+        BillingTask.Text = project.EffectiveFee == null ? "Agreed fee pending" : $"Balance · {project.RemainingLabel}";
+        BillingSummary.Text = $"Fee  {project.FeeLabel}   ·   Paid  {project.PaidLabel}   ·   Credits  {project.EffectiveCredits:N2}";
+        BillingPayment.Visibility = VisibleWhen(account.Can(P.Finance) && account.Can(P.Payments));
         FeeBox.Text = project.EffectiveFee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
         CurrencyBox.Text = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
         PaidBox.Text = project.Finance is null ? project.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "" :
@@ -917,6 +953,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
         {
+            if (error is not ArgumentException) store.ReportError(HomeNav.IsChecked==true ? "Home" : PageTitle.Text, error);
             StatusText.Text = error.Message;
         }
     }

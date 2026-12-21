@@ -130,7 +130,7 @@ public partial class MainWindow
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order()));
             region = FormSelect(FieldColumn(158, true), "Region", AllChoices("All regions", DemoStore.Regions));
             projectType = FormSelect(FieldColumn(158, true), "Project type", AllChoices("All types", ["Studio", "Freelance", "Unspecified"]));
-            state = FormSelect(FieldColumn(158, true), "Status", AllChoices("All statuses", ["Received", "Creative", "Assigned", "Delivered"]));
+            state = FormSelect(FieldColumn(158, true), "Status", AllChoices("All statuses", ["Received", "Creative", "Assigned", "In progress", DemoStore.VariationsLane, DemoStore.HoldLane, "Delivered", DemoStore.CompletedLane]));
             projects.Click += (_, _) => ShowTable(grid.SelectedItem as ReportGroup, true);
             grid.SelectionChanged += (_, _) => projects.Content = grid.SelectedItem is ReportGroup ? "View projects" : "All projects";
             back.Click += (_, _) => ShowTable();
@@ -295,6 +295,8 @@ public partial class MainWindow
             AddProjectTools();
             var explain = WorkspaceButton("Explain report…");
             tools.Children.Add(explain);
+            if (store.CanViewProgress(account))
+                ProgressView.Button(actions,"Daily progress",()=>ProgressView.Show(owner,store,account,true)).Name = "ReportsProgress";
             actions.Children.Add(projects);
             actions.Children.Add(back);
             actions.Children.Add(open);

@@ -9,7 +9,7 @@ namespace StudioHub;
 
 public partial class DeveloperWindow
 {
-    private sealed record AccountRow(DemoAccount Account, string EmployeeId, string Name, string Role, string Leader, string DirectReports)
+    private sealed record AccountRow(DemoAccount Account, string EmployeeId, string Name, string Role, string Leader, string DirectReports, string Status)
     {
         public string Email => Account.Email;
     }
@@ -49,6 +49,7 @@ public partial class DeveloperWindow
         Column("Employee ID", nameof(AccountRow.EmployeeId), 1);
         Column("Name", nameof(AccountRow.Name), 1);
         Column("Sign-in email", nameof(AccountRow.Email), 2.3);
+        Column("Access", nameof(AccountRow.Status), 1.25);
         Column("Role", nameof(AccountRow.Role), 1.4);
         Column("Reports to", nameof(AccountRow.Leader), 1);
         Column("Direct reports", nameof(AccountRow.DirectReports), 1.4);
@@ -62,7 +63,8 @@ public partial class DeveloperWindow
                 var supervisor = store.SupervisorOf(member.PersonId);
                 return new AccountRow(member, store.EmployeeId(member.PersonId), store.PersonName(member.PersonId), leader is null ? member.RoleLabel : "Design team leader",
                     supervisor is null ? "" : store.PersonName(supervisor.PersonId),
-                    leader is null ? "" : string.Join(", ", leader.MemberIds.Select(store.PersonName)));
+                    leader is null ? "" : string.Join(", ", leader.MemberIds.Select(store.PersonName)),
+                    store.Suspended(member.PersonId) ? "Suspended" : store.NeedsPasswordChange(member) ? "Reset due" : "Active");
             }).ToArray();
             var leaders = rows.Count(row => store.LeadershipFor(row.Account.PersonId) != null);
             AccountSummary.Text = $"{rows.Length} {(rows.Length == 1 ? "account" : "accounts")}    ·    {leaders} {(leaders == 1 ? "team leader" : "team leaders")}";
@@ -99,6 +101,9 @@ public partial class DeveloperWindow
         }
 
         DemoAccount Selected() => (grid.SelectedItem as AccountRow)?.Account ?? throw new ArgumentException("Select a member.");
+        var permissions = WorkspaceButton("Roles and permissions");
+        permissions.Click += Roles;
+        AccountHeader.Children.Add(permissions);
         ActionButton("Add member", () => AddMemberForm(window));
         ActionButton("Edit account", () =>
         {
@@ -111,6 +116,7 @@ public partial class DeveloperWindow
                 return () => store.EditMember(account, selected.PersonId, name.Text, email.Text);
             });
         }, _ => true);
+        ActionButton("Preview access", () => PreviewAccess(Selected()), _ => true);
         ActionButton("Permissions", () => ManageAccess(window, Selected().PersonId), _ => true);
         ActionButton("Set leader & direct reports", () =>
         {
@@ -148,6 +154,17 @@ public partial class DeveloperWindow
                 return () => store.ResetPassword(account, selected.PersonId, password.Password);
             });
         }, _ => true);
+        void LoginAction(string label, bool suspend, bool reset) => ActionButton(label, () =>
+        {
+            var id = Selected().PersonId;
+            if (MessageBox.Show(this, $"{label} · {store.PersonName(id)}?", "Account access",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                store.SetLoginState(account, id, suspend, reset);
+        }, member => reset ? !store.Suspended(member.PersonId) && !store.NeedsPasswordChange(member)
+            : suspend != store.Suspended(member.PersonId));
+        LoginAction("Suspend", true, false);
+        LoginAction("Reactivate", false, false);
+        LoginAction("Require password change", false, true);
         ActionButton("Delete member", () => DeleteMemberForm(window, Selected().PersonId), member => member.PersonId != account.PersonId);
         Refresh();
         reloadAccounts = Refresh;

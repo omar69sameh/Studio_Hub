@@ -14,11 +14,9 @@ internal static class WorkspaceDialogs
     {
         var window = DialogWindow(owner, title, 540, 630);
         var panel = new StackPanel();
-        var body = new ScrollViewer
-        {
-            Content = new Border { Style = (Style)owner.FindResource("Card"), Margin = new Thickness(16,16,16,8), Child = panel },
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
+        ScrollViewer body = owner is DeveloperWindow ? new PageScrollViewer() : new ScrollViewer();
+        body.Content = new Border { Style = (Style)owner.FindResource("Card"), Margin = new Thickness(16,16,16,8), Child = panel };
+        body.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         panel.Children.Add(new TextBlock { Text = title, Style = (Style)owner.FindResource("SectionTitle") });
         var save = configure(panel);
         var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };

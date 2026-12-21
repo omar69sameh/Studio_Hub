@@ -19,11 +19,84 @@ public sealed record MyDayItem(string ProjectId, string ProjectTitle, string Tas
     int? CreativeVersion = null, int? FinalVersion = null, int? CheckupVersion = null, string[]? AttendeeNames = null)
 {
     public string DueLabel => Project.FormatDate(Due) + (Time is TimeOnly time ? $" · {time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} Cairo" : "");
+    internal string BoardKey => $"{Activity}/{MeetingId}/{MeetingActionId}/{CheckpointId}/{CreativeVersion}/{FinalVersion}/{CheckupVersion}";
     internal IEnumerable<string> FilterPeople => AttendeeNames is { Length: > 0 } ? AttendeeNames : [PersonName];
 }
 
+public sealed record ProjectStageChange(string? Lane, string Actor, DateTimeOffset At, DateOnly Day);
+
 internal sealed partial class DemoStore
 {
+    internal const string ProjectsLane = "In progress projects", VariationsLane = "In progress variations",
+        HoldLane = "On hold", CompletedLane = "Completed";
+
+    internal static string BoardLane(Project project, MyDayItem item, DateOnly today)
+    {
+        if (item.Activity == "Deadline" && project.AgendaStage is { } stage) return stage;
+        if (project.BoardPositions?.TryGetValue(item.BoardKey, out var saved) == true &&
+            (item.Activity != "Deadline" || saved != CompletedLane)) return saved;
+        if (project.Holds?.Any(h => h.From <= today && today <= h.Through) == true) return HoldLane;
+        if (item.Activity == "Deadline" && (project.FinalSubmissions?.LastOrDefault()?.Decision == ReviewDecision.ChangesRequested ||
+            project.ClientFeedback?.Any(f => ClientFeedbackOpen(project, f, f.Designer)) == true)) return VariationsLane;
+        return ProjectsLane;
+    }
+
+    internal static bool CanMoveCard(DemoAccount actor, MyDayItem item) =>
+        CanReschedule(actor, item) || actor.Can(P.Agenda) && item.Activity == "Review" &&
+        (item.FinalVersion.HasValue && actor.Can(P.ReviewFinal) ||
+         item.CreativeVersion.HasValue && actor.Can(P.ReviewCreative) ||
+         item.CheckupVersion.HasValue && actor.Can(P.ReviewCheckups));
+
+    internal string? SetBoardLane(DemoAccount actor, MyDayItem item, string? lane, bool confirmCompletion = false)
+    {
+        if (lane is not (null or ProjectsLane or VariationsLane or HoldLane or CompletedLane) ||
+            !CanMoveCard(actor, item) || sessionId != null && sessionId != actor.PersonId)
+            throw new ArgumentException("Cannot move this card.");
+        var today = CairoToday();
+        var visible = actor.Can(P.StudioAgenda) ? StudioAgenda(today, viewer: actor, includeBoardCompletions: true) : MyDayFor(actor, today);
+        if (!visible.Any(i => i.ProjectId == item.ProjectId && i.BoardKey == item.BoardKey))
+            throw new ArgumentException("This card is no longer available.");
+        var project = Projects.First(p => p.Id == item.ProjectId);
+        var positions = new Dictionary<string,string>(project.BoardPositions ?? []);
+        if (item.Activity == "Deadline")
+        {
+            var prior = project.AgendaStage;
+            if (lane == CompletedLane || project.CompletedByAdmin)
+            {
+                if (actor.Role != DemoRole.Admin || !actor.Can(P.ReviewFinal))
+                    throw new ArgumentException("Only an admin with final review access can complete or reopen a project.");
+                if (lane == CompletedLane && !confirmCompletion)
+                    throw new ArgumentException("Confirm completion without final approval.");
+            }
+            if ((prior == HoldLane || lane == HoldLane) && !actor.Can(P.Holds))
+                throw new ArgumentException("Project hold access is required.");
+            if (project.DeliveredOn != null && !project.CompletedByAdmin)
+                throw new ArgumentException("Approved deliveries cannot be reopened from the board.");
+            positions.Remove(item.BoardKey);
+            var stamp = DateTimeOffset.UtcNow;
+            var updated = project with
+            {
+                StageHistory = [.. project.StageHistory ?? [], new(lane, actor.PersonId, stamp, today)],
+                BoardPositions = positions,
+                DeliveredOn = lane == CompletedLane ? today : null,
+                InitialDeadline = lane == CompletedLane ? project.InitialDeadline ?? project.Due : project.InitialDeadline
+            };
+            if (lane == CompletedLane)
+                updated = updated with { Notices = [.. project.Notices ?? [], new ProjectNotice(Guid.NewGuid(),
+                    ProjectNoticeKind.FeesReady, null, "Admin completed this project without final approval. Review the balance.", stamp)] };
+            else if (project.CompletedByAdmin)
+                updated = updated with { Notices = project.Notices?.Where(n => n.Kind != ProjectNoticeKind.FeesReady || n.Version != null).ToArray() };
+            Replace(updated, lane == CompletedLane ? "Admin completion without final approval" :
+                project.CompletedByAdmin ? "Reopened project" : "Changed project status");
+            return prior;
+        }
+        positions.TryGetValue(item.BoardKey, out var previous);
+        if (lane == null) positions.Remove(item.BoardKey);
+        else positions[item.BoardKey] = lane;
+        Replace(project with { BoardPositions = positions });
+        return previous;
+    }
+
     internal ScheduledCheckup SaveCheckpoint(string projectId, Guid? checkpointId, string title,
         string? designer, DateOnly due, string expected, TimeOnly? time = null) =>
         SaveCheckpoint(projectId, checkpointId, title, designer, due, expected, null, time);
@@ -148,7 +221,7 @@ internal sealed partial class DemoStore
     }
 
     internal MyDayItem[] StudioAgenda(DateOnly today, string? personFilter = null, string? projectFilter = null,
-        string? agencyFilter = null, string? activityFilter = null, DemoAccount? viewer = null)
+        string? agencyFilter = null, string? activityFilter = null, DemoAccount? viewer = null, bool includeBoardCompletions = false)
     {
         var items = new List<MyDayItem>();
         if (viewer != null && !viewer.Can(P.StudioAgenda)) return [];
@@ -226,6 +299,16 @@ internal sealed partial class DemoStore
             }
         }
 
+        if (includeBoardCompletions)
+        {
+            foreach (var p in Projects.Where(p => p.CompletedByAdmin && p.Due.HasValue))
+            {
+                var deadline = p.Due!.Value;
+                items.Add(new MyDayItem(p.Id, p.Title, "Final deadline", deadline, DueBucket(deadline, today),
+                    PersonName: p.LeadLabel, Agency: p.ClientLabel, Activity: "Deadline",
+                    PersonId: p.Lead == null ? null : DesignPersonId(p.Lead)));
+            }
+        }
         var filtered = items.Where(item =>
             (string.IsNullOrWhiteSpace(personFilter) || item.FilterPeople.Contains(personFilter, StringComparer.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(projectFilter) || item.ProjectTitle.Equals(projectFilter, StringComparison.OrdinalIgnoreCase))

@@ -136,6 +136,16 @@ public partial class MainWindow
         bool canDraft = account.Can(P.SubmitCreative) && project?.EffectiveRoute == ProductionRoute.CreativeFirst
             && DemoStore.IsOnCreativeTeam(project, account.PersonId);
         CreativeDraftEditor.Visibility = VisibleWhen(canDraft);
+        if (project != null)
+        {
+            DirectionTitle.Text = project.Title;
+            DirectionMeta.Text = $"{project.ClientLabel}   ·   {project.Region}   ·   {project.Id}";
+            DirectionStatus.Text = project.AgendaStage != null ? project.Status : project.RouteLabel;
+            DirectionDeadline.Text = $"Design due {project.DueLabel}";
+            DirectionTask.Text = canDraft ? "Prepare creative direction" : "Review the handoff";
+            ShowProjectPeople(DirectionPeople, project);
+            PaintCover(DirectionCover, project, 1440);
+        }
         DirectionDraft? draft = null;
         if (canDraft && project is not null && !creativeDrafts.TryGetValue(project.Id, out draft))
         {
