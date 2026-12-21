@@ -23,18 +23,7 @@ public partial class MainWindow : Window
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
-        PreviewMouseDown += (_, _) =>
-        {
-            if (ProfilePanel.IsVisible && !ProfilePanel.IsMouseOver && !ProfileButton.IsMouseOver)
-                ProfilePanel.Visibility = Visibility.Collapsed;
-        };
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Escape || !ProfilePanel.IsVisible) return;
-            ProfilePanel.Visibility = Visibility.Collapsed;
-            ProfileButton.Focus();
-            e.Handled = true;
-        };
+        WorkspaceDialogs.ConnectProfile(this, ProfilePanel, ProfileButton, RefreshAttendanceStatus);
         Closing += (_, e) => e.Cancel = packageOperationRunning;
         Closed += (_, _) =>
         {
@@ -76,6 +65,13 @@ public partial class MainWindow : Window
         {
             ClientName.SelectionChanged += (_, _) => UpdateIntakeClientFields();
             RefreshIntakeClients();
+            SetupQuickTeam();
+            QuickDue.SelectedDateChanged += (_, _) => OfferDate(quickDate);
+            ProjectTitle.TextChanged += (_, _) => ShowMissing();
+            IntakeOtherClientName.TextChanged += (_, _) => ShowMissing();
+            ClientName.SelectionChanged += (_, _) => ShowMissing();
+            RegionBox.SelectionChanged += (_, _) => ShowMissing();
+            ShowMissing();
         }
         var prompts = new DeparturePrompts(this, CorrectionActions, store, account, () =>
         {
@@ -90,7 +86,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => attendanceClock.Stop();
         attendanceClock.Start();
 
-        if (account.Role is DemoRole.Admin or DemoRole.Designer)
+        if (account.Can(P.Intake) && account.Role == DemoRole.Admin)
             OllamaChat.WarmupInBackground();
 
         if (account.CanViewFinance)
@@ -109,10 +105,10 @@ public partial class MainWindow : Window
             AdviserScope.ItemsSource = AssignmentRulesWindow.ScopeChoices;
             AdviserComplexity.ItemsSource = new[] { "", "Simple", "Standard", "Complex" };
             if (account.Can(P.Projects)) RefreshAssignmentProjects();
-            if (account.Can(P.Brief)) ResumeSavedBriefSummaries();
             if (!account.Can(P.Intake) && account.Can(P.Assign)) AssignmentStep.IsChecked = true;
         }
         if (account.Can(P.Work)) LoadDesignerProjects();
+        if (account.Can(P.Brief) || account.Can(P.Intake) || account.Can(P.Work)) ResumeSavedBriefSummaries();
         HomeNav.IsChecked = true;
 
         if (account.Can(P.Notifications)) TryAction(() =>
@@ -157,6 +153,7 @@ public partial class MainWindow : Window
             return;
 
         HomePage.Visibility = HomeDate.Visibility = VisibleWhen(sender == HomeNav);
+        if (TeamProgress.Visibility == Visibility.Visible) UpdateProgressShortcut();
         BackToProjects.Visibility = Visibility.Collapsed;
         PageHeading.Margin = new Thickness(0, 0, 8, 14);
         PageTitle.Visibility = Visibility.Visible;
@@ -262,30 +259,12 @@ public partial class MainWindow : Window
         }
         if (sender == MyDayNav)
             LoadMyDay();
-        if (sender == IntakeNav && AssignmentStep.IsChecked == true)
-        {
-            LoadAdviserProject((AssignmentProject.SelectedItem as Project)?.Id);
-            _ = PrefillDeadlineAsync();
-        }
-        else
-            ClearAssignmentAnalysis();
+        RefreshAssignmentAnalysis(sender == IntakeNav && AssignmentStep.IsChecked == true);
         if (sender == ProjectsNav)
             LoadAdviceHistory(ProjectsGrid.SelectedItem as Project);
     }
 
     private void SignOut(object sender, RoutedEventArgs e) => signOut();
-
-    private void ToggleProfile(object sender, RoutedEventArgs e)
-    {
-        if (ProfilePanel.IsVisible)
-        {
-            ProfilePanel.Visibility = Visibility.Collapsed;
-            return;
-        }
-        RefreshAttendanceStatus();
-        ProfilePanel.Visibility = Visibility.Visible;
-        ProfilePanel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-    }
 
     private void LoadNotifications(ReviewNotification? selected = null,
         IReadOnlyList<ReviewNotification>? notices = null, bool announce = false)
@@ -413,7 +392,7 @@ public partial class MainWindow : Window
         return "";
     }
     private void AddOriginals(object sender, RoutedEventArgs e) =>
-        PickAttachments("Add original brief files", () => intakeAttachments, UpdateIntakeFiles, "original");
+        AddBriefPaths(ChooseBriefFiles("Add original brief files"));
 
     private void AddFolder(object sender, RoutedEventArgs e)
     {
@@ -451,9 +430,17 @@ public partial class MainWindow : Window
         bool summaryPending = intakeSummaryJob is { Cancellation.IsCancellationRequested: false };
         var client = ClientName.SelectedItem as IntakeClientChoice ?? throw new ArgumentException("Choose a client or agency.");
         string agency = client.IsOther ? IntakeOtherClientName.Text : client.Agency;
+        DemoStore.IntakeAssignment? assignment = sender == CreateAssign
+            ? new(QuickLead.SelectedValue as string ?? throw new ArgumentException("Choose a designer or save without assigning."),
+                QuickDue.Date ?? throw new ArgumentException("Choose or confirm a design deadline."), QuickReviewer.SelectedValue as string)
+            : null;
         var project = store.Create(ProjectTitle.Text, agency, RegionBox.SelectedItem as string ?? "",
-            client.IsOther, BriefText.Text, MissingText.Text, intakeAttachments, BriefSummaryBox.Text, intakeSuggestedDeadline,
-            summaryPending, intakeAnalysis, actorId: account.PersonId);
+            client.IsOther, BriefText.Text, MissingText.Text, intakeAttachments,
+            BriefSummaryBox.Text.Length == 0 && (assignment != null || !summaryPending) ? suggestedFacts : BriefSummaryBox.Text,
+            intakeSuggestedDeadline ?? quickDate, summaryPending, intakeAnalysis, actorId: account.PersonId, assignment: assignment,
+            provisionalSummary: assignment != null && BriefSummaryBox.Text.Length == 0 && suggestedFacts.Length > 0);
+        QuickDue.Date = null;
+        SetupQuickTeam();
         MoveSummaryToProject(project.Id);
         intakeAutoSummary = false;
         ProjectTitle.Clear();
@@ -471,12 +458,15 @@ public partial class MainWindow : Window
         if (account.Can(P.Projects)) RefreshAssignmentProjects(project.Id);
         if (!account.Can(P.Assign)) return $"{project.Id} saved.";
         ShowAssignment(project);
+        if (assignment != null)
+            return project.DesignReleased ? $"{project.Id} created and assigned to {project.Lead}."
+                : $"{project.Id} created. Design starts after creative approval.";
         if (project.EffectiveRoute == ProductionRoute.CreativeFirst)
         {
-            string assignment = project.Routing?.LeadId is string lead
+            string routingMessage = project.Routing?.LeadId is string lead
                 ? $"assigned to {store.PersonName(lead)} for creative direction"
                 : "sent to Creative first and needs a creative lead";
-            return $"{project.Id} saved and {assignment}.";
+            return $"{project.Id} saved and {routingMessage}.";
         }
         return $"{project.Id} saved. Assign it now or leave it in Unassigned Projects.";
     });
@@ -488,6 +478,7 @@ public partial class MainWindow : Window
         ClearAssignmentAnalysis();
         var selected = AssignmentProject.SelectedItem as Project;
         var project = store.Projects.FirstOrDefault(item => item.Id == selected?.Id);
+        AssignmentBrief.Visibility = VisibleWhen(project != null && CanUpdateBrief);
         ShowAssignmentAnalysis(project);
         LoadRoutingControls(project);
         LeadBox.ItemsSource = store.DesignChoices(project?.Lead is string lead ? [lead] : []);
@@ -585,7 +576,6 @@ public partial class MainWindow : Window
     {
         var row = DesignerGrid.SelectedItem as DesignerRow;
         DesignerDetail.Visibility = VisibleWhen(row is not null);
-        SetAnalysisButton(DesignerAnalysisButton, row?.Project.Analysis);
         ShowProjectUpdates(DesignerUpdatesPanel, DesignerUpdateFeed, row?.Project);
         LoadDesignerCreativeHandoff(row?.Project);
         if (MyCheckupsNav.IsChecked != true) SelectDesignerCheckup(row?.Project);
@@ -598,7 +588,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var project = row.Project;
+        var project = store.Projects.FirstOrDefault(p => p.Id == row.Id) ?? row.Project;
         PaintCover(AssignmentCover, project, 1440);
         ShowProjectPeople(DesignPeople, project);
         DesignStatus.Text = project.Status;
@@ -610,8 +600,7 @@ public partial class MainWindow : Window
         DesignerBrief.Visibility = VisibleWhen(project.Brief != project.BriefSummary && !string.IsNullOrWhiteSpace(project.Brief));
         DesignerBrief.Text = string.IsNullOrEmpty(project.Brief) ? "See the original files for the brief." : project.Brief;
         DesignerReviewer.Text = $"Final review by {store.ReviewerName(project)}";
-        DesignerSummary.Text = project.BriefSummary ?? "";
-        DesignerSummaryPanel.Visibility = VisibleWhen(DesignerSummary.Text.Length > 0);
+        ShowDesignerSummary(project);
         DesignerMissing.Text = $"Missing information: {project.MissingDetails}";
         DesignerMissing.Visibility = VisibleWhen(!string.IsNullOrEmpty(project.MissingDetails));
         DesignerTeam.Text = $"Lead: {project.LeadLabel}  ·  Contributors: {project.TeamLabel}";
@@ -748,7 +737,7 @@ public partial class MainWindow : Window
 
     private void AdminProjectChanged(object sender, SelectionChangedEventArgs e)
     {
-        var project = ProjectsGrid.SelectedItem as Project;
+        var project = store.Projects.FirstOrDefault(p => p.Id == (ProjectsGrid.SelectedItem as Project)?.Id);
         UpdateProjectNextAction(project);
         UpdateLegacyContractButtons();
         LoadOverview(project);

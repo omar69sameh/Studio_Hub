@@ -120,7 +120,8 @@ internal sealed partial class DemoStore
             RecordArrival(actor, now);
     }
 
-    internal AttendanceRecord RecordArrival(DemoAccount actor, DateTimeOffset? timestamp = null)
+    private (DateTimeOffset Now, DateOnly Today, List<AttendanceRecord> Records, int Index)
+        PrepareClockEntry(DemoAccount actor, DateTimeOffset? timestamp)
     {
         if (actor.IsSuperAdmin) RequireDeveloper(actor);
         else actor.Require(P.Attendance);
@@ -128,6 +129,12 @@ internal sealed partial class DemoStore
         var today = DateOnly.FromDateTime(now.DateTime);
         var list = Attendance.ToList();
         int idx = list.FindIndex(r => r.PersonId == actor.PersonId && r.Date == today);
+        return (now, today, list, idx);
+    }
+
+    internal AttendanceRecord RecordArrival(DemoAccount actor, DateTimeOffset? timestamp = null)
+    {
+        var (now, today, list, idx) = PrepareClockEntry(actor, timestamp);
 
         if (idx >= 0 && list[idx].ArrivalAt is DateTimeOffset existing)
             throw new ArgumentException($"Arrival already recorded today at {existing.ToString("h:mm:ss tt", CultureInfo.InvariantCulture)}.");
@@ -148,12 +155,7 @@ internal sealed partial class DemoStore
 
     internal AttendanceRecord RecordDeparture(DemoAccount actor, DateTimeOffset? timestamp = null)
     {
-        if (actor.IsSuperAdmin) RequireDeveloper(actor);
-        else actor.Require(P.Attendance);
-        var now = AtSecond(timestamp ?? DateTimeOffset.Now);
-        var today = DateOnly.FromDateTime(now.DateTime);
-        var list = Attendance.ToList();
-        int idx = list.FindIndex(r => r.PersonId == actor.PersonId && r.Date == today);
+        var (now, _, list, idx) = PrepareClockEntry(actor, timestamp);
 
         if (idx < 0 && ClockRecord(actor, now.DateTime) is { } previous) idx = list.IndexOf(previous);
         if (idx < 0 || list[idx].ArrivalAt is not DateTimeOffset arrival)

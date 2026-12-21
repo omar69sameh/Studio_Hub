@@ -192,6 +192,7 @@ internal sealed partial class DemoStore
             Brief = confirmed.Summary,
             Analysis = null,
             BriefSummaryPending = false,
+            BriefSummaryProvisional = false,
             Attachments = files,
             BriefVersions = versions,
             MemoryItems = memoryItems.ToArray(),

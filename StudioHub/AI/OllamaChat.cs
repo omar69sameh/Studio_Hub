@@ -32,7 +32,7 @@ internal static class OllamaChat
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await Client.PostAsJsonAsync("api/generate", new { model = Model, keep_alive = "10m" }, cts.Token)
+                await Client.PostAsJsonAsync("api/generate", new { model = Model, keep_alive = "30s", options = new { num_ctx = 8192 } }, cts.Token)
                     .ConfigureAwait(false);
             }
             catch
@@ -43,12 +43,16 @@ internal static class OllamaChat
     }
 
     internal static async Task<string> RequestAsync(JsonElement schema, string instructions, string text, byte[][]? pictures,
-        int maxTokens, CancellationToken cancellationToken)
+        int maxTokens, CancellationToken cancellationToken, bool compactPages = false)
     {
         int contextSize = pictures is { Length: > 0 } || text.Length > 10_000 ? 16384 : 8192;
+        // Reserve space for output and visual tokens. Large scans and multilingual prompts retain the larger context.
+        if (compactPages && pictures is { Length: > 0 and <= 3 } && text.Length <= 6000 && text.Count(c => c > 127) < 250)
+            contextSize = 8192;
         var request = new
         {
             model = Model,
+            keep_alive = "30s",
             stream = false,
             think = false,
             format = schema,

@@ -3,6 +3,23 @@ namespace StudioHub.Tests;
 
 public class AgendaMoveTests : TemporaryStoreTest
 {
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(1, null, true)]
+    [InlineData(1, 2, true)]
+    [InlineData(1, 1, false)]
+    [InlineData(2, 1, false)]
+    [InlineData(null, 1, false)]
+    public void ReassignmentDependsOnRemovalBeforeCompletion(int? removed, int? finished, bool expected)
+    {
+        DateOnly? Day(int? day) => day.HasValue ? new DateOnly(2026, 12, day.Value) : null;
+        var row = new CapacityAssignment("p", "Test", "d", TeamRole.Design, true, null, null, null,
+            Day(removed), null, null, Day(finished));
+        Assert.Equal(expected, row.Reassigned);
+        var creative = row with { Stage = TeamRole.Creative, HandoffOn = Day(finished), DeliveredOn = null };
+        Assert.Equal(expected, creative.Reassigned);
+    }
+
     [Fact]
     public void ProjectMovesPreserveCheckpointsAndActualReviewDecisions()
     {

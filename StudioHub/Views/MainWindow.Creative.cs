@@ -320,23 +320,11 @@ public partial class MainWindow
         if (direction.DesignerBriefFile is not string name || Path.GetFileName(name) != name || !DemoStore.IsDesignerBriefFile(name))
             return;
         var picker = new SaveFileDialog { FileName = name, Title = "Save designer brief" };
-        if (picker.ShowDialog(this) != true)
-            return;
-        await RunPackageOperation("Saving designer brief…", () =>
+        await SavePackageFile(picker, "Saving designer brief…", staged =>
         {
             using var zip = ZipFile.OpenRead(store.PackagePath(direction.Id));
             var entry = zip.GetEntry(name) ?? throw new IOException("The designer brief is missing from this version.");
-            var staged = picker.FileName + $".{Guid.NewGuid():N}.tmp";
-            try
-            {
-                entry.ExtractToFile(staged);
-                File.Move(staged, picker.FileName, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(staged);
-            }
-            return picker.SafeFileName;
-        }, saved => StatusText.Text = $"Saved {saved}.");
+            entry.ExtractToFile(staged);
+        });
     }
 }

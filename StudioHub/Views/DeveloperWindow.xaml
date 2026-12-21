@@ -16,14 +16,14 @@
             <DockPanel>
                 <Control Template="{StaticResource BriefcaseLogo}" Focusable="False" AutomationProperties.Name="Briefcase"
                          RenderOptions.BitmapScalingMode="HighQuality" Width="158" Margin="0,0,8,0"/>
-                <Button DockPanel.Dock="Right" x:Name="ProfileButton" Click="ToggleProfile" Style="{StaticResource Mint}"
+                <Button DockPanel.Dock="Right" x:Name="ProfileButton" Style="{StaticResource Mint}"
                         AutomationProperties.Name="Developer profile and attendance" Padding="0" Width="40" Height="40" ToolTip="Profile and attendance">
                     <TextBlock x:Name="DeveloperInitial" FontWeight="Bold"/>
                 </Button>
                 <local:GlassNavigation Margin="8,9" Page="{Binding ElementName=GlassPage}" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <RadioButton x:Name="OverviewNav" Content="Overview" Click="OpenPage" IsChecked="True" Style="{StaticResource NavItem}"/>
-                    <RadioButton x:Name="AccountsButton" Content="Accounts" Click="OpenTeamAccounts" Style="{StaticResource NavItem}"/>
-                    <RadioButton x:Name="ActivityNav" Content="Activity" Click="ShowActivity" Style="{StaticResource NavItem}"/>
+                    <RadioButton x:Name="AccountsButton" Content="Accounts" Click="OpenPage" Style="{StaticResource NavItem}"/>
+                    <RadioButton x:Name="ActivityNav" Content="Activity" Click="OpenPage" Style="{StaticResource NavItem}"/>
                     <RadioButton x:Name="DiagnosticsNav" Content="Support" Click="OpenPage" Style="{StaticResource NavItem}"/>
                     <RadioButton x:Name="BackupsNav" Content="Backups" Click="OpenPage" Style="{StaticResource NavItem}"/>
                     <RadioButton x:Name="UpdatesNav" Content="Updates" Click="OpenPage" Style="{StaticResource NavItem}"/>

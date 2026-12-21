@@ -79,6 +79,36 @@ public class ProgressTests : TemporaryStoreTest
     }
 
     [Fact]
+    public void ProgressPeriodRespectsLeadershipAndExpiresWithSession()
+    {
+        var dev = new DemoAccount("dev@example.com","Dev",DemoRole.Developer,DemoAccount.DeveloperId);
+        var leader = new DemoAccount("lead@example.com","Lead",DemoRole.Designer,"lead");
+        var designer = new DemoAccount("member@example.com","Member",DemoRole.Designer,"member");
+        var peer = new DemoAccount("other@example.com","Other",DemoRole.Designer,"other");
+        File.WriteAllText(storePath+".accounts.json",JsonSerializer.Serialize(new TeamAccess(
+            new[]{dev,leader,designer,peer}.Select(a=>DemoStore.CreateCredential(a,"sample123456")).ToArray(),[])));
+        using var store = new DemoStore(storePath);
+        var date = new DateOnly(2028,2,15);
+        store.BeginSession(dev);
+        store.SetTeamLeader(dev,leader.PersonId,[designer.PersonId]);
+        store.ConfigureProgress(dev,true,5,30,StudioPolicy.Defaults,false);
+        Assert.Empty(store.ReadProgressPeriod(dev,date,true));
+        store.EndSession();
+        store.BeginSession(leader);
+        var month = store.ReadProgressPeriod(leader,date,true);
+        Assert.Equal(2,month.Count);
+        Assert.Equal(29,month[leader].Length);
+        Assert.Equal(new DateOnly(2028,2,29),month[designer][^1].Day);
+        Assert.DoesNotContain(peer,month.Keys);
+        store.EndSession();
+        Assert.Empty(store.ReadProgressPeriod(leader,date,true));
+        store.BeginSession(designer);
+        var day = store.ReadProgressPeriod(designer,date,false);
+        Assert.Equal(designer,Assert.Single(day).Key);
+        Assert.Equal(date,Assert.Single(day[designer]).Day);
+    }
+
+    [Fact]
     public void SamplesAreClassifiedWithoutSavingUnlistedApps()
     {
         var policy=new StudioPolicy("example",5,30,StudioPolicy.Defaults,false);

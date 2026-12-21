@@ -22,15 +22,7 @@ public partial class DeveloperWindow : Window
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
-        PreviewMouseDown += (_, _) =>
-        {
-            if (ProfilePanel.IsVisible && !ProfilePanel.IsMouseOver && !ProfileButton.IsMouseOver)
-                ProfilePanel.Visibility = Visibility.Collapsed;
-        };
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == System.Windows.Input.Key.Escape) ProfilePanel.Visibility = Visibility.Collapsed;
-        };
+        WorkspaceDialogs.ConnectProfile(this, ProfilePanel, ProfileButton, RefreshAttendance);
         DeveloperName.Text = $"{account.Name} · {store.EmployeeId(account.PersonId)}";
         DeveloperInitial.Text = account.Name[..1];
         InitializeAccounts();
@@ -48,7 +40,7 @@ public partial class DeveloperWindow : Window
         ChangesOnly.Checked += (_,_) => Filter();
         ChangesOnly.Unchecked += (_,_) => Filter();
         RefreshActivity();
-        OpenPage(OverviewNav, new RoutedEventArgs());
+        Go(OverviewNav);
     }
 
     private void ScrollGrid(object sender, System.Windows.Input.MouseWheelEventArgs e)
@@ -60,12 +52,6 @@ public partial class DeveloperWindow : Window
             PageScrollViewer.ScrollPage(viewer, e);
             return;
         }
-    }
-
-    private void ToggleProfile(object sender, RoutedEventArgs e)
-    {
-        ProfilePanel.Visibility = ProfilePanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        if (ProfilePanel.IsVisible) RefreshAttendance();
     }
 
     private void RefreshAttendance()
@@ -150,8 +136,6 @@ public partial class DeveloperWindow : Window
     }
     private void Refresh(object sender, RoutedEventArgs e) => RefreshActivity();
     private void SignOut(object sender, RoutedEventArgs e) => signOut();
-    private void ShowActivity(object sender, RoutedEventArgs e) => SelectPage(false);
-    private void OpenTeamAccounts(object sender, RoutedEventArgs e) => SelectPage(true);
     private void SelectPage(bool accounts)
     {
         ToolsScroll.Visibility = Visibility.Collapsed;
@@ -164,7 +148,7 @@ public partial class DeveloperWindow : Window
 
     private void Roles(object sender, RoutedEventArgs e)
     {
-        ManageAccess(this);
+        ManageAccess(this, sender is Button b && AccountHeader.Children.Contains(b) ? (AccountsGrid.SelectedItem as AccountRow)?.Account.PersonId : null);
         reloadAccounts();
         RefreshActivity();
     }

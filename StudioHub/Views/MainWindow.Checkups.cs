@@ -255,15 +255,18 @@ public partial class MainWindow
     private async Task SaveSourcePackage(Guid packageId, string packageName, string title)
     {
         var picker = new SaveFileDialog { FileName = packageName, Title = title, Filter = "ZIP files (*.zip)|*.zip" };
-        if (picker.ShowDialog(this) != true)
-            return;
+        await SavePackageFile(picker, "Saving source package…", staged => File.Copy(store.PackagePath(packageId), staged));
+    }
 
-        await RunPackageOperation("Saving source package…", () =>
+    private async Task SavePackageFile(SaveFileDialog picker, string message, Action<string> write)
+    {
+        if (picker.ShowDialog(this) != true) return;
+        await RunPackageOperation(message, () =>
         {
             string staged = picker.FileName + $".{Guid.NewGuid():N}.tmp";
             try
             {
-                File.Copy(store.PackagePath(packageId), staged);
+                write(staged);
                 File.Move(staged, picker.FileName, overwrite: true);
             }
             finally

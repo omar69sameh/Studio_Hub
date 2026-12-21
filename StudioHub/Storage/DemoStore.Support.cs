@@ -23,16 +23,8 @@ internal sealed partial class DemoStore
         catch (JsonException ex) { throw new IOException($"Cannot read {Path.GetFileName(path)}.",ex); }
     }
 
-    private static void SaveTool<T>(string path, T data)
-    {
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(data));
-            File.Move(temp,path,true);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
+    private static void SaveTool<T>(string path, T data) =>
+        WriteData(path, data, JsonSerializerOptions.Default);
 
     internal SupportTicket SubmitProblem(DemoAccount actor, string page, string description, byte[]? screenshot)
     {

@@ -98,7 +98,7 @@ public sealed partial record Project(
     ProjectHold[]? Holds = null,
     Guid? ContractId = null,
     string? FinalReviewerId = null, bool ArchivedDemo = false, Dictionary<string, string>? BoardPositions = null,
-    ProjectStageChange[]? StageHistory = null)
+    ProjectStageChange[]? StageHistory = null, bool BriefSummaryProvisional = false)
 {
     [JsonIgnore] public string CurrentBriefTitle => LatestConfirmedBriefVersion is { } version
         ? $"Current brief v{version.Version} · Confirmed" : "Current brief";
@@ -218,7 +218,7 @@ internal sealed partial class DemoStore : IDisposable
                 Projects = SampleProjects();
             }
             archived = Projects.Where(p => p.ArchivedDemo).ToArray();
-            Projects = Projects.Where(p => !p.ArchivedDemo).ToArray();
+            Projects = Projects.Where(p => !p.ArchivedDemo).Select(RecoverSharedSummary).ToArray();
             LoadSettings();
             LoadAccess();
             LoadTeam();
@@ -237,11 +237,15 @@ internal sealed partial class DemoStore : IDisposable
         }
     }
 
+    internal sealed record IntakeAssignment(string Lead, DateOnly Due, string? Reviewer);
+
     internal Project Create(string title, string client, string region, bool? isFreelance, string brief, string missingDetails,
         IReadOnlyList<BriefAttachment> attachments, string? summary, DateOnly? suggestedDeadline, bool summaryPending = false,
-        BriefAnalysis? analysis = null, Guid? contractId = null, string actorId = DemoAccount.AdminId)
+        BriefAnalysis? analysis = null, Guid? contractId = null, string actorId = DemoAccount.AdminId,
+        IntakeAssignment? assignment = null, bool provisionalSummary = false)
     {
         RequireSession(P.Intake);
+        if (assignment != null) RequireSession(P.Assign);
         if (string.IsNullOrWhiteSpace(title))
             throw new ArgumentException("Enter a project name.");
         if (string.IsNullOrWhiteSpace(client))
@@ -262,9 +266,12 @@ internal sealed partial class DemoStore : IDisposable
         var project = new Project($"SH-{nextNumber:000}", title.Trim(), client.Trim(), region, brief.Trim(),
             missingDetails.Trim(), CairoToday(), attachments.ToArray(), IsFreelance: isFreelance,
             BriefSummary: string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(), SuggestedDeadline: suggestedDeadline,
-            BriefSummaryPending: summaryPending, Analysis: analysis, ContractId: contractId);
+            BriefSummaryPending: summaryPending, Analysis: analysis, ContractId: contractId,
+            BriefSummaryProvisional: provisionalSummary && summaryPending);
         project = EnsureInitialBriefVersion(project, actorId);
         project = ApplyAgencyRouting(project, actorId);
+        if (assignment != null)
+            project = BuildAssignment(project, assignment.Lead, [], assignment.Due, null, null, actorId, assignment.Reviewer);
         Save([project, .. Projects]);
         return project;
     }
@@ -281,22 +288,41 @@ internal sealed partial class DemoStore : IDisposable
             BriefSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(),
             SuggestedDeadline = suggestedDeadline,
             BriefSummaryPending = project.BriefSummaryPending && analysis is null,
+            BriefSummaryProvisional = false,
             Analysis = analysis?.KeepConfirmedDates(project.Analysis) ?? project.Analysis
         };
         Replace(EnsureInitialBriefVersion(updated, DemoAccount.AdminId));
     }
 
+    // Older builds saved findings without filling an already assigned project's empty summary.
+    private static Project RecoverSharedSummary(Project project)
+    {
+        if (!project.BriefIsShared || project.BriefSummaryPending || !string.IsNullOrWhiteSpace(project.BriefSummary)
+            || project.LatestConfirmedBriefVersion is { Version: > 1 } || project.Analysis is not { Findings.Length: > 0 } analysis)
+            return project;
+        var text = OllamaBriefSummary.FormatSummary(analysis);
+        return text.Length == 0 ? project : project with { BriefSummary = text };
+    }
+
+    internal static bool CanResumeSummary(Project project, DemoAccount actor) =>
+        project.BriefSummaryPending && (actor.Can(P.Brief) || actor.Can(P.Intake) ||
+            actor.Can(P.Work) && project.IsDesignAvailableTo(actor.Name) && project.LatestConfirmedBriefVersion is not { Version: > 1 });
+
     internal void SaveBriefAnalysis(string projectId, BriefDraft draft, bool publishSummary)
     {
-        if (!publishSummary || !AllAccounts.Any(item => item.PersonId == sessionId && item.Can(P.Intake)))
-            RequireSession(P.Brief);
         var project = Projects.FirstOrDefault(item => item.Id == projectId) ?? throw new ArgumentException("Select a project.");
+        if (!publishSummary || !AllAccounts.Any(item => item.PersonId == sessionId && CanResumeSummary(project, item)))
+            RequireSession(P.Brief);
+        if (publishSummary && !project.BriefSummaryPending) return;
         bool usable = draft.Analysis.Status != "Brief analysis unavailable";
+        bool fill = (publishSummary || project.BriefIsShared) && project.LatestConfirmedBriefVersion is not { Version: > 1 }
+            && (string.IsNullOrWhiteSpace(project.BriefSummary) || project.BriefSummaryProvisional)
+            && usable && !string.IsNullOrWhiteSpace(draft.Text);
         Replace(project with
         {
             Analysis = usable || project.Analysis is null ? draft.Analysis.KeepConfirmedDates(project.Analysis) : project.Analysis,
-            BriefSummary = publishSummary && !project.BriefIsShared && !string.IsNullOrWhiteSpace(draft.Text)
-                && string.IsNullOrWhiteSpace(project.BriefSummary) ? draft.Text : project.BriefSummary,
+            BriefSummary = fill ? draft.Text : project.BriefSummary,
+            BriefSummaryProvisional = !fill && project.BriefSummaryProvisional,
             SuggestedDeadline = usable ? draft.SuggestedDeadline : project.SuggestedDeadline,
             BriefSummaryPending = false
         });
@@ -318,6 +344,14 @@ internal sealed partial class DemoStore : IDisposable
         RequireSession(P.Assign);
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
+        var updated = BuildAssignment(project, lead, contributors, due, adviceId, note, actorId, reviewerId);
+        Replace(updated);
+        return updated;
+    }
+
+    private Project BuildAssignment(Project project, string? lead, IEnumerable<string> contributors,
+        DateOnly? due, Guid? adviceId, string? note, string actorId, string? reviewerId)
+    {
         if (lead is null || lead != project.Lead && !IsActiveDesigner(lead))
             throw new ArgumentException("Select a lead designer.");
         if (due is null)
@@ -374,7 +408,6 @@ internal sealed partial class DemoStore : IDisposable
             updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Routing, now, actorId, null, [], null, null);
         updated = RecordAdviceDecision(updated, adviceId, AdviceDecisionStage.Design, now,
             actorId, DesignPersonId(lead), team.Select(DesignPersonId).ToArray(), due, note);
-        Replace(updated);
         return updated;
     }
 

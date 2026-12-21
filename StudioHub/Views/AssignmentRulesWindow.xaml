@@ -52,9 +52,9 @@
         <StackPanel Grid.Row="2" Margin="0,12,0,0">
             <TextBlock x:Name="RulesStatus" Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
             <DockPanel>
-                <Button DockPanel.Dock="Left" Content="_Add rule" Style="{StaticResource Mint}" x:Name="AddRuleButton" Click="AddRule" Margin="0,0,8,0"/>
+                <Button DockPanel.Dock="Left" Content="_Add rule" Style="{StaticResource Mint}" AutomationProperties.AutomationId="AddRuleButton" Click="AddRule" Margin="0,0,8,0"/>
                 <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Margin="8,0,0,0"/>
-                <Button DockPanel.Dock="Right" Content="_Save rules" x:Name="SaveRulesButton" Click="SaveRules" Style="{StaticResource Primary}"/>
+                <Button DockPanel.Dock="Right" Content="_Save rules" AutomationProperties.AutomationId="SaveRulesButton" Click="SaveRules" Style="{StaticResource Primary}"/>
             </DockPanel>
         </StackPanel>
     </Grid>

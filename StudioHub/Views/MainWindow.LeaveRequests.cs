@@ -97,6 +97,6 @@ public partial class MainWindow
         store.DecideLeave(account, id, approve, LeaveDecisionNote.Text);
         LoadLeaveRequests(id);
         LoadNotifications();
-        return approve ? "Days off approved and added to Capacity." : "Request declined.";
+        return approve ? "Days off approved." : "Request declined.";
     });
 }

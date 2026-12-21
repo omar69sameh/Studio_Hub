@@ -6,31 +6,16 @@ public sealed record AssignmentPlan(string PersonId, TeamRole Stage, DateTimeOff
 
 public sealed record CapacityAssignment(string ProjectId, string Title, string PersonId, TeamRole Stage, bool Lead,
     DateTimeOffset? AssignedAt, DateOnly? AssignedOn, DateOnly? Due, DateOnly? RemovedOn, DateOnly? SubmittedOn,
-    DateOnly? HandoffOn, DateOnly? DeliveredOn, bool DesignHeld, AssignmentPlan? Plan = null)
+    DateOnly? HandoffOn, DateOnly? DeliveredOn, AssignmentPlan? Plan = null)
 {
     public string AssignmentRole => Stage == TeamRole.Reviewer ? "Handoff reviewer" : $"{Stage} {(Lead ? "lead" : "contributor")}";
     public DateOnly? FinishedOn => Stage == TeamRole.Design ? DeliveredOn : HandoffOn ?? DeliveredOn;
     public bool Active => RemovedOn is null && FinishedOn is null;
-    public string Status => FinishedOn is not null && (RemovedOn is null || FinishedOn <= RemovedOn)
-        ? Stage != TeamRole.Design && HandoffOn is not null ? "Handoff approved" : "Delivered"
-        : RemovedOn is not null ? "Reassigned" : DesignHeld ? "Waiting for creative" : "Active";
-    public string AssignedLabel => AssignedOn is null ? "Unknown" : Project.FormatDate(AssignedOn);
-    public string DueLabel => Project.FormatDate(Due);
-    public string SubmittedLabel => Project.FormatDate(SubmittedOn);
-    public string HandoffLabel => Project.FormatDate(HandoffOn);
-    public string DeliveredLabel => Project.FormatDate(DeliveredOn);
+    public bool Reassigned => RemovedOn is not null && (FinishedOn is null || FinishedOn > RemovedOn);
     public string WorkPackage => Plan?.WorkPackage ?? "";
 }
 
-public sealed record CapacityMember(TeamProfile Profile, int ActiveProjects, int AssignedProjects, int DeliveredProjects,
-    int LeaveDays, int PeriodDays)
-{
-    public string Name => Profile.Label;
-    public string Roles => Profile.Roles.ToString();
-    public string CapacityStatus => !Profile.Active ? "Inactive"
-        : LeaveDays == PeriodDays ? "On leave"
-        : LeaveDays > 0 ? "Leave overlaps" : "No leave recorded";
-}
+internal readonly record struct CapacityMember(int ActiveProjects, int LeaveDays, int PeriodDays);
 
 internal sealed partial class DemoStore
 {
@@ -87,8 +72,7 @@ internal sealed partial class DemoStore
                 else
                     open[personId] = new(project.Id, project.Title, personId, stage, isLead, snapshot.At,
                         changeDate ?? (isLead ? snapshot.LeadDate : null), snapshot.Due, null,
-                        stage == TeamRole.Design ? project.SubmittedOn : null, null, project.DeliveredOn,
-                        stage == TeamRole.Design && !project.DesignReleased);
+                        stage == TeamRole.Design ? project.SubmittedOn : null, null, project.DeliveredOn);
             }
         }
         foreach (var row in open.Values)
@@ -118,14 +102,9 @@ internal sealed partial class DemoStore
     internal static CapacityMember MeasureCapacity(TeamProfile profile, IEnumerable<CapacityAssignment> assignments,
         DateOnly from, DateOnly through)
     {
-        var rows = assignments.Where(row => row.PersonId == profile.Id).ToArray();
-        int leaveDays = CountLeaveDays(profile.Leave ?? [], from, through);
-        int CountProjects(Func<CapacityAssignment, bool> test) =>
-            rows.Where(test).Select(row => row.ProjectId).Distinct().Count();
-        return new(profile, CountProjects(row => row.Active), CountProjects(_ => true),
-            CountProjects(row => row.DeliveredOn is not null
-                && (row.RemovedOn is null || row.DeliveredOn <= row.RemovedOn || row.Stage != TeamRole.Design && row.HandoffOn is not null)),
-            leaveDays, CalendarDays(from, through));
+        int activeProjects = assignments.Where(row => row.PersonId == profile.Id && row.Active)
+            .Select(row => row.ProjectId).Distinct().Count();
+        return new(activeProjects, CountLeaveDays(profile.Leave ?? [], from, through), CalendarDays(from, through));
     }
 
     private static int CountLeaveDays(TeamLeave[] leave, DateOnly from, DateOnly through)

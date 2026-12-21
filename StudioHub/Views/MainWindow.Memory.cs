@@ -1,4 +1,3 @@
-using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -40,28 +39,125 @@ public partial class MainWindow
         var change = BriefChangeSummaryBox.Text.Trim();
         generatedSummary = change.Length == 0 ? revisionBase : revisionBase.Length == 0 ? change :
             $"{change}\r\n\r\nEarlier instructions (unless changed above)\r\n{revisionBase}";
+        if (revisedFiles.Count == 0)
+        {
+            var size = FootprintRevision.Compare(revisionBase, change);
+            areaConflict = size?.ConflictingArea(change) == true;
+            ChangePreview.Visibility = VisibleWhen(size != null);
+            ChangePreview.Text = areaConflict ? $"{size!.AreaChange}. Check the stated area before drafting." : size?.AreaChange ?? "";
+            if (size != null && !areaConflict)
+                generatedSummary = $"{change}\r\n\r\n{size.Apply(revisionBase)}";
+        }
         BriefRevisedSummaryBox.Text = generatedSummary;
         generatedSummary = BriefRevisedSummaryBox.Text;
     }
 
     private void AttachRevision(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        var picker = new OpenFileDialog { Title = "Choose revised files", Multiselect = true };
-        if (picker.ShowDialog(this) != true) return "";
+        var paths = ChooseBriefFiles("Choose revised files");
+        if (paths.Length == 0) return "";
         var incoming = new ObservableCollection<BriefAttachment>();
-        AttachFiles(incoming, picker.FileNames);
+        AttachFiles(incoming, paths);
         revisedFiles.Clear();
         foreach (var file in incoming) revisedFiles.Add(file);
         RevisionNames.ItemsSource = revisedFiles;
         RevisionNames.SelectedIndex = 0;
         RevisionRow.Visibility = VisibleWhen(revisedFiles.Count > 0);
         var sameName = revisedFiles.Select(f => ReplaceSource.Items.IndexOf(f.Name)).FirstOrDefault(i => i > 0);
-        if (sameName > 0) ReplaceSource.SelectedIndex = sameName;
+        ReplaceSource.SelectedIndex = Math.Max(0, sameName);
+        CompareRevision();
         return "";
     });
 
+    private int comparisonGeneration;
+    private bool comparingFiles, areaConflict;
+    private IntakeFacts.Change[] changes = [];
+    private FootprintRevision? footprint;
+
+    private async void CompareRevision()
+    {
+        if (ProjectsGrid.SelectedItem is not Project project || revisedFiles.Count == 0) return;
+        int generation = ++comparisonGeneration;
+        var incoming = revisedFiles.ToArray();
+        var summary = BriefRevisedSummaryBox.Text;
+        ChangePreview.Visibility = Visibility.Visible;
+        ChangePreview.Text = "Comparing with the current brief...";
+        comparingFiles = true;
+        areaConflict = false;
+        ApplyChanges.Visibility = Visibility.Collapsed;
+        changes = [];
+        footprint = null;
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                var revised = string.Join("\n", incoming.Select(ReadText));
+                var baseline = IntakeFacts.Compare(summary, revised);
+                var sources = string.Join("\n", project.Attachments.Select(ReadText).Prepend(project.Brief));
+                var original = IntakeFacts.Compare(sources, revised);
+                var size = FootprintRevision.Compare(summary, revised, sources);
+                var fields = baseline.Concat(original.Where(c => !baseline.Any(b => b.Field == c.Field)))
+                    .Where(c => size == null || c.Field is not ("dimensions" or "width" or "depth")).ToArray();
+                return (fields, size, conflict: size?.ConflictingArea(revised) == true);
+            });
+            if (generation != comparisonGeneration || revisionProject != project.Id) return;
+            changes = result.fields;
+            footprint = result.size;
+            areaConflict = result.conflict;
+            var lines = changes.Select(c => $"{c.Field}: {c.Before} → {c.After}").ToList();
+            if (footprint != null)
+            {
+                if (areaConflict) lines.Insert(0, "The stated area differs from the calculated area. Check the plan before applying.");
+                lines.Insert(0, footprint.AreaChange);
+                lines.Insert(0, footprint.SizeChange);
+            }
+            ChangePreview.Text = lines.Count == 0 ? "No clear field changes detected. Check the files before confirming."
+                : $"Current → {string.Join(", ", incoming.Select(f => f.Name))}\n" + string.Join("\n", lines);
+            ApplyChanges.Visibility = VisibleWhen(lines.Count > 0);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (generation == comparisonGeneration) ChangePreview.Text = "Compare the files manually. Some text could not be read.";
+            System.Diagnostics.Debug.WriteLine(error);
+        }
+        finally
+        {
+            if (generation == comparisonGeneration) comparingFiles = false;
+        }
+    }
+
+    private void UseChanges(object sender, RoutedEventArgs e)
+    {
+        var summary = BriefRevisedSummaryBox.Text;
+        foreach (var change in changes)
+        {
+            int index = summary.IndexOf(change.Before, StringComparison.Ordinal);
+            if (index >= 0 && summary.LastIndexOf(change.Before, StringComparison.Ordinal) == index &&
+                (index == 0 || !char.IsLetterOrDigit(summary[index - 1])) &&
+                (index + change.Before.Length == summary.Length || !char.IsLetterOrDigit(summary[index + change.Before.Length])))
+                summary = summary.Remove(index, change.Before.Length).Insert(index, change.After);
+            else
+                summary = $"{change.Field}: {change.After}\r\n{summary}";
+        }
+        if (footprint != null) summary = footprint.Apply(summary);
+        BriefRevisedSummaryBox.Text = summary;
+        if (string.IsNullOrWhiteSpace(BriefChangeSummaryBox.Text))
+        {
+            var note = string.Join(", ", changes.Select(c => $"{c.Field}: {c.Before} → {c.After}"));
+            if (footprint != null) note = $"{footprint.SizeChange}, {footprint.AreaChange}, {note}".TrimEnd(' ', ',');
+            BriefChangeSummaryBox.Text = note[..Math.Min(200, note.Length)];
+        }
+        ApplyChanges.Visibility = Visibility.Collapsed;
+        BriefRevisedSummaryBox.Focus();
+    }
+
     private void ClearRevision(object sender, RoutedEventArgs e)
     {
+        ++comparisonGeneration;
+        comparingFiles = areaConflict = false;
+        ChangePreview.Visibility = ApplyChanges.Visibility = Visibility.Collapsed;
+        changes = [];
+        footprint = null;
         revisedFiles.Clear();
         RevisionRow.Visibility = Visibility.Collapsed;
         ReplaceSource.SelectedIndex = 0;
@@ -133,7 +229,7 @@ public partial class MainWindow
             ? versions.FirstOrDefault(v => v.Id == selectVersionId.Value) ?? versions.FirstOrDefault()
             : versions.FirstOrDefault();
 
-        if (string.IsNullOrWhiteSpace(BriefChangeSummaryBox.Text))
+        if (revisedFiles.Count == 0 && string.IsNullOrWhiteSpace(BriefChangeSummaryBox.Text))
         {
             BriefRevisedSummaryBox.Text = string.IsNullOrWhiteSpace(project.BriefSummary) ? project.Brief : project.BriefSummary;
             revisionBase = generatedSummary = BriefRevisedSummaryBox.Text;
@@ -172,6 +268,16 @@ public partial class MainWindow
         if (ProjectsGrid.SelectedItem is not Project project)
             return "";
         var change = BriefChangeSummaryBox.Text.Trim();
+        if (comparingFiles) throw new ArgumentException("Wait for the brief comparison to finish.");
+        if (areaConflict && revisedFiles.Count == 0 && BriefRevisedSummaryBox.Text == generatedSummary)
+            throw new ArgumentException("Check the footprint area in your change note or edit the revised summary.");
+        if (areaConflict && ApplyChanges.Visibility == Visibility.Visible && BriefRevisedSummaryBox.Text == generatedSummary)
+            throw new ArgumentException("Review the area conflict. Apply the calculated area or edit the summary before drafting.");
+        if (footprint != null && ApplyChanges.Visibility == Visibility.Visible && BriefRevisedSummaryBox.Text == generatedSummary)
+        {
+            UseChanges(sender, e);
+            change = BriefChangeSummaryBox.Text.Trim();
+        }
         if (change.Length == 0 && revisedFiles.Count > 0)
             change = $"Updated {string.Join(", ", revisedFiles.Select(f => f.Name))}";
         var proposed = store.ProposeBriefChange(

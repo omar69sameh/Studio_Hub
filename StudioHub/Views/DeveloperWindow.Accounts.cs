@@ -117,7 +117,6 @@ public partial class DeveloperWindow
             });
         }, _ => true);
         ActionButton("Preview access", () => PreviewAccess(Selected()), _ => true);
-        ActionButton("Permissions", () => ManageAccess(window, Selected().PersonId), _ => true);
         ActionButton("Set leader & direct reports", () =>
         {
             var selected = Selected();

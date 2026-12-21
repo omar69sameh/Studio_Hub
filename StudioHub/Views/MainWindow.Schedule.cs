@@ -11,7 +11,7 @@ public partial class MainWindow
         CheckpointGrid.ItemsSource = project is null ? [] : DemoStore.CheckpointRows(project, DemoStore.CairoToday());
         CheckpointGrid.SelectedIndex = -1;
         CheckpointGrid.Visibility = VisibleWhen(CheckpointGrid.Items.Count > 0);
-        CheckpointEditor.Visibility = VisibleWhen(project is { Lead: not null, DeliveredOn: null });
+        CheckpointEditor.Visibility = VisibleWhen(account.Can(P.ScheduleCheckups) && project is { Lead: not null, DeliveredOn: null });
         CheckpointScheduleHelp.Text = project switch
         {
             { DeliveredOn: not null } => "This project has been delivered.",
@@ -27,9 +27,7 @@ public partial class MainWindow
 
     private void LoadCheckpointEditor(Project? project, ScheduledCheckup? checkpoint)
     {
-        var team = DemoStore.AssignedDesignNames(project).ToArray();
-        CheckpointOwnerBox.ItemsSource = team;
-        CheckpointOwnerBox.SelectedItem = checkpoint?.Designer ?? project?.Lead;
+        PopulateDesignerChoices(CheckpointOwnerBox, project, checkpoint?.Designer);
         CheckpointOwnerBox.IsEnabled = checkpoint is null || project is null || DemoStore.LatestCheckpointSubmission(project, checkpoint.Id) is null;
         CheckpointTitleBox.Text = checkpoint?.Title ?? "";
         CheckpointDueBox.Date = checkpoint?.Due;

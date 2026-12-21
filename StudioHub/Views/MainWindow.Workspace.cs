@@ -23,7 +23,12 @@ public partial class MainWindow
         IntakePage.Visibility = VisibleWhen(sender == IntakeStep && account.Can(P.Intake));
         AssignmentPage.Visibility = VisibleWhen(sender == AssignmentStep && account.Can(P.Assign));
         PageScroll.ScrollToTop();
-        if (sender == AssignmentStep)
+        RefreshAssignmentAnalysis(sender == AssignmentStep);
+    }
+
+    private void RefreshAssignmentAnalysis(bool active)
+    {
+        if (active)
         {
             LoadAdviserProject((AssignmentProject.SelectedItem as Project)?.Id);
             _ = PrefillDeadlineAsync();
@@ -134,6 +139,8 @@ public partial class MainWindow
 
     private void OpenAdminProjectTab(TabItem tab)
     {
+        // WPF can select a collapsed tab through a shortcut even when its header is hidden.
+        if (tab.Visibility != Visibility.Visible) return;
         for (var parent = LogicalTreeHelper.GetParent(tab); parent != null; parent = LogicalTreeHelper.GetParent(parent))
             if (parent is TabItem group) group.IsSelected = true;
         tab.IsSelected = true;

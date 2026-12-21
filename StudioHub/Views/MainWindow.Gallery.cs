@@ -110,11 +110,20 @@ public partial class MainWindow
                 ProjectDetailsSection.IsSelected = true;
                 SetProjectFocus(true);
             };
-            if (!CanRequestFor(project)) GalleryCards.Children.Add(tile);
+            if (!CanRequestFor(project) && !CanUpdateBrief) GalleryCards.Children.Add(tile);
             else
             {
                 var host = new Grid();
                 host.Children.Add(tile);
+                if (CanUpdateBrief)
+                {
+                    var update = new Button { Content = "Update brief", Style = (Style)FindResource("Mint"),
+                        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(22), Height = 38 };
+                    AutomationProperties.SetAutomationId(update, $"UpdateBrief-{project.Id}");
+                    update.Click += (_, _) => UpdateBrief(project);
+                    host.Children.Add(update);
+                }
                 var shortcut = new Button
                 {
                     Content = "\uE823", FontFamily = new FontFamily("Segoe MDL2 Assets"),
@@ -129,7 +138,7 @@ public partial class MainWindow
                 host.IsKeyboardFocusWithinChanged += (_, _) => Reveal();
                 Reveal();
                 shortcut.Click += (_, _) => RequestCheckpoint(project);
-                host.Children.Add(shortcut);
+                if (CanRequestFor(project)) host.Children.Add(shortcut);
                 GalleryCards.Children.Add(host);
             }
         }

@@ -170,12 +170,6 @@ internal sealed partial class DemoStore
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = false,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
         bool hasFiles = false;
         foreach (var source in sources)
         {
@@ -191,16 +185,9 @@ internal sealed partial class DemoStore
             }
 
             archive.CreateEntry(name + "/");
-            foreach (string entry in Directory.EnumerateFileSystemEntries(source.Path, "*", options))
+            foreach (var (pathInFolder, entry) in BriefFolder.FolderFiles(archive, source.Path, name + "/"))
             {
-                string relative = Path.GetRelativePath(source.Path, entry).Replace('\\', '/');
-                if ((File.GetAttributes(entry) & FileAttributes.Directory) != 0)
-                {
-                    archive.CreateEntry($"{name}/{relative}/");
-                    continue;
-                }
-
-                archive.CreateEntryFromFile(entry, $"{name}/{relative}", CompressionLevel.Fastest);
+                archive.CreateEntryFromFile(pathInFolder, entry, CompressionLevel.Fastest);
                 hasFiles = true;
             }
         }

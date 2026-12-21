@@ -14,9 +14,7 @@ public partial class MainWindow
         ClientFeedbackEditor.Visibility = VisibleWhen(project is { Lead: not null });
         ClientFeedbackHelp.Text = project is { Lead: null } ? "Assign a designer before sending client feedback."
             : rows.Length == 0 ? "No client feedback recorded yet." : "Select an entry to see the comments already sent.";
-        var team = DemoStore.AssignedDesignNames(project).ToArray();
-        ClientFeedbackOwner.ItemsSource = team;
-        ClientFeedbackOwner.SelectedItem = project?.Lead;
+        PopulateDesignerChoices(ClientFeedbackOwner, project);
         ClientFeedbackTitle.Clear();
         ClientFeedbackComments.Clear();
     }

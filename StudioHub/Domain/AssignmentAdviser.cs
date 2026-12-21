@@ -141,7 +141,7 @@ internal static class AssignmentAdviser
                 var capacity = DemoStore.MeasureCapacity(person, history, from, through);
                 bool unavailable = capacity.LeaveDays == capacity.PeriodDays;
                 var comparisons = history.Where(row => row.PersonId == person.Id && row.Stage == stage && row.FinishedOn is not null
-                        && row.Status != "Reassigned" && projectsById.ContainsKey(row.ProjectId))
+                        && !row.Reassigned && projectsById.ContainsKey(row.ProjectId))
                     .Select(row => projectsById[row.ProjectId]).DistinctBy(item => item.Id)
                     .Select(item => (item.Title, Score: Terms(item.Title + " " + (item.BriefSummary ?? item.Brief)).Count(terms.Contains)))
                     .Where(item => item.Score > 0).OrderByDescending(item => item.Score).Take(3).ToArray();

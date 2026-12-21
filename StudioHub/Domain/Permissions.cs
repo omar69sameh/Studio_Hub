@@ -9,7 +9,7 @@ internal enum Permission : long
     Projects = 1L << 0, Intake = 1L << 1, Assign = 1L << 2, Brief = 1L << 3,
     Updates = 1L << 4, ReviewFinal = 1L << 5, ReviewCheckups = 1L << 6,
     ClientFeedback = 1L << 7, Agencies = 1L << 8, Contracts = 1L << 9,
-    Team = 1L << 10, EditTeam = 1L << 11, Capacity = 1L << 12,
+    Team = 1L << 10, EditTeam = 1L << 11, // Bit 12 reserved for the retired Capacity page.
     Attendance = 1L << 13, AttendanceExport = 1L << 14, Leave = 1L << 15, ApproveLeave = 1L << 16,
     Agenda = 1L << 17, StudioAgenda = 1L << 18, Meetings = 1L << 19, ManageMeetings = 1L << 20,
     Work = 1L << 21, Deliver = 1L << 22, Downloads = 1L << 23,

@@ -5,9 +5,8 @@ namespace StudioHub;
 
 internal static class BriefFolder
 {
-    internal static BriefAttachment Archive(string folderPath, long remainingBytes)
+    internal static IEnumerable<(string Path, string Name)> FolderFiles(ZipArchive archive, string root, string prefix = "")
     {
-        long storedLimit = remainingBytes;
         var options = new EnumerationOptions
         {
             RecurseSubdirectories = true,
@@ -15,19 +14,25 @@ internal static class BriefFolder
             AttributesToSkip = FileAttributes.ReparsePoint
         };
 
+        foreach (var path in Directory.EnumerateFileSystemEntries(root, "*", options))
+        {
+            var entry = prefix + Path.GetRelativePath(root, path).Replace('\\', '/');
+            if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
+                archive.CreateEntry(entry + "/");
+            else
+                yield return (path, entry);
+        }
+    }
+
+    internal static BriefAttachment Archive(string folderPath, long remainingBytes)
+    {
+        long storedLimit = remainingBytes;
         using var buffer = new MemoryStream();
         bool hasFiles = false;
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (string path in Directory.EnumerateFileSystemEntries(folderPath, "*", options))
+            foreach (var (path, name) in FolderFiles(archive, folderPath))
             {
-                string name = Path.GetRelativePath(folderPath, path).Replace('\\', '/');
-                if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
-                {
-                    archive.CreateEntry(name + "/");
-                    continue;
-                }
-
                 using var source = File.OpenRead(path);
                 if (source.Length > remainingBytes)
                     throw new ArgumentException("The folder exceeds the remaining space in the 10 MB attachment limit.");

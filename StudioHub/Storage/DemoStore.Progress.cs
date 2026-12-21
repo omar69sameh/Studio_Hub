@@ -139,6 +139,20 @@ internal sealed partial class DemoStore
     internal WorkDay ReadProgress(DemoAccount viewer, string person, DateOnly day)
     {
         if (!ProgressPeople(viewer).Any(p => p.PersonId == person)) throw new ArgumentException("No access to these records.");
+        return ReadWorkDay(person, day);
+    }
+
+    // One synchronous snapshot. Authorize again on each refresh or export.
+    internal Dictionary<DemoAccount, WorkDay[]> ReadProgressPeriod(DemoAccount viewer, DateOnly date, bool monthly)
+    {
+        var first = monthly ? new DateOnly(date.Year, date.Month, 1) : date;
+        int count = monthly ? DateTime.DaysInMonth(date.Year, date.Month) : 1;
+        return ProgressPeople(viewer).ToDictionary(member => member, member =>
+            Enumerable.Range(0, count).Select(i => ReadWorkDay(member.PersonId, first.AddDays(i))).ToArray());
+    }
+
+    private WorkDay ReadWorkDay(string person, DateOnly day)
+    {
         var path = WorkPath(person, day, null);
         if (!File.Exists(path)) return new(person, day);
         var record = JsonSerializer.Deserialize<WorkDay>(Unseal(path));

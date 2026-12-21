@@ -7,6 +7,12 @@ namespace StudioHub;
 
 public partial class MainWindow
 {
+    private static void PopulateDesignerChoices(ComboBox picker, Project? project, string? selected = null)
+    {
+        picker.ItemsSource = DemoStore.AssignedDesignNames(project).ToArray();
+        picker.SelectedItem = selected ?? project?.Lead;
+    }
+
     private void ShowProjectPeople(ContentControl host, Project project)
     {
         static string Initial(string name) => string.IsNullOrWhiteSpace(name) ? "–" :
@@ -89,6 +95,14 @@ public partial class MainWindow
             SaveReviewDecision(ReviewDecision.Approved);
     }
 
+    private void ShowOverviewBrief(Project project)
+    {
+        OverviewBrief.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) ? project.BriefSummary
+            : string.IsNullOrWhiteSpace(project.Brief) ? "See the original files for the brief." : project.Brief;
+        OriginalText.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) && project.BriefSummary != project.Brief
+            ? $"{project.BriefSummary}\n\n{project.Brief}".Trim() : project.Brief;
+    }
+
     private void LoadOverview(Project? project)
     {
         if (project == null) return;
@@ -103,8 +117,7 @@ public partial class MainWindow
         OverviewFiles.Visibility = VisibleWhen(latest != null && NextAction(project) != ProjectAction.ReviewFinal);
         OverviewStatus.Text = project.AgendaStage != null ? project.Status : project.FinalSubmissions?.LastOrDefault() is { } final
             ? $"Version {final.Version}   ·   {final.Status}" : project.Status;
-        OverviewBrief.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) ? project.BriefSummary
-            : string.IsNullOrWhiteSpace(project.Brief) ? "See the original files for the brief." : project.Brief;
+        ShowOverviewBrief(project);
         var contract = project.ContractId is Guid id ? store.Contracts.FirstOrDefault(item => item.Id == id) : null;
         var contractLabel = contract is null ? "" : contract.Archived ? $"\nContract    {contract.Name} (archived)" : $"\nContract    {contract.Name}";
         OverviewDeadline.Text = project.Due.HasValue ? $"Due {project.DueLabel}" : "No deadline";
@@ -119,8 +132,6 @@ public partial class MainWindow
         RecentUpdate.Text = project.Updates?.LastOrDefault()?.Title ?? "";
         RecentUpdate.Visibility = VisibleWhen(RecentUpdate.Text.Length > 0);
         CurrentSource.Text = CurrentSourceLabel(project);
-        OriginalText.Text = !string.IsNullOrWhiteSpace(project.BriefSummary) && project.BriefSummary != project.Brief
-            ? $"{project.BriefSummary}\n\n{project.Brief}".Trim() : project.Brief;
         OriginalFiles.ItemsSource = project.Attachments;
         OriginalFiles.SelectedIndex = CurrentSourceIndex(project);
         OriginalFiles.Visibility = SaveOriginalButton.Visibility = VisibleWhen(project.Attachments.Length > 0);

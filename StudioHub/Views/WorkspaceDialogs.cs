@@ -1,4 +1,6 @@
 using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -6,6 +8,81 @@ namespace StudioHub;
 
 internal static class WorkspaceDialogs
 {
+    private static ScrollViewer DialogScroll(Window owner)
+    {
+        ScrollViewer scroll = owner is DeveloperWindow ? new PageScrollViewer() : new ScrollViewer();
+        scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        return scroll;
+    }
+
+    internal static StackPanel Body(Window window)
+    {
+        var body = new StackPanel { Margin=new Thickness(22) };
+        window.Background = (Brush)window.FindResource("Paper");
+        var scroll = DialogScroll(window.Owner);
+        scroll.Content = body;
+        window.Content = scroll;
+        return body;
+    }
+
+    internal static void Text(Panel panel,string value,double size=14) =>
+        panel.Children.Add(new TextBlock {Text=value, FontSize=size,FontWeight=size>=15?FontWeights.SemiBold:FontWeights.Normal,
+            TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,9),Foreground=(Brush)Application.Current.FindResource("Ink")});
+
+    internal static BitmapSource DecodeScreenshot(byte[] bytes)
+    {
+        using var stream=new MemoryStream(bytes);
+        var bmp=new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption=BitmapCacheOption.OnLoad;
+        var frame=BitmapDecoder.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None).Frames[0];
+        if (frame.PixelWidth < 1 || frame.PixelHeight < 1 || (long)frame.PixelWidth * frame.PixelHeight > 65000000)
+            throw new ArgumentException("Choose a smaller screenshot.");
+        if (frame.PixelWidth >= frame.PixelHeight) bmp.DecodePixelWidth=Math.Min(1600,frame.PixelWidth);
+        else bmp.DecodePixelHeight=Math.Min(1600,frame.PixelHeight);
+        stream.Position=0;
+        bmp.StreamSource=stream;
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+    internal static byte[] EncodeScreenshot(BitmapSource source)
+    {
+        var scale=Math.Min(1,1600d/Math.Max(source.PixelWidth,source.PixelHeight));
+        var jpeg=new JpegBitmapEncoder {QualityLevel=86};
+        jpeg.Frames.Add(BitmapFrame.Create(scale<1?new TransformedBitmap(source,new ScaleTransform(scale,scale)):source));
+        using var output=new MemoryStream();
+        jpeg.Save(output);
+        return output.ToArray();
+    }
+
+    internal static void ConnectProfile(Window owner, FrameworkElement panel, Button trigger, Action refresh)
+    {
+        owner.PreviewMouseDown += (_, _) =>
+        {
+            if (panel.IsVisible && !panel.IsMouseOver && !trigger.IsMouseOver)
+                panel.Visibility = Visibility.Collapsed;
+        };
+        owner.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape || !panel.IsVisible) return;
+            panel.Visibility = Visibility.Collapsed;
+            trigger.Focus();
+            e.Handled = true;
+        };
+        trigger.Click += (_, _) =>
+        {
+            if (panel.IsVisible)
+            {
+                panel.Visibility = Visibility.Collapsed;
+                return;
+            }
+            refresh();
+            panel.Visibility = Visibility.Visible;
+            panel.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+        };
+    }
+
     internal static Window DialogWindow(Window owner, string title, double width, double height) =>
         new() { Title = title, Owner = owner, Width = width, Height = height, Background = (System.Windows.Media.Brush)owner.FindResource("Paper"), MinWidth = Math.Min(width, 450),
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontSize = 14, FontFamily = owner.FontFamily };
@@ -14,9 +91,8 @@ internal static class WorkspaceDialogs
     {
         var window = DialogWindow(owner, title, 540, 630);
         var panel = new StackPanel();
-        ScrollViewer body = owner is DeveloperWindow ? new PageScrollViewer() : new ScrollViewer();
+        var body = DialogScroll(owner);
         body.Content = new Border { Style = (Style)owner.FindResource("Card"), Margin = new Thickness(16,16,16,8), Child = panel };
-        body.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         panel.Children.Add(new TextBlock { Text = title, Style = (Style)owner.FindResource("SectionTitle") });
         var save = configure(panel);
         var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };

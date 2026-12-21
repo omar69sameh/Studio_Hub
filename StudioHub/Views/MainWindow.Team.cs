@@ -67,7 +67,7 @@ public partial class MainWindow
 
     private void LoadTeamLeave(TeamProfile? person)
     {
-        TeamLeavePanel.Visibility = VisibleWhen(person is not null);
+        TeamLeavePanel.Visibility = VisibleWhen(person is not null && account.Can(P.ApproveLeave));
         TeamLeaveBox.ItemsSource = (person?.Leave ?? []).OrderByDescending(item => item.From).ToArray();
         TeamLeaveBox.SelectedIndex = -1;
         ShowTeamLeave(null);

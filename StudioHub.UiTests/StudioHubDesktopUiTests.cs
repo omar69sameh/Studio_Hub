@@ -6,6 +6,34 @@ namespace StudioHub.UiTests;
 
 public class StudioHubDesktopUiTests
 {
+    [Theory]
+    [InlineData(true, true, true, "TeamNav", "GateExportAttendanceWorkbook13")]
+    [InlineData(false, true, true, "AccountingNav", "GateExportAttendanceWorkbook16")]
+    [InlineData(false, false, true, "HomeNav", "AttendanceExportNav")]
+    [InlineData(true, true, false, "TeamNav", null)]
+    public void AttendanceExportHasOneDestination(bool team, bool finance, bool export, string page, string? expected)
+    {
+        using var session = new StudioHubAppSession(true, path =>
+        {
+            var permissions = (team ? Permission.Team : Permission.None)
+                | (finance ? Permission.Finance : Permission.None)
+                | (export ? Permission.AttendanceExport : Permission.None);
+            var member = TestAccounts.Find("admin@studiohub.example") with { CustomPermissions = permissions };
+            var access = new TeamAccess([DemoStore.CreateCredential(member, TestAccounts.Password)], []);
+            System.IO.File.WriteAllText(path+".accounts.json",System.Text.Json.JsonSerializer.Serialize(access));
+        });
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Briefcase");
+        void Check(string nav, string? id)
+        {
+            main.FindFirstDescendant(cf=>cf.ByAutomationId(nav))!.AsRadioButton().IsChecked=true;
+            foreach (var button in new[]{"GateExportAttendanceWorkbook13","GateExportAttendanceWorkbook16","AttendanceExportNav"})
+                Assert.Equal(id == button,main.FindFirstDescendant(cf=>cf.ByAutomationId(button)) is {IsOffscreen:false});
+        }
+        Check(page,expected);
+        if (team && finance) Check("AccountingNav",null);
+    }
+
     [Fact]
     public void AdminProgressOpensFromTeamAndReportsWithoutEnrollment()
     {
@@ -17,6 +45,8 @@ public class StudioHubDesktopUiTests
             main.FindFirstDescendant(cf=>cf.ByAutomationId(page+"Nav"))!.AsRadioButton().IsChecked=true;
             var button = Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId(page+"Progress")),TimeSpan.FromSeconds(5)).Result!;
             Assert.False(button.IsOffscreen);
+            Assert.Single(main.FindAllDescendants(cf=>cf.ByName("Daily progress")),
+                b=>b.ControlType == FlaUI.Core.Definitions.ControlType.Button && !b.IsOffscreen);
             button.AsButton().Invoke();
             var report = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
             Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName(page=="Team" ? "No screenshots shared for this day." : "Daily breakdown")));
@@ -860,6 +890,30 @@ public class StudioHubDesktopUiTests
         Assert.NotNull(designerNav);
         Assert.False(designerNav!.Properties.IsOffscreen.ValueOrDefault);
         Assert.True(intakeNav is null || intakeNav.Properties.IsOffscreen.ValueOrDefault);
+    }
+
+    [Fact]
+    public void AdminIntake_CanAssignAndJumpStraightToRevision()
+    {
+        using var session = new StudioHubAppSession();
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Briefcase");
+        AutomationElement Find(string id) => main.FindFirstDescendant(cf => cf.ByAutomationId(id))!;
+        Find("HomeNew").AsButton().Invoke();
+        Find("IntakeNotesPanel").Patterns.ExpandCollapse.Pattern.Expand();
+        Find("ProjectTitle").AsTextBox().Text = "Manual name";
+        Find("BriefText").AsTextBox().Text = "Project: Automatic name\nAgency: BigBuzz\nRegion: Egypt\nDeadline: 2028-05-15";
+        Assert.True(Retry.WhileFalse(() => Find("QuickSuggestion")?.IsOffscreen == false, TimeSpan.FromSeconds(6)).Success);
+        Assert.Equal("Manual name", Find("ProjectTitle").AsTextBox().Text);
+        Assert.Equal("BigBuzz", Find("ClientName").AsComboBox().SelectedItem!.Name);
+        Assert.Equal("Egypt", Find("RegionBox").AsComboBox().SelectedItem!.Name);
+        Find("QuickLead").AsComboBox().Select(0);
+        Find("QuickSuggestion").AsButton().Invoke();
+        Find("CreateAssign").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Find("AssignmentBrief")?.IsOffscreen == false, TimeSpan.FromSeconds(6)).Success);
+        Find("AssignmentBrief").AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(() => Find("ProposeBriefChangeExpander")?.Patterns.ExpandCollapse.Pattern.ExpandCollapseState.Value.ToString() == "Expanded",
+            TimeSpan.FromSeconds(6)).Success);
     }
 
     [Fact]
