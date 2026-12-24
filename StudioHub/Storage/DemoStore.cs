@@ -287,7 +287,7 @@ internal sealed partial class DemoStore : IDisposable
         {
             BriefSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(),
             SuggestedDeadline = suggestedDeadline,
-            BriefSummaryPending = project.BriefSummaryPending && analysis is null,
+            BriefSummaryPending = project.BriefSummaryPending && (analysis == null || analysis.InferenceInterrupted),
             BriefSummaryProvisional = false,
             Analysis = analysis?.KeepConfirmedDates(project.Analysis) ?? project.Analysis
         };
@@ -314,7 +314,15 @@ internal sealed partial class DemoStore : IDisposable
         if (!publishSummary || !AllAccounts.Any(item => item.PersonId == sessionId && CanResumeSummary(project, item)))
             RequireSession(P.Brief);
         if (publishSummary && !project.BriefSummaryPending) return;
-        bool usable = draft.Analysis.Status != "Brief analysis unavailable";
+        bool usable = draft.Analysis.HasEvidence;
+        bool retry = draft.Analysis.InferenceInterrupted && project.LatestConfirmedBriefVersion is not { Version: > 1 };
+        // Retain a retryable job without replacing a successful report with an outage.
+        if (!usable && project.Analysis is { HasEvidence: true })
+        {
+            if (!retry && project.BriefSummaryPending)
+                Replace(project with { BriefSummaryPending = false });
+            return;
+        }
         bool fill = (publishSummary || project.BriefIsShared) && project.LatestConfirmedBriefVersion is not { Version: > 1 }
             && (string.IsNullOrWhiteSpace(project.BriefSummary) || project.BriefSummaryProvisional)
             && usable && !string.IsNullOrWhiteSpace(draft.Text);
@@ -322,9 +330,9 @@ internal sealed partial class DemoStore : IDisposable
         {
             Analysis = usable || project.Analysis is null ? draft.Analysis.KeepConfirmedDates(project.Analysis) : project.Analysis,
             BriefSummary = fill ? draft.Text : project.BriefSummary,
-            BriefSummaryProvisional = !fill && project.BriefSummaryProvisional,
+            BriefSummaryProvisional = fill ? retry : project.BriefSummaryProvisional,
             SuggestedDeadline = usable ? draft.SuggestedDeadline : project.SuggestedDeadline,
-            BriefSummaryPending = false
+            BriefSummaryPending = retry
         });
     }
 
@@ -543,7 +551,8 @@ internal sealed partial class DemoStore : IDisposable
             (notice.CheckpointId != null || notice.ClientFeedbackId != null || notice.Kind == ProjectNoticeKind.CheckupReviewed))
             return false;
         if (notice.Kind == ProjectNoticeKind.FeesReady)
-            return account.Can(P.Finance) && project.DeliveredOn is not null;
+            return account.Role == DemoRole.Accountant && account.Can(P.Finance) && project.DeliveredOn is not null &&
+                !(project.CompletedByAdmin && notice.Version is null);
         if (notice.MeetingId is Guid meetingId)
             return notice.RecipientPersonId == account.PersonId
                 && project.Meetings?.Any(meeting => meeting.Id == meetingId && CanOpenMeeting(meeting, account)) == true;

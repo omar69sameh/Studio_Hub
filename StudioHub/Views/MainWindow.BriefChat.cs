@@ -39,6 +39,7 @@ public partial class MainWindow
         bool available = project is not null && CanChat(project);
         ChatPanel.Visibility = VisibleWhen(available);
         ChatMessages.ItemsSource = available && project is not null ? GetBriefChat(project.Id) : null;
+        if (!CreativeChat) RefreshStarters();
     }
 
     private ObservableCollection<BriefChatMessage> GetBriefChat(string projectId)
@@ -49,6 +50,32 @@ public partial class MainWindow
             briefChats.Add(projectId, messages);
         }
         return messages;
+    }
+
+    private void ChatDraftChanged(object sender, TextChangedEventArgs e) => RefreshStarters();
+
+    private void RefreshStarters()
+    {
+        if (ChatStarters != null && BriefChatQuestion != null)
+            ChatStarters.Visibility = VisibleWhen(BriefChatQuestion.Text.Length == 0 && !BriefChatMessages.HasItems);
+    }
+
+    private void FocusBriefChat(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource != DesignerBriefChatPanel) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (BriefChatQuestion.IsVisible) BriefChatQuestion.Focus();
+        }));
+    }
+
+    private async void AskStarter(object sender, RoutedEventArgs e)
+    {
+        if (CreativeChat || sender is not Button { Content: string prompt } ||
+            briefChatRequest != null || BriefChatQuestion.Text.Length != 0) return;
+        BriefChatQuestion.Text = prompt;
+        BriefChatQuestion.Focus();
+        await AskBriefAsync();
     }
 
     private async void AskBriefQuestion(object sender, RoutedEventArgs e) => await AskBriefAsync();
@@ -114,6 +141,7 @@ public partial class MainWindow
             {
                 briefChatRequest = null;
                 ChatAskButton.IsEnabled = true;
+                if (!CreativeChat) RefreshStarters();
             }
         }
 
@@ -192,13 +220,18 @@ public partial class MainWindow
     private void ShowChatImages()
     {
         var images = briefChatProjectId is string id ? chatImages.GetValueOrDefault(id) : null;
+        if (!CreativeChat) ChatAttachments.Visibility = VisibleWhen(images is { Length: > 0 });
         ChatImageStatus.Text = images is { Length: > 0 } ? string.Join(" · ", images.Select(image => image.Name))
             : "Optional · up to 3 reference images";
     }
 
     private void CopyChatReply(object sender, RoutedEventArgs e)
     {
-        if (briefChatProjectId is string id && GetBriefChat(id).LastOrDefault(message => message.Role == "Brief assistant") is { } reply)
+        if (briefChatProjectId is not string id) return;
+        var chat = GetBriefChat(id);
+        var reply = sender is Button { DataContext: BriefChatMessage selected } && chat.Contains(selected)
+            ? selected : chat.LastOrDefault(message => message.Role == "Brief assistant");
+        if (reply != null)
         {
             try { Clipboard.SetText(reply.Text); ChatStatus.Text = "Reply copied."; }
             catch (System.Runtime.InteropServices.COMException) { ChatStatus.Text = "The clipboard is busy."; }

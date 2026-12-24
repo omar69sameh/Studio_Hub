@@ -189,7 +189,8 @@ public partial class MainWindow
     {
         if (ItemsControl.ContainerFromElement(AccountingGrid, e.OriginalSource as DependencyObject) is DataGridRow)
         {
-            FeeBox.Focus();
+            if (BillingTabs.IsVisible && !FeeBox.IsReadOnly) FeeBox.Focus();
+            else FinanceRecordsButton.Focus();
             AccountingEditor.BringIntoView();
         }
     }

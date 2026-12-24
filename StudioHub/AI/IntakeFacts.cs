@@ -85,6 +85,17 @@ internal sealed record IntakeFacts(string Title, string? Agency, string? Region,
         return new(title[..Math.Min(150,title.Length)], agency, region, string.Join("\n", facts), date.Ambiguous ? null : date.Date);
     }
 
+    // Text extraction cannot verify changed linework, scans or embedded drawings.
+    internal static bool NeedsVisualReview(IEnumerable<BriefAttachment> files) =>
+        files.Any(file => Path.GetExtension(file.Name).ToLowerInvariant() is not (".txt" or ".csv" or ".md"));
+
+    internal static string[] AdditionalFields(string current, string revised)
+    {
+        var old = Fields(current);
+        return Fields(revised).Where(pair => !old.ContainsKey(pair.Key))
+            .Select(pair => $"{pair.Key}: {pair.Value} (no clear previous value)").ToArray();
+    }
+
     internal sealed record Change(string Field, string Before, string After);
     internal static Change[] Compare(string current, string revised)
     {

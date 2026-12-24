@@ -81,6 +81,8 @@ ollama pull qwen3.5:4b
 
 Keep Ollama running locally. Review generated summaries and suggested dates against the original brief.
 
+[Offline AI acceptance tests and comparison plan](evaluation/Offline-AI.md) covers the single-model pilot and workstation performance checks.
+
 ## Data and deployment
 
 The desktop build stores data under `%LOCALAPPDATA%\StudioHubDemo` by default. Project data, supporting files, settings and activity history belong to the same workspace. Keep these files and backups private and outside version control.

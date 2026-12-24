@@ -273,6 +273,21 @@ internal sealed partial class DemoStore
             sb.AppendLine($"Source: {current.CitedSource}");
         sb.AppendLine();
 
+        if (!string.IsNullOrWhiteSpace(current.ChangeSummary)) sb.AppendLine(current.ChangeSummary);
+        if (!string.IsNullOrWhiteSpace(current.AffectedOutputs)) sb.AppendLine($"Recheck · {current.AffectedOutputs}");
+        if (current.ImpactedDeadline is DateOnly due) sb.AppendLine($"Deadline · {due:d MMM yyyy}");
+        var oldFiles = previous.Attachments ?? [];
+        var newFiles = current.Attachments ?? [];
+        foreach (var file in newFiles)
+        {
+            var old = oldFiles.FirstOrDefault(f => f.Name.Equals(file.Name, StringComparison.OrdinalIgnoreCase));
+            if (old == null) sb.AppendLine($"+ File · {file.Name}");
+            else if (!old.Content.AsSpan().SequenceEqual(file.Content)) sb.AppendLine($"Updated file · {file.Name}");
+        }
+        foreach (var file in oldFiles.Where(f => !newFiles.Any(n => n.Name.Equals(f.Name, StringComparison.OrdinalIgnoreCase)) &&
+                     (current.Status != BriefVersionStatus.Proposed || f.Name == current.ReplacesFile)))
+            sb.AppendLine($"− File · {file.Name}");
+
         foreach (var line in prevLines.Where(l => !currSet.Contains(l)))
             sb.AppendLine($"- {line}");
         foreach (var line in currLines.Where(l => !prevSet.Contains(l)))

@@ -21,6 +21,37 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <DataTemplate x:Key="DesignerChatTurn">
+            <Border x:Name="Bubble" Background="White" CornerRadius="16,16,16,4" Padding="15,11"
+                    HorizontalAlignment="Left" Margin="0,0,34,10" MaxWidth="760">
+                <StackPanel>
+                    <TextBlock x:Name="Speaker" Text="Briefcase" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource Accent}" Margin="0,0,0,4"/>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FlowDirection="{Binding Direction}" LineHeight="22"/>
+                    <ItemsControl ItemsSource="{Binding Sources}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Click="OpenChatSource" Style="{StaticResource Mint}" Margin="0,7,0,0" Padding="12,6" HorizontalAlignment="Left"
+                                        AutomationProperties.Name="{Binding Label, StringFormat='Open source {0}'}">
+                                    <TextBlock Text="{Binding Label, StringFormat='↗  {0}'}" TextWrapping="Wrap"/>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button x:Name="Copy" Content="Copy reply" HorizontalAlignment="Left" Margin="-6,4,0,-4"
+                            Click="CopyChatReply" Style="{StaticResource Quiet}" FontSize="13" MinHeight="26" Padding="6,3"/>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Role}" Value="You">
+                    <Setter TargetName="Speaker" Property="Text" Value="You"/>
+                    <Setter TargetName="Copy" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Bubble" Property="Background" Value="{StaticResource LinkMint}"/>
+                    <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
+                    <Setter TargetName="Bubble" Property="CornerRadius" Value="16,16,4,16"/>
+                    <Setter TargetName="Bubble" Property="Margin" Value="34,0,6,10"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
         <DataTemplate x:Key="ChatMessageTemplate">
             <Border Background="{StaticResource Paper}" CornerRadius="6" Padding="11" Margin="0,0,6,7">
                 <StackPanel>
@@ -677,7 +708,7 @@
                                 </HeaderedContentControl>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button Content="Brief &amp; files" Click="JumpDetail" Tag="{Binding ElementName=DesignerCurrent}" Background="{StaticResource LinkPeach}" Margin="0,0,8,6"/>
-                                        <Button Content="Activity" Click="JumpDetail" Tag="{Binding ElementName=DesignerUpdatesPanel}" Background="{StaticResource LinkSky}" Margin="0,0,8,6" Visibility="{Binding Visibility, ElementName=DesignerUpdatesPanel}"/>
+                                        <Button Content="Updates" Click="JumpDetail" Tag="{Binding ElementName=DesignerUpdatesPanel}" Background="{StaticResource LinkSky}" Margin="0,0,8,6" Visibility="{Binding Visibility, ElementName=DesignerUpdatesPanel}"/>
                                     </WrapPanel>
                                 <Border Style="{StaticResource Card}" >
                                                                     <StackPanel>
@@ -697,7 +728,10 @@
                                                                             <ProgressBar x:Name="DesignerSummaryProgress" Height="3" Margin="0,0,0,8"
                                                                                          Visibility="Collapsed" IsIndeterminate="True"/>
                                                                             <StackPanel x:Name="DesignerSummaryPanel" Visibility="Collapsed" Margin="0,0,0,13">
-                                                                                <TextBlock Text="Brief summary" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                                                                <DockPanel Margin="0,0,0,6">
+                                                                                    <Button DockPanel.Dock="Right" x:Name="SummaryMode" Style="{StaticResource Mint}" Click="ToggleSummaryMode" Visibility="Collapsed"/>
+                                                                                    <TextBlock Text="Brief summary" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                                </DockPanel>
                                                                                 <TextBox x:Name="DesignerSummary" MaxHeight="320" FontSize="16" IsReadOnly="True"
                                                                                          TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                                                                             </StackPanel>
@@ -729,28 +763,114 @@
                                                 <Button Content="Save creative _package…" Click="SaveDesignerCreativePackage" HorizontalAlignment="Left"/>
                                             </StackPanel>
                                         </Border>
-                                        <Expander x:Name="DesignerBriefChatPanel" Header="Ask about the brief" Visibility="Collapsed" Margin="0,0,0,13">
-                                            <StackPanel Margin="0,10,0,0">
-                                                <ScrollViewer x:Name="BriefChatScroll" MaxHeight="220" VerticalScrollBarVisibility="Auto"
-                                                              HorizontalScrollBarVisibility="Disabled">
-                                                    <ItemsControl x:Name="BriefChatMessages" ItemTemplate="{StaticResource ChatMessageTemplate}"/>
+                                        <Expander x:Name="DesignerBriefChatPanel" Header="Ask AI" Visibility="Collapsed" Margin="0,4,0,16"
+                                              Expanded="FocusBriefChat" AutomationProperties.Name="Ask about the brief">
+                                        <Expander.Template>
+                                            <ControlTemplate TargetType="Expander">
+                                                <Border CornerRadius="23" Background="#F0F8F5" BorderBrush="#D7EAE3" BorderThickness="1">
+                                                    <StackPanel>
+                                                        <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                                                      AutomationProperties.Name="Ask about the brief" HorizontalContentAlignment="Stretch">
+                                                            <ToggleButton.Template>
+                                                                <ControlTemplate TargetType="ToggleButton">
+                                                                    <Border x:Name="Head" Background="Transparent" CornerRadius="22" Padding="18,15" BorderThickness="1">
+                                                                        <DockPanel LastChildFill="True">
+                                                                            <Grid DockPanel.Dock="Right" Height="30" Width="30" Margin="10,0,0,0">
+                                                                                <Ellipse Fill="White"/>
+                                                                                <Path x:Name="Chevron" Data="M0,0 L5,5 10,0" Stroke="{StaticResource Ink}" StrokeThickness="1.7"
+                                                                                      StrokeLineJoin="Round" VerticalAlignment="Center" HorizontalAlignment="Center" RenderTransformOrigin=".5,.5"/>
+                                                                            </Grid>
+                                                                            <Viewbox Width="51" Height="48" Margin="0,0,13,0">
+                                                                                <Canvas Width="54" Height="50">
+                                                                                    <Path Fill="{StaticResource Accent}" Data="M24 3 C30 3 29 12 35 10 C44 7 47 15 41 21 C38 25 49 25 47 32 C45 39 37 33 35 39 C33 49 26 49 22 42 C19 37 13 47 8 41 C3 36 12 31 5 28 C-2 25 0 17 8 17 C14 17 7 8 14 6 C18 5 20 11 24 3Z"/>
+                                                                                    <Path Fill="White" Data="M16 21 a1.7,3 0 1 0 3.4,0 a1.7,3 0 1 0 -3.4,0 M28 21 a1.7,3 0 1 0 3.4,0 a1.7,3 0 1 0 -3.4,0"/>
+                                                                                    <Path Stroke="White" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M18,28 Q24,35 30,28"/>
+                                                                                    <Path Fill="#FFAC52" Data="M46 0 Q47 7 54 8 Q47 9 46 16 Q45 9 38 8 Q45 7 46 0"/>
+                                                                                </Canvas>
+                                                                            </Viewbox>
+                                                                            <StackPanel VerticalAlignment="Center">
+                                                                                <TextBlock Text="Ask AI" FontSize="19" FontWeight="Bold" Foreground="{StaticResource Ink}"/>
+                                                                                <TextBlock Text="What would you like to know about this brief?" Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
+                                                                            </StackPanel>
+                                                                        </DockPanel>
+                                                                    </Border>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsChecked" Value="True">
+                                                                            <Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="180"/></Setter.Value></Setter>
+                                                                        </Trigger>
+                                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Head" Property="Background" Value="#0B007265"/></Trigger>
+                                                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Head" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </ToggleButton.Template>
+                                                        </ToggleButton>
+                                                        <ContentPresenter x:Name="Body" Visibility="Collapsed" Margin="18,0,18,17"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Expander.Template>
+                                        <StackPanel>
+                                            <WrapPanel x:Name="ChatStarters">
+                                            <Button Content="What do I need to deliver?" Background="{StaticResource LinkLilac}" Click="AskStarter" Margin="0,0,7,10" Padding="13,6" BorderThickness="0"/>
+                                                <Button Content="What are the dimensions?" Background="{StaticResource LinkPeach}" Click="AskStarter" Margin="0,0,7,10" Padding="13,6" BorderThickness="0"/>
+                                                <Button Content="What changed?" Style="{StaticResource Mint}" Click="AskStarter" Margin="0,0,0,10" Padding="13,6"/>
+                                            </WrapPanel>
+                                            <ScrollViewer x:Name="BriefChatScroll" MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                <ItemsControl x:Name="BriefChatMessages" ItemTemplate="{StaticResource DesignerChatTurn}"/>
                                             </ScrollViewer>
-                                                <Label Content="_Question about this brief" Target="{Binding ElementName=BriefChatQuestion}"/>
+                                            <DockPanel x:Name="ChatAttachments" Visibility="Collapsed" Margin="0,0,0,6">
+                                                <Button DockPanel.Dock="Right" Content="Clear images" Style="{StaticResource Quiet}" Click="ClearChatImages"/>
+                                                <TextBlock x:Name="BriefChatImageStatus" Style="{StaticResource MutedText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <Border Background="White" CornerRadius="23" Padding="6" BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
                                                 <DockPanel>
-                                                    <Button DockPanel.Dock="Right" x:Name="AskBriefButton" Content="_Ask" Click="AskBriefQuestion"
-                                                            Style="{StaticResource Primary}" MinWidth="75" Margin="8,0,0,0"/>
-                                                    <TextBox x:Name="BriefChatQuestion" MaxLength="700" PreviewKeyDown="BriefChatKeyDown"/>
+                                                    <Button DockPanel.Dock="Right" x:Name="AskBriefButton" Content="_Ask  ↗" Click="AskBriefQuestion" VerticalAlignment="Bottom"
+                                                            Style="{StaticResource Primary}" Margin="6,0,0,0" ToolTip="Send your question (Enter)"/>
+                                                    <Button Click="AttachChatImages" Style="{StaticResource Quiet}" Padding="9" VerticalAlignment="Bottom"
+                                                            ToolTip="Attach up to 3 reference images" AutomationProperties.Name="Attach images">
+                                                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                              Data="M17 10 L9 18 A5 5 0 0 1 2 11 L11 2 A3.5 3.5 0 0 1 16 7 L7.5 15.5 A1.8 1.8 0 0 1 5 13 L12 6"/>
+                                                    </Button>
+                                                    <Grid VerticalAlignment="Center">
+                                                        <TextBox x:Name="BriefChatQuestion" TextChanged="ChatDraftChanged" MaxLength="700" PreviewKeyDown="BriefChatKeyDown" Background="Transparent"
+                                                                 AutomationProperties.Name="Question about this brief" BorderThickness="0" Padding="6,7" MinHeight="0"
+                                                                 TextWrapping="Wrap" MaxHeight="100" VerticalScrollBarVisibility="Auto"/>
+                                                        <TextBlock Margin="7,0" Text="Ask about this project…" IsHitTestVisible="False" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding ElementName=BriefChatQuestion, Path=Text}" Value="">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Grid>
                                                 </DockPanel>
-                                                <WrapPanel Margin="0,8,0,0">
-                                                    <Button Content="Attach _images…" Click="AttachChatImages" Margin="0,0,8,0"/>
-                                                    <Button Content="Clear images" Click="ClearChatImages" Margin="0,0,8,0"/>
-                                                    <Button Content="Copy last reply" Click="CopyChatReply"/>
-                                                </WrapPanel>
-                                                <TextBlock x:Name="BriefChatImageStatus" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
-                                                <TextBlock x:Name="BriefChatStatus" Style="{StaticResource MutedText}" Margin="0,7,0,0"
-                                                           AutomationProperties.LiveSetting="Polite"/>
-                                            </StackPanel>
-                                        </Expander>
+                                            </Border>
+                                            <TextBlock x:Name="BriefChatStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                        <Setter Property="Margin" Value="8,8,8,0"/>
+                                                        <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Expander>
                                         <TextBlock x:Name="DesignerMissing" Style="{StaticResource MutedText}" Margin="0,0,0,13"/>
                                         <TextBlock x:Name="DesignerTeam" Style="{StaticResource MutedText}" Margin="0,0,0,13"/>
                                 </StackPanel>
@@ -816,6 +936,8 @@
                                             </WrapPanel>
                                             <ListBox x:Name="FinalDraftFiles" DisplayMemberPath="Name" MaxHeight="120"
                                                      SelectionChanged="FinalDraftFileChanged" Visibility="Collapsed"/>
+                                            <TextBlock x:Name="FinalPreflight" Visibility="Collapsed" TextWrapping="Wrap"
+                                                       Style="{StaticResource MutedText}" Margin="0,8,0,2" AutomationProperties.LiveSetting="Polite"/>
                                             <TextBlock Text="10 MB per submission" Style="{StaticResource MutedText}" Margin="0,5,0,10"/>
                                         </StackPanel>
                                     </StackPanel>
@@ -857,7 +979,7 @@
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button Content="Brief &amp; files" Click="JumpDetail" Tag="{Binding ElementName=DirectionBrief}" Background="{StaticResource LinkPeach}" Margin="0,0,8,6"/>
                                         <Button Content="Direction versions" Click="JumpDetail" Tag="{Binding ElementName=VersionHeading}" Background="{StaticResource LinkLilac}" Margin="0,0,8,6"/>
-                                        <Button Content="Activity" Click="JumpDetail" Tag="{Binding ElementName=CreativeUpdatesPanel}" Background="{StaticResource LinkSky}" Margin="0,0,8,6" Visibility="{Binding Visibility, ElementName=CreativeUpdatesPanel}"/>
+                                        <Button Content="Updates" Click="JumpDetail" Tag="{Binding ElementName=CreativeUpdatesPanel}" Background="{StaticResource LinkSky}" Margin="0,0,8,6" Visibility="{Binding Visibility, ElementName=CreativeUpdatesPanel}"/>
                                     </WrapPanel>
                                 <Border Style="{StaticResource Card}" >
                                                                     <StackPanel>
@@ -1133,7 +1255,7 @@
                                                 </StackPanel></Border>
                                                 <Border Style="{StaticResource Card}" Margin="0" Grid.Column="2"><StackPanel>
                                                     <DockPanel Margin="0,0,0,10">
-                                                        <TextBlock Text="Latest activity" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Latest updates" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
                                                     </DockPanel>
                                                     <TextBlock x:Name="RecentUpdate" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
                                                     <TextBlock x:Name="LatestSubmission" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
@@ -1231,9 +1353,11 @@
                                                             </DockPanel>
                                                             <TextBlock x:Name="ChangePreview" TextWrapping="Wrap" Margin="0,6" Visibility="Collapsed"/>
                                                             <Button x:Name="ApplyChanges" Click="UseChanges" Content="Apply to summary" Style="{StaticResource Mint}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                                                            <CheckBox x:Name="RevisionReviewed" Visibility="Collapsed" Margin="0,6"
+                                                                      Content="I checked the revised files against the current brief."/>
                                                             <TextBlock x:Name="RevisionExcerpt" TextWrapping="Wrap"/>
                                                             <Label Content="Replace a file or add new files"/>
-                                                            <ComboBox x:Name="ReplaceSource" Margin="0,0,0,8"/>
+                                                            <ComboBox x:Name="ReplaceSource" Margin="0,0,0,8" SelectionChanged="RevisionSourceChanged"/>
                                                             <Label Content="What _changed? (required without a file)" Target="{Binding ElementName=BriefChangeSummaryBox}"/>
                                                             <TextBox x:Name="BriefChangeSummaryBox" MaxLength="200" Margin="0,0,0,8" TextChanged="UpdateRevisionSummary"/>
                                                             <Label Content="_Revised brief summary" Target="{Binding ElementName=BriefRevisedSummaryBox}"/>
@@ -1367,7 +1491,7 @@
                                             </Expander>
                                         </StackPanel>
                                     </TabItem>
-                                    <TabItem Background="{StaticResource LinkSky}" AutomationProperties.AutomationId="ActivityGroup" Header="Activity">
+                                    <TabItem Background="{StaticResource LinkSky}" AutomationProperties.AutomationId="ActivityGroup" Header="Updates">
                                         <StackPanel Margin="0,10,0,0">
                                             <Expander IsExpanded="True" Style="{StaticResource ProjectSection}" Tag="{StaticResource LinkMint}" x:Name="AdminUpdatesPanel" Header="_Updates">
                                                 <StackPanel Margin="0,8,0,0">

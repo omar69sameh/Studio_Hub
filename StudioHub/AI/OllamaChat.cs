@@ -10,8 +10,12 @@ internal sealed class OllamaIncompleteException(string message) : InvalidOperati
 
 internal static class OllamaChat
 {
+    // Changing context between batches forces Ollama to reload the same model.
+    private const int ContextSize = 16384;
     private const string Model = "qwen3.5:4b";
-    private static int warmupStarted;
+    private static long lastLoad;
+    // A single inference at a time avoids parallel context allocations on a design PC.
+    private static readonly SemaphoreSlim Inference = new(1, 1);
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HttpClient Client = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
     {
@@ -22,33 +26,43 @@ internal static class OllamaChat
     /// <summary>
     /// Pre-loads the model into Ollama memory in the background so the first brief summary or chat is faster.
     /// </summary>
-    internal static void WarmupInBackground()
-    {
-        if (Interlocked.Exchange(ref warmupStarted, 1) != 0)
-            return;
+    internal static void WarmupInBackground() => _ = Task.Run(PreloadAsync);
 
-        _ = Task.Run(async () =>
+    // One best-effort local load. Intake can retry after expiry or a failed startup.
+    internal static async Task PreloadAsync()
+    {
+        if (!Inference.Wait(0)) return;
+        try
         {
-            try
-            {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await Client.PostAsJsonAsync("api/generate", new { model = Model, keep_alive = "30s", options = new { num_ctx = 8192 } }, cts.Token)
-                    .ConfigureAwait(false);
-            }
-            catch
-            {
-                // Ollama is optional; ignore warmup failures if the service or model is unavailable.
-            }
-        });
+            if (lastLoad != 0 && Environment.TickCount64 - lastLoad < 25_000) return;
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            using var response = await Client.PostAsJsonAsync("api/generate",
+                new { model = Model, keep_alive = "30s", options = new { num_ctx = ContextSize } }, cts.Token)
+                .ConfigureAwait(false);
+            if (response.IsSuccessStatusCode) lastLoad = Environment.TickCount64;
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            // User-initiated analysis reports connectivity errors and can retry.
+        }
+        finally { Inference.Release(); }
     }
 
     internal static async Task<string> RequestAsync(JsonElement schema, string instructions, string text, byte[][]? pictures,
-        int maxTokens, CancellationToken cancellationToken, bool compactPages = false)
+        int maxTokens, CancellationToken cancellationToken)
     {
-        int contextSize = pictures is { Length: > 0 } || text.Length > 10_000 ? 16384 : 8192;
-        // Reserve space for output and visual tokens. Large scans and multilingual prompts retain the larger context.
-        if (compactPages && pictures is { Length: > 0 and <= 3 } && text.Length <= 6000 && text.Count(c => c > 127) < 250)
-            contextSize = 8192;
+        await Inference.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RunLocalAsync(schema, instructions, text, pictures, maxTokens, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally { Inference.Release(); }
+    }
+
+    private static async Task<string> RunLocalAsync(JsonElement schema, string instructions, string text, byte[][]? pictures,
+        int maxTokens, CancellationToken cancellationToken)
+    {
         var request = new
         {
             model = Model,
@@ -56,7 +70,7 @@ internal static class OllamaChat
             stream = false,
             think = false,
             format = schema,
-            options = new { temperature = 0, num_ctx = contextSize, num_predict = maxTokens },
+            options = new { temperature = 0, num_ctx = ContextSize, num_predict = maxTokens },
             messages = new[] { new RequestMessage("system", instructions), new RequestMessage("user", text, pictures) }
         };
         using var response = await Client.PostAsJsonAsync("api/chat", request, cancellationToken).ConfigureAwait(false);
@@ -68,6 +82,7 @@ internal static class OllamaChat
         var reply = await response.Content.ReadFromJsonAsync<ChatResponse>(JsonOptions, cancellationToken).ConfigureAwait(false);
         if (reply?.Done != true || reply.DoneReason == "length" || string.IsNullOrWhiteSpace(reply.Message?.Content))
             throw new OllamaIncompleteException("Ollama returned an incomplete result.");
+        lastLoad = Environment.TickCount64;
         return reply.Message.Content;
     }
 

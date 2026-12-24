@@ -103,7 +103,8 @@ internal static class DesignerBriefChat
 
         if (project.BriefVersions is { Length: > 0 } versions)
         {
-            foreach (var ver in versions.OrderByDescending(v => v.Version).Take(3))
+            foreach (var ver in versions.OrderByDescending(v => v.Status == BriefVersionStatus.Confirmed)
+                .ThenByDescending(v => v.Version).Take(3))
             {
                 string label = $"Brief v{ver.Version} ({ver.StatusLabel})" +
                     (string.IsNullOrWhiteSpace(ver.CitedSource) ? "" : $" · {ver.CitedSource}");
@@ -120,8 +121,10 @@ internal static class DesignerBriefChat
                     $"[{item.State}] {item.Topic}: {item.Statement}" +
                     (string.IsNullOrWhiteSpace(item.CitedSource) ? "" : $" (Source: {item.CitedSource})"),
                     PostedAt: item.UpdatedAt)))
-                .OrderByDescending(x => Score(x.Excerpt).Score)
+                .OrderByDescending(x => Score(x.Excerpt).Score > 0)
                 .ThenBy(x => x.Item.State == MemoryItemState.Confirmed ? 0 : 1)
+                .ThenByDescending(x => Score(x.Excerpt).Score)
+                .ThenByDescending(x => x.Item.UpdatedAt)
                 .Take(4);
             excerptList.AddRange(matchedMemory.Select(x => x.Excerpt));
         }
@@ -168,6 +171,9 @@ internal static class DesignerBriefChat
             var result = JsonSerializer.Deserialize<Answer>(reply, OllamaChat.JsonOptions);
             if (string.IsNullOrWhiteSpace(result?.Text) || result.SourceIds is not { Length: > 0 }
                 || result.SourceIds.Any(id => !sources.Any(source => source.id == id)))
+                return Unknown();
+            var cited = sources.Where(source => result.SourceIds.Contains(source.id)).ToArray();
+            if (!OllamaBriefSummary.SupportsMeasurements(result.Text, cited.Select(source => source.Text)))
                 return Unknown();
             var citations = sources.Select((source, index) => (source.id, index)).Where(item => result.SourceIds.Contains(item.id))
                 .Select(item => excerptList[item.index].Source).Distinct().ToArray();

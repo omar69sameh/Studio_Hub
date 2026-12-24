@@ -33,6 +33,7 @@ public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
         Assert.Equal(DemoStore.CompletedLane, DemoStore.BoardLane(project, deadline, today));
         Assert.Equal(today, project.DeliveredOn);
         Assert.Equal(DemoStore.CompletedLane, project.Status);
+        Assert.DoesNotContain(project.Notices ?? [], notice => notice.Kind == ProjectNoticeKind.FeesReady);
         Assert.Single(DemoStore.HoldsThrough(project, today));
         Assert.DoesNotContain(reopened.StudioAgenda(today, viewer: admin), i => i.ProjectId == id);
         reopened.SetBoardLane(admin, deadline, DemoStore.ProjectsLane);

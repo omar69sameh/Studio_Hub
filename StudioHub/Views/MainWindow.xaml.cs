@@ -159,7 +159,11 @@ public partial class MainWindow : Window
         TeamLinks.Visibility = VisibleWhen(!account.Can(P.Team) || sender == TeamNav);
         CalendarLinks.Visibility = VisibleWhen(!account.Can(P.Agenda) || sender == MyDayNav);
         IntakeAssignmentPage.Visibility = VisibleWhen(sender == IntakeNav);
-        if (sender == IntakeNav && account.Can(P.Intake)) IntakeStep.IsChecked = true;
+        if (sender == IntakeNav && account.Can(P.Intake))
+        {
+            IntakeStep.IsChecked = true;
+            if (account.Role == DemoRole.Admin) OllamaChat.WarmupInBackground();
+        }
         UnassignedPage.Visibility = VisibleWhen(sender == UnassignedNav);
         ProjectsPage.Visibility = VisibleWhen(sender == ProjectsNav);
         CreativePage.Visibility = VisibleWhen(sender == CreativeNav);
@@ -422,7 +426,7 @@ public partial class MainWindow : Window
 
     private void CreateProject(object sender, RoutedEventArgs e) => TryAction(() =>
     {
-        bool summaryPending = intakeSummaryJob is { Cancellation.IsCancellationRequested: false };
+        bool summaryPending = intakeSummaryJob is { Cancellation.IsCancellationRequested: false } || intakeAnalysis?.InferenceInterrupted == true;
         var client = ClientName.SelectedItem as IntakeClientChoice ?? throw new ArgumentException("Choose a client or agency.");
         string agency = client.IsOther ? IntakeOtherClientName.Text : client.Agency;
         DemoStore.IntakeAssignment? assignment = sender == CreateAssign
@@ -433,7 +437,8 @@ public partial class MainWindow : Window
             client.IsOther, BriefText.Text, MissingText.Text, intakeAttachments,
             BriefSummaryBox.Text.Length == 0 && (assignment != null || !summaryPending) ? suggestedFacts : BriefSummaryBox.Text,
             intakeSuggestedDeadline ?? quickDate, summaryPending, intakeAnalysis, actorId: account.PersonId, assignment: assignment,
-            provisionalSummary: assignment != null && BriefSummaryBox.Text.Length == 0 && suggestedFacts.Length > 0);
+            provisionalSummary: (assignment != null && BriefSummaryBox.Text.Length == 0 && suggestedFacts.Length > 0)
+                || (intakeAnalysis?.InferenceInterrupted == true && BriefSummaryBox.Text == generatedIntakeSummary));
         QuickDue.Date = null;
         SetupQuickTeam();
         MoveSummaryToProject(project.Id);
@@ -700,6 +705,9 @@ public partial class MainWindow : Window
         bool hasFiles = FinalDraftFiles.Items.Count > 0;
         FinalDraftFiles.Visibility = VisibleWhen(hasFiles);
         SubmitFinalButton.IsEnabled = hasFiles;
+        FinalPreflight.Text = hasFiles && DesignerGrid.SelectedItem is DesignerRow row
+            ? SubmissionPreflight.Check(row.Project, GetFinalDraft()) : "";
+        FinalPreflight.Visibility = VisibleWhen(FinalPreflight.Text.Length > 0);
     }
 
     private void SubmitFinal(object sender, RoutedEventArgs e) => TryAction(() =>
@@ -892,6 +900,8 @@ public partial class MainWindow : Window
 
         AccountingDetail.Text = $"Received {project.ReceivedLabel}  ·  Contributors: {project.TeamLabel}  ·  Current deadline: {project.DueLabel}\n{ProjectDates(project)}";
         AccountingEditorTitle.Text = project.Title;
+        // Read-only admins can inspect all invoices and payments through Finance records.
+        BillingTabs.Visibility = VisibleWhen(account.Role != DemoRole.Admin || account.Can(P.Fees));
         BillingTabs.SelectedIndex = 0;
         var records = FinanceRows(project);
         BillingInvoices.Content = records.Where(row => row.Type == "Invoice").ToArray();

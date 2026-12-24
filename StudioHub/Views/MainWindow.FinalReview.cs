@@ -56,6 +56,10 @@ public partial class MainWindow
             context.Text = $"{item.Designer} · {item.BriefVersionLabel} · {item.Status}\n{project.CurrentBriefTitle} · {store.ReviewerName(project)}"
                 + (prior == null ? "" : $"\n\nFeedback on v{prior.Version}\n{prior.ReviewComment}")
                 + (item.ReviewComment == null ? "" : $"\n\nDecision on v{item.Version}\n{item.ReviewComment}");
+            if (store.CanReviewSubmission(account, project, item))
+                context.Text += "\n\n" + (item.BriefVersion == project.LatestConfirmedBriefVersion?.Version
+                    ? SubmissionPreflight.Check(project, item.Files)
+                    : "Brief changed since submission. Compare the latest revision before approving.");
             controls.Visibility = VisibleWhen(store.CanReviewSubmission(account, project, item));
         };
         version.SelectedItem = versions.FirstOrDefault(v => v.Version == number) ?? versions[^1];

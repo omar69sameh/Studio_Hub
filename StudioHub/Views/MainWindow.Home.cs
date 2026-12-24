@@ -21,7 +21,7 @@ public partial class MainWindow
         PageActions.Children.Clear();
         if (page == DesignerNav)
         {
-            var ask = HomeButton("Ask AI", () => OpenProjectSection(DesignerBriefChatPanel), "Quiet");
+            var ask = HomeButton("Ask AI", () => OpenProjectSection(DesignerBriefChatPanel), "Mint");
             ask.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = DesignerBriefChatPanel });
             PageActions.Children.Add(ask);
         }
@@ -330,7 +330,7 @@ public partial class MainWindow
             () => OpenHomeProject(p.Id, section: DesignerFinalPanel), "Primary"));
         actions.Children.Add(HomeButton("Open brief", () => OpenHomeProject(p.Id, section: DesignerDetail), "Mint"));
         PlaceCheckpoint(actions, p);
-        actions.Children.Add(HomeButton("Ask AI", () => OpenHomeProject(p.Id, section: DesignerBriefChatPanel), "Quiet"));
+        actions.Children.Add(HomeButton("Ask AI", () => OpenHomeProject(p.Id, section: DesignerBriefChatPanel), "Mint"));
 
     }
 

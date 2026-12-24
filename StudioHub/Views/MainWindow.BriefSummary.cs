@@ -27,7 +27,7 @@ public partial class MainWindow
     private AutomaticSummaryJob? intakeSummaryJob;
     private bool intakeAutoSummary;
     private string generatedIntakeSummary = "";
-    private (string Key, BriefDraft Draft)? lastIntakeDraft;
+    private readonly BriefAnalysisCache briefCache = new();
     private CancellationTokenSource? briefSummaryRequest;
     private string? summaryRequestProjectId;
     private ProjectSummaryDraft? currentProjectSummary;
@@ -36,11 +36,10 @@ public partial class MainWindow
 
     private void DraftBriefSummary(object sender, RoutedEventArgs e)
     {
-        lastIntakeDraft = null;
-        StartIntakeSummary();
+        StartIntakeSummary(refresh: true);
     }
 
-    private void StartIntakeSummary()
+    private void StartIntakeSummary(bool refresh = false)
     {
         intakeSummaryJob?.Cancellation.Cancel();
         var job = new AutomaticSummaryJob();
@@ -49,7 +48,7 @@ public partial class MainWindow
         ClearTextPreview();
         CancelSummaryButton.Visibility = Visibility.Visible;
         BriefSummaryStatus.Text = "Preparing the brief summary… You can save the project while it runs.";
-        _ = RunAutomaticSummary(job, BriefText.Text, intakeAttachments.ToArray(), debounce: true);
+        _ = RunAutomaticSummary(job, BriefText.Text, intakeAttachments.ToArray(), debounce: true, refresh: refresh);
     }
 
     private void ResumeSavedBriefSummaries()
@@ -68,10 +67,30 @@ public partial class MainWindow
         if (DesignerGrid.SelectedItem is DesignerRow row) ShowDesignerSummary(row.Project);
     }
 
+    private string? highlights, fullSummary;
+    private bool showFullBrief;
+
+    private void ToggleSummaryMode(object sender, RoutedEventArgs e)
+    {
+        showFullBrief = !showFullBrief;
+        DisplayDesignerSummary();
+        DesignerSummary.ScrollToHome();
+    }
+
+    private void DisplayDesignerSummary()
+    {
+        SummaryMode.Visibility = VisibleWhen(highlights != null);
+        SummaryMode.Content = showFullBrief ? "Highlights" : "Full summary";
+        DesignerSummary.Text = !showFullBrief && highlights != null ? highlights : fullSummary ?? "";
+    }
+
     private void ShowDesignerSummary(Project project)
     {
         SetAnalysisButton(DesignerAnalysisButton, project.Analysis);
-        DesignerSummary.Text = project.BriefSummary ?? "";
+        if (fullSummary != project.BriefSummary) showFullBrief = false;
+        fullSummary = project.BriefSummary;
+        highlights = OllamaBriefSummary.DesignerHighlights(project);
+        DisplayDesignerSummary();
         DesignerSummaryPanel.Visibility = VisibleWhen(DesignerSummary.Text.Length > 0);
         bool running = project.BriefSummaryPending && savedSummaryJobs.ContainsKey(project.Id);
         DesignerSummaryProgress.Visibility = VisibleWhen(running);
@@ -92,7 +111,7 @@ public partial class MainWindow
     }
 
     private async Task RunAutomaticSummary(AutomaticSummaryJob job, string brief,
-        IReadOnlyList<BriefAttachment> attachments, bool debounce)
+        IReadOnlyList<BriefAttachment> attachments, bool debounce, bool refresh = false)
     {
         using var request = job.Cancellation;
         try
@@ -144,7 +163,7 @@ public partial class MainWindow
                     ? "You can still save the project." : "Review the draft below or save the project.");
                 if (intakeSuggestedDeadline is DateOnly date)
                     BriefSummaryStatus.Text += $" Suggested deadline: {Project.FormatDate(date)}.";
-            }, preview);
+            }, preview, refresh);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -211,7 +230,8 @@ public partial class MainWindow
             if (revisionProject == saved.Id && revisedFiles.Count == 0 && BriefChangeSummaryBox.Text.Length == 0
                 && BriefRevisedSummaryBox.Text == generatedSummary && !string.IsNullOrWhiteSpace(saved.BriefSummary))
                 BriefRevisedSummaryBox.Text = revisionBase = generatedSummary = saved.BriefSummary;
-            var message = string.IsNullOrWhiteSpace(saved.BriefSummary) ? "No summary generated. Check the original files."
+            var message = draft.Analysis.NeedsRetry ? "Analysis incomplete. Check the originals or select Analyze brief to retry."
+                : string.IsNullOrWhiteSpace(saved.BriefSummary) ? "No summary generated. Check the original files."
                 : saved.BriefSummaryProvisional ? "Showing the quick preview. Try analyzing again."
                 : saved.BriefIsShared ? "Brief summary available to the team." : "Review the draft summary.";
             SetProjectSummaryStatus(DraftStatus(draft, message));
@@ -263,7 +283,7 @@ public partial class MainWindow
                     });
                     return;
                 }
-                if (draft.Analysis.Status != "Brief analysis unavailable" || editing.Analysis is null)
+                if (draft.Analysis.HasEvidence || editing.Analysis is null)
                 {
                     editing.Analysis = draft.Analysis.KeepConfirmedDates(editing.Analysis);
                     editing.SuggestedDeadline = draft.SuggestedDeadline;
@@ -272,7 +292,9 @@ public partial class MainWindow
                     ProjectSummary.Text = draft.Text;
                 ShowProjectDeadline(editing.SuggestedDeadline);
                 SetAnalysisButton(ProjectAnalysisButton, editing.Analysis);
-                SetProjectSummaryStatus(DraftStatus(draft, "Review the analysis, then save if you want to keep this draft."));
+                SetProjectSummaryStatus(DraftStatus(draft, draft.Analysis.NeedsRetry
+                    ? "Incomplete analysis. Check the originals or retry."
+                    : "Review the analysis, then save if you want to keep this draft."));
             });
         }
         finally
@@ -284,7 +306,7 @@ public partial class MainWindow
     }
 
     private async Task ReadBriefDraft(string brief, IReadOnlyList<BriefAttachment> attachments,
-        CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult, IProgress<string>? preview = null)
+        CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult, IProgress<string>? preview = null, bool refresh = false)
     {
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         string stage = "Reading brief sources on this PC…";
@@ -300,14 +322,8 @@ public partial class MainWindow
                 stage = preview == null ? message : message + " You can save now.";
                 Report(stage);
             });
-            string? key = preview == null ? null : await Task.Run(() => System.Text.Json.JsonSerializer.Serialize(new
-            {
-                brief, files = attachments.Select(f => new { f.Name, hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f.Content)) })
-            }), cancellation);
-            var draft = key != null && lastIntakeDraft is { } cached && cached.Key == key ? cached.Draft :
-                await Task.Run(() => OllamaBriefSummary.DraftAsync(brief, attachments, progress, cancellation, preview), cancellation);
-            if (key != null && !cancellation.IsCancellationRequested && draft.Analysis.Status == "Brief analysis ready")
-                lastIntakeDraft = (key, draft);
+            var draft = await Task.Run(() => briefCache.DraftAsync(brief, attachments, progress, cancellation,
+                preview, refresh: refresh || preview == null), cancellation);
             if (!cancellation.IsCancellationRequested)
                 showResult(draft);
         }
@@ -393,6 +409,7 @@ public partial class MainWindow
             ProjectSummary.Text = saved.BriefSummary ?? "";
             ProjectSummaryStatus.Text = saved.BriefSummaryPending && savedSummaryJobs.ContainsKey(saved.Id)
                 ? "Preparing the brief summary for the team…"
+                : saved.BriefSummaryPending ? "Analysis incomplete. Select Analyze brief to retry."
                 : string.IsNullOrWhiteSpace(saved.BriefSummary) ? "No summary yet. Analyze the brief to prepare one."
                 : "The shared brief is read-only. Use Brief history to confirm a revision.";
             ShowProjectDeadline(saved.SuggestedDeadline);
@@ -577,7 +594,9 @@ public partial class MainWindow
         AssignmentContext.Text = project is null ? "" :
             $"{project.Status}  ·  {project.RouteLabel}  ·  {project.Region}  ·  Received {project.ReceivedLabel}";
         if (project is { BriefSummaryPending: true })
-            AssignmentContext.Text += "\nBrief analysis is running. You can assign the project now.";
+            AssignmentContext.Text += savedSummaryJobs.ContainsKey(project.Id)
+                ? "\nBrief analysis is running. You can assign the project now."
+                : "\nAnalysis incomplete. Check the originals or retry from Brief & files.";
         SetAnalysisButton(AssignmentAnalysisButton, project?.Analysis);
     }
 }

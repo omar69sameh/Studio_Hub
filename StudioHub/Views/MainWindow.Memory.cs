@@ -69,7 +69,13 @@ public partial class MainWindow
         return "";
     });
 
+    private void RevisionSourceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReplaceSource.IsDropDownOpen || ReplaceSource.IsKeyboardFocusWithin) CompareRevision();
+    }
+
     private int comparisonGeneration;
+    private string? drawingChange;
     private bool comparingFiles, areaConflict;
     private IntakeFacts.Change[] changes = [];
     private FootprintRevision? footprint;
@@ -78,8 +84,13 @@ public partial class MainWindow
     {
         if (ProjectsGrid.SelectedItem is not Project project || revisedFiles.Count == 0) return;
         int generation = ++comparisonGeneration;
+        drawingChange = null;
         var incoming = revisedFiles.ToArray();
-        var summary = BriefRevisedSummaryBox.Text;
+        var summary = revisionBase;
+        var selectedSource = ReplaceSource.SelectedIndex - 1;
+        bool visual = IntakeFacts.NeedsVisualReview(incoming);
+        RevisionReviewed.IsChecked = false;
+        RevisionReviewed.Visibility = Visibility.Collapsed;
         ChangePreview.Visibility = Visibility.Visible;
         ChangePreview.Text = "Comparing with the current brief...";
         comparingFiles = true;
@@ -93,12 +104,27 @@ public partial class MainWindow
             {
                 var revised = string.Join("\n", incoming.Select(ReadText));
                 var baseline = IntakeFacts.Compare(summary, revised);
-                var sources = string.Join("\n", project.Attachments.Select(ReadText).Prepend(project.Brief));
+                var sources = selectedSource >= 0 && selectedSource < project.Attachments.Length
+                    ? ReadText(project.Attachments[selectedSource])
+                    : string.Join("\n", project.Attachments.Select(ReadText).Prepend(project.Brief));
                 var original = IntakeFacts.Compare(sources, revised);
                 var size = FootprintRevision.Compare(summary, revised, sources);
                 var fields = baseline.Concat(original.Where(c => !baseline.Any(b => b.Field == c.Field)))
                     .Where(c => size == null || c.Field is not ("dimensions" or "width" or "depth")).ToArray();
-                return (fields, size, conflict: size?.ConflictingArea(revised) == true);
+                var additional = IntakeFacts.AdditionalFields(summary + "\n" + sources, revised);
+                var drawings = new List<string>();
+                if (visual)
+                {
+                    foreach (var file in incoming.Where(f => IntakeFacts.NeedsVisualReview([f])))
+                    {
+                        var prior = project.Attachments.FirstOrDefault(f => f.Name.Equals(file.Name, StringComparison.OrdinalIgnoreCase));
+                        if (incoming.Length == 1 && selectedSource >= 0 && selectedSource < project.Attachments.Length)
+                            prior = project.Attachments[selectedSource];
+                        if (prior == null) drawings.Add($"{file.Name} · New file. Choose the file it replaces to compare drawings.");
+                        else drawings.AddRange(DrawingComparison.Compare(prior, file).Select(line => $"{file.Name} · {line}"));
+                    }
+                }
+                return (fields, size, additional, drawings, conflict: size?.ConflictingArea(revised) == true);
             });
             if (generation != comparisonGeneration || revisionProject != project.Id) return;
             changes = result.fields;
@@ -111,13 +137,23 @@ public partial class MainWindow
                 lines.Insert(0, footprint.AreaChange);
                 lines.Insert(0, footprint.SizeChange);
             }
-            ChangePreview.Text = lines.Count == 0 ? "No clear field changes detected. Check the files before confirming."
-                : $"Current → {string.Join(", ", incoming.Select(f => f.Name))}\n" + string.Join("\n", lines);
             ApplyChanges.Visibility = VisibleWhen(lines.Count > 0);
+            bool manual = visual || lines.Count == 0 || result.additional.Length > 0;
+            RevisionReviewed.Visibility = VisibleWhen(manual);
+            if (lines.Count == 0 && !visual) lines.Add("No matching text changes found. Verify the originals.");
+            lines.AddRange(result.drawings);
+            drawingChange = result.drawings.FirstOrDefault(s => s.Contains(" · Page ", StringComparison.Ordinal));
+            if (visual) lines.Add("Compare originals in Preview. Check dimensions, removed items and page order.");
+            lines.AddRange(result.additional);
+            ChangePreview.Text = $"Current → {string.Join(", ", incoming.Select(f => f.Name))}\n" + string.Join("\n", lines);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            if (generation == comparisonGeneration) ChangePreview.Text = "Compare the files manually. Some text could not be read.";
+            if (generation == comparisonGeneration)
+            {
+                RevisionReviewed.Visibility = Visibility.Visible;
+                ChangePreview.Text = "Compare the files manually. Some text could not be read.";
+            }
             System.Diagnostics.Debug.WriteLine(error);
         }
         finally
@@ -154,7 +190,10 @@ public partial class MainWindow
     private void ClearRevision(object sender, RoutedEventArgs e)
     {
         ++comparisonGeneration;
+        drawingChange = null;
         comparingFiles = areaConflict = false;
+        RevisionReviewed.IsChecked = false;
+        RevisionReviewed.Visibility = Visibility.Collapsed;
         ChangePreview.Visibility = ApplyChanges.Visibility = Visibility.Collapsed;
         changes = [];
         footprint = null;
@@ -249,7 +288,8 @@ public partial class MainWindow
 
         var project = store.Projects.FirstOrDefault(item => item.Id == selected.Id);
         var previous = project?.BriefVersions?
-            .Where(v => v.Version < current.Version)
+            .Where(v => current.BasedOnVersion is int basis ? v.Version == basis :
+                v.Version < current.Version && v.Status != BriefVersionStatus.Proposed)
             .OrderByDescending(v => v.Version)
             .FirstOrDefault();
 
@@ -269,6 +309,8 @@ public partial class MainWindow
             return "";
         var change = BriefChangeSummaryBox.Text.Trim();
         if (comparingFiles) throw new ArgumentException("Wait for the brief comparison to finish.");
+        if (RevisionReviewed.Visibility == Visibility.Visible && RevisionReviewed.IsChecked != true)
+            throw new ArgumentException("Preview the revised files and confirm your review before drafting.");
         if (areaConflict && revisedFiles.Count == 0 && BriefRevisedSummaryBox.Text == generatedSummary)
             throw new ArgumentException("Check the footprint area in your change note or edit the revised summary.");
         if (areaConflict && ApplyChanges.Visibility == Visibility.Visible && BriefRevisedSummaryBox.Text == generatedSummary)
@@ -279,7 +321,10 @@ public partial class MainWindow
             change = BriefChangeSummaryBox.Text.Trim();
         }
         if (change.Length == 0 && revisedFiles.Count > 0)
-            change = $"Updated {string.Join(", ", revisedFiles.Select(f => f.Name))}";
+        {
+            change = drawingChange ?? $"Updated {string.Join(", ", revisedFiles.Select(f => f.Name))}";
+            if (change.Length > 200) change = change[..197] + "...";
+        }
         var proposed = store.ProposeBriefChange(
             project.Id,
             change,

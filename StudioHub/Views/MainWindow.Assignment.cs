@@ -51,7 +51,7 @@ public partial class MainWindow
                 if (result.Date is not null || result.Ambiguous || project.Attachments.Length == 0 || project.BriefSummaryPending)
                     return result.Date;
 
-                var draft = await OllamaBriefSummary.DraftAsync(project.Brief, project.Attachments,
+                var draft = await briefCache.DraftAsync(project.Brief, project.Attachments,
                     new Progress<string>(), request.Token).ConfigureAwait(false);
                 return draft.SuggestedDeadline;
             }, request.Token);

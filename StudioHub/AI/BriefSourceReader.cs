@@ -9,7 +9,7 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 namespace StudioHub;
 
 public sealed record BriefSourceLocation(int AttachmentIndex, string? ArchiveEntry = null, int? Page = null, string? MediaEntry = null);
-internal sealed record BriefSource(string Label, string Text, byte[]? Picture = null, BriefSourceLocation? Location = null);
+internal sealed record BriefSource(string Label, string Text, byte[]? Picture = null, BriefSourceLocation? Location = null, int? RepeatedFigurePage = null);
 internal sealed record BriefReadIssue(string Label, BriefSourceLocation Location, string Message);
 
 internal static class BriefSourceReader
@@ -19,7 +19,7 @@ internal static class BriefSourceReader
     private static readonly XNamespace WordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     internal static IEnumerable<BriefSource> Read(string brief, IEnumerable<BriefAttachment> attachments,
-        ICollection<string> warnings, CancellationToken token, bool includePictures = true, ICollection<BriefReadIssue>? issues = null)
+        ICollection<string> warnings, CancellationToken token, bool includePictures = true, ICollection<BriefReadIssue>? issues = null, bool selectivePdfVision = false)
     {
         if (!string.IsNullOrWhiteSpace(brief))
             yield return new BriefSource("Pasted brief", brief.Trim(), Location: new(-1));
@@ -29,17 +29,17 @@ internal static class BriefSourceReader
             token.ThrowIfCancellationRequested();
             var location = new BriefSourceLocation(index);
             foreach (var source in ReadSafely(attachment.Name, location,
-                         ReadAttachment(attachment, location, warnings, token, includePictures, issues), warnings, issues))
+                         ReadAttachment(attachment, location, warnings, token, includePictures, issues, selectivePdfVision), warnings, issues))
                 yield return source;
         }
     }
 
     private static IEnumerable<BriefSource> ReadAttachment(BriefAttachment attachment, BriefSourceLocation location,
-        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues)
+        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues, bool selectivePdfVision = false)
     {
         if (!Path.GetExtension(attachment.Name).Equals(".zip", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var source in ReadFile(attachment.Name, attachment.Content, location, warnings, token, includePictures, issues))
+            foreach (var source in ReadFile(attachment.Name, attachment.Content, location, warnings, token, includePictures, issues, selectivePdfVision))
                 yield return source;
             yield break;
         }
@@ -62,14 +62,14 @@ internal static class BriefSourceReader
             }
 
             foreach (var source in ReadSafely(label, entryLocation,
-                         ReadEntry(entry, label, entryLocation, warnings, token, includePictures, issues), warnings, issues))
+                         ReadEntry(entry, label, entryLocation, warnings, token, includePictures, issues, selectivePdfVision), warnings, issues))
                 yield return source;
             remaining -= entry.Length;
         }
     }
 
     private static IEnumerable<BriefSource> ReadEntry(ZipArchiveEntry entry, string label, BriefSourceLocation location,
-        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues)
+        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues, bool selectivePdfVision = false)
     {
         var extension = Path.GetExtension(entry.Name).ToLowerInvariant();
         if (extension is not (".pdf" or ".docx" or ".txt" or ".md" or ".csv" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp"))
@@ -81,21 +81,21 @@ internal static class BriefSourceReader
         using var input = entry.Open();
         var content = new byte[(int)entry.Length];
         input.ReadExactly(content);
-        foreach (var source in ReadFile(label, content, location, warnings, token, includePictures, issues))
+        foreach (var source in ReadFile(label, content, location, warnings, token, includePictures, issues, selectivePdfVision))
             yield return source;
     }
 
     private static IEnumerable<BriefSource> ReadFile(string label, byte[] content, BriefSourceLocation location,
-        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues)
+        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues, bool selectivePdfVision = false)
     {
         switch (Path.GetExtension(label).ToLowerInvariant())
         {
             case ".pdf":
-                foreach (var source in ReadPdf(label, content, location, warnings, token, includePictures, issues))
+                foreach (var source in ReadPdf(label, content, location, warnings, token, includePictures, issues, selectivePdfVision))
                     yield return source;
                 break;
             case ".docx":
-                foreach (var source in ReadWord(label, content, location, warnings, token, includePictures, issues))
+                foreach (var source in ReadWord(label, content, location, warnings, token, includePictures, issues, selectivePdfVision))
                     yield return source;
                 break;
             case ".txt":
@@ -125,8 +125,12 @@ internal static class BriefSourceReader
     }
 
     private static IEnumerable<BriefSource> ReadPdf(string label, byte[] content, BriefSourceLocation location,
-        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues)
+        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues, bool selectivePdfVision = false)
     {
+        var textOnly = new HashSet<int>();
+        var figures = new Dictionary<int, SKRect>();
+        var firstFigurePage = new Dictionary<string, int>();
+        var repeatedFigures = new Dictionary<int, int>();
         var textByPage = new Dictionary<int, string>();
         int expectedPages = 0;
         try
@@ -136,7 +140,33 @@ internal static class BriefSourceReader
             foreach (var page in document.GetPages())
             {
                 token.ThrowIfCancellationRequested();
-                textByPage[page.Number] = ContentOrderTextExtractor.GetText(page);
+                var text = textByPage[page.Number] = ContentOrderTextExtractor.GetText(page);
+                // Keep scans, sparse pages, diagrams with strokes and complex vector artwork.
+                if (selectivePdfVision && text.Count(char.IsLetterOrDigit) >= 500 && page.NumberOfImages == 0 &&
+                    page.Paths.All(path => !path.IsStroked) && page.Paths.Count() <= 40 &&
+                    page.Paths.SelectMany(path => path).Sum(sub => sub.Commands.Count) <= 240)
+                    textOnly.Add(page.Number);
+                // Only focus on a single wide, captioned figure. Keep complex plans and scans whole.
+                if (selectivePdfVision && page.NumberOfImages == 1 && page.Rotation.Value == 0 &&
+                    text.Length >= 300 && System.Text.RegularExpressions.Regex.IsMatch(text, @"(?im)^\s*(?:figure|fig\.|شكل)\s*\d") &&
+                    page.Paths.Count(p => p.IsStroked) <= 1 && page.CropBox.Bounds.Left == 0 && page.CropBox.Bounds.Bottom == 0)
+                {
+                    var image = page.GetImages().Single();
+                    var box = image.BoundingBox;
+                    var rect = new SKRect((float)(box.Left / page.Width), (float)(1 - box.Top / page.Height),
+                        (float)(box.Right / page.Width), (float)(1 - box.Bottom / page.Height));
+                    if (rect.Left >= 0 && rect.Top >= 0 && rect.Right <= 1 && rect.Bottom <= 1 &&
+                        rect.Width >= .65f && rect.Height is >= .2f and <= .75f)
+                    {
+                        figures[page.Number] = rect;
+                        if (!image.RawMemory.IsEmpty)
+                        {
+                            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image.RawMemory.Span));
+                            if (!firstFigurePage.TryAdd(key, page.Number))
+                                repeatedFigures[page.Number] = firstFigurePage[key];
+                        }
+                    }
+                }
             }
         }
         catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
@@ -169,13 +199,12 @@ internal static class BriefSourceReader
             var pageLocation = location with { Page = index + 1 };
             string text = textByPage.GetValueOrDefault(index + 1, "");
             byte[]? picture = null;
-            if (pageSizes is not null && index < pageSizes.Length)
+            if (pageSizes is not null && index < pageSizes.Length && !textOnly.Contains(index + 1))
             {
                 try
                 {
-                    // Text is sent verbatim. Keep full resolution for scans and sparse pages.
-                    picture = RenderPage(stream, index, pageSizes[index],
-                        text.Count(char.IsLetterOrDigit) >= 500 ? 896 : MaxPictureDimension);
+                    // Dense sheets can still have small dimensions in the drawing.
+                    picture = RenderPage(stream, index, pageSizes[index], figure: figures.GetValueOrDefault(index + 1));
                 }
                 catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
                 {
@@ -184,14 +213,15 @@ internal static class BriefSourceReader
             }
 
             if (picture is not null || !string.IsNullOrWhiteSpace(text))
-                yield return new BriefSource(pageLabel, text, picture, pageLocation);
+                yield return new BriefSource(pageLabel, text, picture, pageLocation,
+                    repeatedFigures.TryGetValue(index + 1, out int first) ? first : null);
             else
                 Warn(pageLabel, pageLocation, "No readable page content.", warnings, issues);
         }
     }
 
     private static IEnumerable<BriefSource> ReadWord(string label, byte[] content, BriefSourceLocation location,
-        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues)
+        ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues, bool selectivePdfVision = false)
     {
         using var package = new ZipArchive(new MemoryStream(content, writable: false), ZipArchiveMode.Read);
         var document = package.GetEntry("word/document.xml") ?? throw new InvalidDataException("Invalid Word document.");
@@ -223,7 +253,7 @@ internal static class BriefSourceReader
             }
 
             foreach (var source in ReadSafely(imageLabel, imageLocation,
-                         ReadEntry(image, imageLabel, imageLocation, warnings, token, includePictures, issues), warnings, issues))
+                         ReadEntry(image, imageLabel, imageLocation, warnings, token, includePictures, issues, selectivePdfVision), warnings, issues))
                 yield return source;
             remaining -= image.Length;
         }
@@ -279,13 +309,24 @@ internal static class BriefSourceReader
         issues?.Add(new(label, location, message));
     }
 
-    private static byte[] RenderPage(Stream stream, int index, (float Width, float Height) size, int dimension = MaxPictureDimension)
+    private static byte[] RenderPage(Stream stream, int index, (float Width, float Height) size, int dimension = MaxPictureDimension, SKRect figure = default)
     {
+        // Crop rendered pixels, never raw PDF image objects that may include hidden content.
+        if (!figure.IsEmpty) dimension = 2600;
         var options = size.Width >= size.Height
             ? new RenderOptions(Width: dimension, WithAspectRatio: true)
             : new RenderOptions(Height: dimension, WithAspectRatio: true);
         stream.Position = 0;
         using var bitmap = Conversion.ToImage(stream, page: index, leaveOpen: true, options: options);
+        if (!figure.IsEmpty)
+        {
+            var bounds = new SKRectI(Math.Max(0, (int)(figure.Left * bitmap.Width) - 8),
+                Math.Max(0, (int)(figure.Top * bitmap.Height) - 8),
+                Math.Min(bitmap.Width, (int)(figure.Right * bitmap.Width) + 8),
+                Math.Min(bitmap.Height, (int)(figure.Bottom * bitmap.Height) + 8));
+            using var detail = new SKBitmap();
+            if (bitmap.ExtractSubset(detail, bounds)) return EncodePicture(detail);
+        }
         return EncodePicture(bitmap);
     }
 

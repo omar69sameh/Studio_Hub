@@ -81,10 +81,8 @@ internal sealed partial class DemoStore
                 DeliveredOn = lane == CompletedLane ? today : null,
                 InitialDeadline = lane == CompletedLane ? project.InitialDeadline ?? project.Due : project.InitialDeadline
             };
-            if (lane == CompletedLane)
-                updated = updated with { Notices = [.. project.Notices ?? [], new ProjectNotice(Guid.NewGuid(),
-                    ProjectNoticeKind.FeesReady, null, "Admin completed this project without final approval. Review the balance.", stamp)] };
-            else if (project.CompletedByAdmin)
+            // Board completion records delivery only. Clear legacy board alerts on reopen.
+            if (project.CompletedByAdmin)
                 updated = updated with { Notices = project.Notices?.Where(n => n.Kind != ProjectNoticeKind.FeesReady || n.Version != null).ToArray() };
             Replace(updated, lane == CompletedLane ? "Admin completion without final approval" :
                 project.CompletedByAdmin ? "Reopened project" : "Changed project status");
