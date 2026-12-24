@@ -796,8 +796,16 @@ public class StudioHubDesktopUiTests
         Find("All projects").AsButton().Invoke();
         Assert.NotNull(Find("Project ID"));
         Find("Back to overview").AsButton().Invoke();
-        report.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind"))!.AsComboBox().Select(1);
+        var picker = report.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind"))!.AsComboBox();
+        Assert.Equal(new[] { "Agencies & clients", "Team performance" }, picker.Items.Select(item => item.Name).ToArray());
+        AutomationElement? Person() => report.FindFirstDescendant(cf => cf.ByAutomationId("ReportPerson"));
+        Assert.Null(Person());
+        picker.Select(1);
         Assert.NotNull(Find("Lead deliveries"));
+        Person()!.AsComboBox().Select(1);
+        picker.Select(0);
+        Assert.NotNull(Find("New projects"));
+        Assert.Null(Person());
         main.FindFirstDescendant(cf => cf.ByAutomationId("HomeNav"))!.AsRadioButton().IsChecked = true;
     }
 
@@ -886,30 +894,16 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
-    public void Accountant_CanOpenMonthlyReportsAndFinanceRecords()
+    public void Accountant_OnlyHasFinanceRecordsWithoutStudioReports()
     {
         using var session = new StudioHubAppSession();
         session.SignIn("accountant@studiohub.example");
         var main = session.WaitForWindow("Briefcase");
-        main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav"))!.AsRadioButton().IsChecked = true;
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav")));
         Window WaitForDialog(string title) => Retry.WhileNull(() =>
             main.ModalWindows.FirstOrDefault(dialog => dialog.Title.StartsWith(title, StringComparison.Ordinal)),
             TimeSpan.FromSeconds(8)).Result ?? throw new InvalidOperationException(
                 $"Dialog {title} did not open. {main.FindFirstDescendant(cf => cf.ByAutomationId("StatusText"))?.Name}");
-        var report = main;
-        Assert.NotNull(Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind")), TimeSpan.FromSeconds(8)).Result);
-        Assert.Empty(main.ModalWindows);
-        Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("Run report")));
-        foreach (var id in new[] { "QuickCollections", "QuickOutstanding", "QuickFinancialSummary" })
-            Assert.NotNull(report.FindFirstDescendant(cf => cf.ByAutomationId(id)));
-        report.FindFirstDescendant(cf => cf.ByAutomationId("QuickCollections"))!.AsButton().Invoke();
-        var save = Retry.WhileNull(() => report.ModalWindows.FirstOrDefault(w => w.Title.StartsWith("Export Collections")),
-            TimeSpan.FromSeconds(6)).Result!;
-        Assert.NotNull(save);
-        save.Close();
-        Assert.True(Retry.WhileFalse(() => report.ModalWindows.Length == 0, TimeSpan.FromSeconds(5)).Success);
-        Assert.Equal("Collections", report.FindFirstDescendant(cf => cf.ByAutomationId("ReportKind"))!.AsComboBox().SelectedItem!.Name);
-        main.FindFirstDescendant(cf => cf.ByAutomationId("HomeNav"))!.AsRadioButton().IsChecked = true;
         main.FindFirstDescendant(cf => cf.ByAutomationId("PrioritiesRow0"))!.AsButton().Invoke();
         var shortcut = WaitForDialog("Finance records");
         Assert.Contains("SH-002", shortcut.Title);

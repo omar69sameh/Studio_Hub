@@ -115,16 +115,8 @@ public sealed partial record Project(
     internal static string StageLabel(string lane) => lane == DemoStore.ProjectsLane ? "In progress" : lane;
     public string ClientLabel => string.IsNullOrWhiteSpace(Client) ? "—" : Client;
     public string LeadLabel => string.IsNullOrWhiteSpace(Lead) ? "Unassigned" : Lead;
-    [JsonIgnore] public string LeadInitial => string.IsNullOrWhiteSpace(Lead) ? "–" :
-        System.Globalization.StringInfo.GetNextTextElement(Lead.TrimStart()).ToUpperInvariant();
-    [JsonIgnore] public string LeadTint => Lead?.Trim().ToUpperInvariant() switch
-    {
-        null or "" => "#EAEDEC",
-        "BASSEL" => "#B8EEDF", "RUBA" => "#E8E0FC", "ALIAA" => "#FFDFC0",
-        "BASSEM" => "#D7EAFF", "DOMDOM" => "#FADAE3",
-        var name => new[] { "#B8EEDF", "#E8E0FC", "#FFDFC0", "#D7EAFF", "#FADAE3" }
-            [name.Aggregate(0, (n,c) => (31*n+c)%5)]
-    };
+    [JsonIgnore] public string LeadInitial => NameBadge.Initial(Lead);
+    [JsonIgnore] public string LeadTint => NameBadge.Tint(Lead);
     public string DueLabel => FormatDate(Due);
     public string InitialDeadlineLabel => FormatDate(InitialDeadline ?? Due);
     public DateOnly? SubmittedOn => FinalSubmissions?.LastOrDefault()?.SubmittedOn;
@@ -705,4 +697,18 @@ public sealed record ReviewNotification(string ProjectId, string ProjectTitle, i
 {
     public string StatusLabel => IsRead ? "Read" : "New";
     public string TimeLabel => DemoStore.InCairo(CreatedAt).ToString("dd MMM yyyy, h:mm tt", CultureInfo.InvariantCulture);
+}
+
+internal static class NameBadge
+{
+    internal static string Initial(string? label) => string.IsNullOrWhiteSpace(label) ? "–" :
+        System.Globalization.StringInfo.GetNextTextElement(label.TrimStart()).ToUpperInvariant();
+    internal static string Tint(string? label) => label?.Trim().ToUpperInvariant() switch
+    {
+        null or "" => "#EAEDEC",
+        "BASSEL" => "#B8EEDF", "RUBA" => "#E8E0FC", "ALIAA" => "#FFDFC0",
+        "BASSEM" => "#D7EAFF", "DOMDOM" => "#FADAE3",
+        var name => new[] { "#B8EEDF", "#E8E0FC", "#FFDFC0", "#D7EAFF", "#FADAE3" }
+            [name.Aggregate(0, (n,c) => (31*n+c)%5)]
+    };
 }

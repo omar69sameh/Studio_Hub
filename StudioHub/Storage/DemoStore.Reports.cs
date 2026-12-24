@@ -10,7 +10,15 @@ public enum MonthlyReportKind { Pipeline, Team, Kpis, Intake, Delivery, Quotatio
 public sealed record MonthlyReportFilter(MonthlyReportKind Kind, DateOnly Month, DateOnly Cutoff,
     string PersonId = "", string Agency = "", string Region = "", string ProjectType = "", string Status = "");
 public sealed record MonthlyReportRow(string ProjectId, string[] Values, string GroupKey = "");
-public sealed record ReportGroup(string Key, string Name, int[] Counts, string[] Rates);
+public sealed record ReportGroup(string Key, string Name, int[] Counts, string[] Rates)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public string Initial => NameBadge.Initial(Name);
+    [System.Text.Json.Serialization.JsonIgnore] public string Tint => Name.Trim().ToUpperInvariant() switch
+    {
+        "BIGBUZZ" => "#B9EBDC", "TARGET" => "#E5DDFB", "CUBES" => "#FFDFBF",
+        "DEAL" => "#D5E9FF", "TEB" => "#F8D9E6", _ => NameBadge.Tint(Name)
+    };
+}
 public sealed record ReportOverview(string Headline, string Guide, string[] Columns, ReportGroup[] Groups);
 public sealed record MonthlyReport(string[] Columns, MonthlyReportRow[] Rows, string[] Summary, string[] Definitions, ReportOverview? Overview = null);
 public sealed record MonthlyReportSnapshot(Guid Id, MonthlyReportFilter Filter, MonthlyReport Report,

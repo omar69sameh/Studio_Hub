@@ -30,7 +30,8 @@ public partial class MainWindow
         private readonly TextBlock status, snapshotLabel, headline, guide;
         private readonly TextBox summary;
         private readonly Expander calculations;
-        private readonly WrapPanel actions, exports, tools;
+        private readonly WrapPanel actions, tools;
+        private readonly StackPanel personField;
         private readonly Button projects, back, open, review;
         private Button? hold;
         private bool syncing;
@@ -44,8 +45,7 @@ public partial class MainWindow
             this.owner = owner;
             store = owner.store;
             account = owner.account;
-            var reportKinds = DemoStore.ReportKinds(account);
-            if (reportKinds.Length == 0)
+            if (!account.Can(P.Reports))
                 throw new ArgumentException("Monthly reports are unavailable for this role.");
             var layout = new StackPanel();
             owner.ReportsPage.Content = layout;
@@ -55,8 +55,6 @@ public partial class MainWindow
             controls.Children.Add(filters);
             actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
             controls.Children.Add(actions);
-            exports = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
-            controls.Children.Add(exports);
             var extra = new WrapPanel();
             tools = new WrapPanel();
             var options = new StackPanel();
@@ -81,7 +79,7 @@ public partial class MainWindow
             projects = WorkspaceButton("All projects");
             back = WorkspaceButton("Back to overview");
             open = WorkspaceButton("Open project");
-            grid = new DataGrid { MaxHeight = 460, AutoGenerateColumns = false, IsReadOnly = true };
+            grid = new DataGrid { MaxHeight = 460, AlternatingRowBackground = System.Windows.Media.Brushes.White, AutoGenerateColumns = false, IsReadOnly = true };
             results.Children.Add(grid);
 
             StackPanel FieldColumn(double width = 158, bool advanced = false)
@@ -90,16 +88,11 @@ public partial class MainWindow
                 (advanced ? extra : filters).Children.Add(column);
                 return column;
             }
-            kind = FormSelect(FieldColumn(202), "Report", reportKinds.Select(value => new ReportChoice(value.ToString(), value switch
+            kind = FormSelect(FieldColumn(202), "Report", new[]
             {
-                MonthlyReportKind.FinancialSummary => "Financial summary",
-                MonthlyReportKind.Outstanding => "Outstanding payments",
-                MonthlyReportKind.Pipeline => "Agencies & clients",
-                MonthlyReportKind.Contracts => "Contract performance",
-                MonthlyReportKind.Team => "Team performance",
-                MonthlyReportKind.Kpis => "Delivery performance",
-                _ => value.ToString()
-            })));
+                new ReportChoice(nameof(MonthlyReportKind.Pipeline), "Agencies & clients"),
+                new ReportChoice(nameof(MonthlyReportKind.Team), "Team performance")
+            });
             System.Windows.Automation.AutomationProperties.SetAutomationId(kind, "ReportKind");
             var today = DemoStore.CairoToday();
             var currentMonth = StartOfMonth(today);
@@ -123,7 +116,9 @@ public partial class MainWindow
                 }
             };
             var people = store.Team.Select(person => new ReportChoice(person.Id, person.Name)).OrderBy(person => person.Label);
-            person = FormSelect(FieldColumn(), "Person", people.Prepend(new ReportChoice("", "All people")));
+            personField = FieldColumn();
+            person = FormSelect(personField, "Person", people.Prepend(new ReportChoice("", "All people")));
+            System.Windows.Automation.AutomationProperties.SetAutomationId(person, "ReportPerson");
             static ReportChoice[] AllChoices(string label, IEnumerable<string> values) =>
                 values.Select(value => new ReportChoice(value, value)).Prepend(new ReportChoice("", label)).ToArray();
             agency = FormSelect(FieldColumn(198), "Agency / client", AllChoices("All agencies", store.Projects.Select(DemoStore.AgencyName)
@@ -155,7 +150,7 @@ public partial class MainWindow
 
         private static string SelectedValue(ComboBox input) => (input.SelectedItem as ReportChoice)?.Value ?? "";
         private MonthlyReportFilter ReadFilter() => new(Enum.Parse<MonthlyReportKind>(SelectedValue(kind)), (DateOnly)month.SelectedItem, RequiredDate(cutoff),
-            SelectedValue(person), SelectedValue(agency), SelectedValue(region), SelectedValue(projectType), SelectedValue(state));
+            SelectedValue(kind) == nameof(MonthlyReportKind.Team) ? SelectedValue(person) : "", SelectedValue(agency), SelectedValue(region), SelectedValue(projectType), SelectedValue(state));
 
         private void ShowTable(ReportGroup? selected = null, bool details = false)
         {
@@ -163,24 +158,33 @@ public partial class MainWindow
             var overview = details ? null : report.Overview;
             grid.ItemsSource = null;
             grid.Columns.Clear();
+            grid.MinRowHeight = overview == null ? 48 : 58;
+            grid.ColumnHeaderStyle = (Style)owner.FindResource(overview == null
+                ? typeof(System.Windows.Controls.Primitives.DataGridColumnHeader) : "ReportHeader");
             projects.Visibility = overview is null ? Visibility.Collapsed : Visibility.Visible;
             back.Visibility = details && report.Overview != null ? Visibility.Visible : Visibility.Collapsed;
-            open.Visibility = currentFilter?.Kind != MonthlyReportKind.FinancialSummary && overview is null && (account.Can(P.Projects) || account.Can(P.Finance)) ? Visibility.Visible : Visibility.Collapsed;
+            open.Visibility = overview is null && (account.Can(P.Projects) || account.Can(P.Finance)) ? Visibility.Visible : Visibility.Collapsed;
             if (hold != null)
-                hold.Visibility = VisibleWhen(overview == null && currentFilter?.Kind != MonthlyReportKind.FinancialSummary);
+                hold.Visibility = VisibleWhen(overview == null);
             if (overview != null)
             {
                 headline.Text = overview.Headline;
                 guide.Text = overview.Guide + "  Select a row, then choose View projects.";
                 int counts = overview.Groups.FirstOrDefault()?.Counts.Length ?? 0;
-                for (int i = 0; i < overview.Columns.Length; i++)
+                grid.Columns.Add(new DataGridTemplateColumn
                 {
-                    string path = i == 0 ? "Name" : i <= counts ? $"Counts[{i - 1}]" : $"Rates[{i - counts - 1}]";
+                    Header = overview.Columns[0], CellTemplate = (DataTemplate)owner.FindResource("ReportName"),
+                    SortMemberPath = nameof(ReportGroup.Name), ClipboardContentBinding = new Binding(nameof(ReportGroup.Name)),
+                    MinWidth = 205, Width = new DataGridLength(2, DataGridLengthUnitType.Star)
+                });
+                for (int i = 1; i < overview.Columns.Length; i++)
+                {
+                    string path = i <= counts ? $"Counts[{i - 1}]" : $"Rates[{i - counts - 1}]";
                     grid.Columns.Add(new DataGridTextColumn
                     {
                         Header = overview.Columns[i], Binding = new Binding(path), CanUserSort = i <= counts,
-                        ElementStyle = (Style)owner.FindResource("TableText"), MinWidth = 95,
-                        Width = new DataGridLength(i == 0 ? 2.5 : 1, DataGridLengthUnitType.Star)
+                        ElementStyle = (Style)owner.FindResource("ReportNumber"), MinWidth = i == 2 ? 168 : 140,
+                        Width = new DataGridLength(1, DataGridLengthUnitType.Star)
                     });
                 }
                 grid.ItemsSource = overview.Groups;
@@ -189,7 +193,7 @@ public partial class MainWindow
             {
                 var rows = selected == null ? report.Rows : report.Rows.Where(row => row.GroupKey.Equals(selected.Key,
                     currentFilter?.Kind == MonthlyReportKind.Team ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)).ToArray();
-                headline.Text = currentFilter?.Kind == MonthlyReportKind.FinancialSummary ? "Financial summary by currency" : $"{selected?.Name ?? "All records"}   ·   {rows.DistinctBy(row => row.ProjectId).Count()} projects";
+                headline.Text = $"{selected?.Name ?? "All records"}   ·   {rows.DistinctBy(row => row.ProjectId).Count()} projects";
                 guide.Text = selected == null ? "" : "Export CSV includes the full report. Use the filters above to narrow the export.";
                 for (int column = 0; column < report.Columns.Length; column++)
                     grid.Columns.Add(new DataGridTextColumn
@@ -234,7 +238,7 @@ public partial class MainWindow
             currentFilter = filter;
             currentReport = report;
             currentSnapshot = snapshot;
-            exports.Visibility = VisibleWhen(snapshot == null);
+            personField.Visibility = VisibleWhen(filter.Kind == MonthlyReportKind.Team);
             review.Visibility = VisibleWhen(snapshot == null && store.CanReviewMonth(account)
                 && filter.Kind is MonthlyReportKind.Team or MonthlyReportKind.Pipeline);
             review.IsEnabled = report.Rows.Length > 0;
@@ -244,6 +248,8 @@ public partial class MainWindow
                 : $"{snapshot.Label} · frozen through {filter.Cutoff:yyyy-MM-dd} · formula v{snapshot.FormulaVersion}{(snapshot.RevisionReason.Length == 0 ? "" : $" · {snapshot.RevisionReason}")}";
             calculations.IsExpanded = false;
             snapshotLabel.Text += string.Concat(new[] { filter.Region, filter.ProjectType, filter.Status }.Where(value => value.Length > 0).Select(value => $"   ·   {value}"));
+            if (snapshot != null && filter.Kind == MonthlyReportKind.Pipeline && filter.PersonId.Length > 0)
+                snapshotLabel.Text += $"   ·   Saved for {person.SelectedItem ?? filter.PersonId}";
             ShowTable();
         }
 
@@ -290,7 +296,6 @@ public partial class MainWindow
                 AddAction(actions, "Export Excel…", ExportExcel).SetResourceReference(BackgroundProperty, "LinkMint");
             if (account.Can(P.ReportExport))
                 AddAction(actions, "Export CSV…", ExportCsv).SetResourceReference(BackgroundProperty, "LinkSky");
-            AddFinanceExports();
             AddSnapshots();
             AddProjectTools();
             var explain = WorkspaceButton("Explain report…");
@@ -333,31 +338,6 @@ public partial class MainWindow
             status.Text = $"Saved {picker.FileName}.";
         }
 
-        private void AddFinanceExports()
-        {
-            if (account.Can(P.FinanceReports | P.ReportExport))
-            {
-                void Shortcut(MonthlyReportKind target, string label)
-                {
-                    var button = WorkspaceButton(label);
-                    System.Windows.Automation.AutomationProperties.SetAutomationId(button, $"Quick{target}");
-                    exports.Children.Add(button);
-                    button.Click += (_, _) => Handle(() =>
-                    {
-                        if (currentSnapshot != null) throw new ArgumentException("Run a live report first.");
-                        syncing = true;
-                        try { kind.SelectedItem = kind.Items.Cast<ReportChoice>().Single(c => c.Value == target.ToString()); }
-                        finally { syncing = false; }
-                        RunReport();
-                        if (currentFilter?.Kind == target) ExportCsv();
-                    });
-                }
-                Shortcut(MonthlyReportKind.Collections, "Export collections…");
-                Shortcut(MonthlyReportKind.Outstanding, "Outstanding payments…");
-                Shortcut(MonthlyReportKind.FinancialSummary, "Financial summary…");
-            }
-        }
-
         private void AddSnapshots()
         {
             if (account.Can(P.Snapshots))
@@ -370,7 +350,8 @@ public partial class MainWindow
                 });
             AddAction(tools, "Open snapshot…", () =>
             {
-                var snapshots = store.ReportSnapshots(account);
+                var snapshots = store.ReportSnapshots(account)
+                    .Where(row => row.Filter.Kind is MonthlyReportKind.Pipeline or MonthlyReportKind.Team).ToArray();
                 if (snapshots.Length == 0)
                     throw new ArgumentException("There are no saved snapshots yet.");
                 WorkspaceForm(owner, "Open report snapshot", panel =>

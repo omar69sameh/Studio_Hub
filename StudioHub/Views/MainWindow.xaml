@@ -6,6 +6,30 @@
         WindowStartupLocation="CenterScreen" WindowState="Maximized" FontFamily="{StaticResource StudioType}" FontSize="14"
         Background="{StaticResource Paper}" Foreground="{StaticResource Ink}" UseLayoutRounding="True">
     <Window.Resources>
+        <DataTemplate x:Key="ReportName">
+            <DockPanel Margin="16,0" VerticalAlignment="Center">
+                <Border Width="32" Height="32" CornerRadius="16" Background="{Binding Tint}" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13" FontWeight="Bold"/>
+                </Border>
+                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" VerticalAlignment="Center" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </DataTemplate>
+        <Style x:Key="ReportNumber" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="0,0,16,0"/>
+        </Style>
+        <Style x:Key="ReportHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="Background" Value="#F5F7F6"/>
+            <Setter Property="Foreground" Value="#496561"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Column.DisplayIndex, RelativeSource={RelativeSource Self}}" Value="0">
+                    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="ProjectSection" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Margin" Value="0,0,0,8"/>

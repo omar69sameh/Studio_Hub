@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         LeaveRequestsNav.Visibility = VisibleWhen(account.Can(P.Leave));
         AccountingNav.Visibility = VisibleWhen(account.CanViewFinance);
         AgenciesNav.Visibility = VisibleWhen(account.Can(P.Agencies));
-        ReportsNav.Visibility = VisibleWhen(DemoStore.ReportKinds(account).Length > 0);
+        ReportsNav.Visibility = VisibleWhen(account.Can(P.Reports));
         NotificationsNav.Visibility = VisibleWhen(account.Can(P.Notifications));
         AttendanceStatusText.Visibility = DepartureButton.Visibility = VisibleWhen(account.Can(P.Attendance));
         if (account.Can(P.Intake))
