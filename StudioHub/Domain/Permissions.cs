@@ -88,7 +88,7 @@ internal static class Permissions
                 P.StudioAgenda | P.ManageMeetings | P.Creative | P.ReviewCreative | P.Reports | P.Reviews |
                 P.Snapshots | P.ReportExport | P.Holds,
             DemoRole.Accountant => common | P.Finance | P.Fees | P.Quotes | P.Invoices | P.Payments | P.Void |
-                P.FinanceExport | P.FinanceReports | P.Snapshots | P.ReportExport | P.StudioAgenda | P.AttendanceExport,
+                P.FinanceExport | P.FinanceReports | P.Reports | P.Snapshots | P.ReportExport | P.StudioAgenda | P.AttendanceExport,
             DemoRole.Designer => common | P.Work | P.Deliver | P.Downloads | P.Checkups | P.SendCheckups | P.RequestCheckups,
             DemoRole.Creative => common | P.AssignedFinalReview | P.Creative | P.SubmitCreative,
             DemoRole.Reviewer => common | P.AssignedFinalReview | P.Creative | P.ReviewCreative,

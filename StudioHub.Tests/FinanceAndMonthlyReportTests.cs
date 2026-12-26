@@ -120,7 +120,9 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
             var timing = store.BuildMonthlyReport(Admin, filter with { Kind = MonthlyReportKind.Kpis });
             Assert.Single(timing.Overview!.Groups.Single().Rates);
             Assert.Single(team.Rows, row => row.Values[13] == "Yes");
-            Assert.Throws<ArgumentException>(() => store.BuildMonthlyReport(Accountant, filter));
+            Assert.Equal(pipeline.Rows.Single().Values, store.BuildMonthlyReport(Accountant, filter).Rows.Single().Values);
+            Assert.Equal(team.Rows.Length, store.BuildMonthlyReport(Accountant, filter with { Kind = MonthlyReportKind.Team }).Rows.Length);
+            Assert.Throws<ArgumentException>(() => store.BuildMonthlyReport(Accountant with { CustomPermissions = Permission.FinanceReports }, filter));
             original = store.SaveReportSnapshot(Admin, filter, pipeline, null, "").Id;
             store.RecordProjectHold(Admin, "SH-001", Month, Day, "Client requested a pause");
             var revised = store.BuildMonthlyReport(Admin, filter);
@@ -133,7 +135,8 @@ public sealed class FinanceAndMonthlyReportTests : IDisposable
         Assert.Equal(new[] { 0, 1, 1, 0 }, snapshots[1].Report.Overview!.Groups.Single().Counts);
         Assert.Equal(original, snapshots[0].Revises);
         Assert.Equal("", snapshots[1].Report.Rows.Single().Values[14]);
-        Assert.Empty(reloaded.ReportSnapshots(Accountant));
+        Assert.Equal(snapshots.Select(s => s.Id), reloaded.ReportSnapshots(Accountant).Select(s => s.Id));
+        Assert.Empty(reloaded.ReportSnapshots(Accountant with { CustomPermissions = Permission.FinanceReports }));
     }
 
     [Fact]

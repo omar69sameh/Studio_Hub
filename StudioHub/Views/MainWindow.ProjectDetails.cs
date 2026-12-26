@@ -83,6 +83,10 @@ public partial class MainWindow
 
     private void SetProjectFocus(bool focused)
     {
+        var today = DemoStore.CairoToday();
+        if (!focused && account.Can(P.Projects) && ProjectSearch.Text.Trim().Length == 0 &&
+            matches.Any(p => !p.InDefaultProjectView(today)))
+            ApplyCatalog((ProjectsGrid.SelectedItem as Project)?.Id, false);
         var list = ListMode.IsChecked == true;
         ProjectListHeader.Visibility = BrowserTools.Visibility = VisibleWhen(!focused);
         ProjectsGrid.Visibility = VisibleWhen(!focused && list);
@@ -159,6 +163,11 @@ public partial class MainWindow
         ShowProjectPeople(AdminPeople, project);
         LatestSubmission.Text = latest == null ? "" : $"v{latest.Version} · {LatestSubmission.Text} · Reviewer: {store.ReviewerName(project)}";
         OverviewBriefTitle.Text = project.CurrentBriefTitle;
+        ProposalButton.Visibility = VisibleWhen(account.Role == DemoRole.Admin && account.Can(P.Assign) &&
+            (project.DeliveredOn != null || project.Approval != null || project.Due != null && project.AgendaStage != DemoStore.HoldLane) &&
+            project.Finance?.Invoices.Any(i => i.Void == null) != true);
+        ProposalButton.Content = project.Approval is { } approval
+            ? $"Approved fee · {approval.Currency} {approval.Fee:N2}" : "Confirm approved fee…";
         OverviewDetails.Text = contractLabel.Trim();
         OverviewDetails.Visibility = VisibleWhen(contract != null);
         OverviewFeedback.Text = latest?.ReviewComment ?? "";

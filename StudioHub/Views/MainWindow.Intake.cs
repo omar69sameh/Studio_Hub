@@ -66,10 +66,7 @@ public partial class MainWindow
         QuickTeam.Visibility = CreateAssign.Visibility = Visibility.Visible;
         QuickLead.SelectedIndex = -1;
         QuickLead.ItemsSource = store.DesignChoices([]);
-        QuickReviewer.ItemsSource = new[] { new DemoPerson("", "Admin team") }
-            .Concat(store.FinalReviewers.Select(a => new DemoPerson(a.PersonId, a.Name))).ToArray();
-        QuickReviewer.SelectedIndex = 0;
-        CreateProjectButton.Content = "Save without assigning";
+        if (IntakeStatus.SelectedItem == null) CreateProjectButton.Content = "Save without assigning";
     }
 
     private void OfferDate(DateOnly? date)
@@ -88,6 +85,8 @@ public partial class MainWindow
         if (ClientName.SelectedItem is not IntakeClientChoice client ||
             client.IsOther && string.IsNullOrWhiteSpace(IntakeOtherClientName.Text)) missing.Add("client or agency");
         if (RegionBox.SelectedItem == null) missing.Add("region");
+        if (IntakeStatus.SelectedItem is string lane && lane != DemoStore.HoldLane && QuickLead.SelectedItem == null)
+            missing.Add("designer");
         IntakeHint.Text = missing.Count == 0 ? "Check the details before saving." : "* Required · " + string.Join(", ", missing);
     }
 

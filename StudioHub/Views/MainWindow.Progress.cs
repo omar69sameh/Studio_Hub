@@ -23,10 +23,13 @@ public partial class MainWindow
             store.CanTrack(account, clock.Date))
         {
             StartProgress(clock.Date);
-            Dispatcher.BeginInvoke(new Action(() =>
+            // Let the missing-departure dialog finish before asking for today's screenshot.
+            void ShowStart(object? sender, EventArgs args)
             {
+                ContentRendered -= ShowStart;
                 if (IsVisible) ProgressView.Safe(this,()=>OpenProgressPanel());
-            }));
+            }
+            ContentRendered += ShowStart;
         }
     }
 
@@ -38,7 +41,15 @@ public partial class MainWindow
 
     private void ProgressClick(object sender, RoutedEventArgs e) => ProgressView.Safe(this, () =>
     {
-        if (sender == TeamProgress) ProgressView.Show(this, store, account);
+        if (sender == TeamProgress)
+        {
+            DailyProgressPage.Children.Clear();
+            ProgressView.Show(this, store, account, host: DailyProgressPage, back: () => Navigate(TeamNav, new RoutedEventArgs()));
+            if (DailyProgressPage.Children.Count == 0) return;
+            PageHeading.Visibility = TeamPage.Visibility = Visibility.Collapsed;
+            DailyProgressPage.Visibility = Visibility.Visible;
+            PageScroll.ScrollToTop();
+        }
         else OpenProgressPanel();
     });
 
@@ -54,12 +65,13 @@ public partial class MainWindow
         var body = WorkspaceDialogs.Body(window);
         var policy = store.LocalPolicy()!;
         var log = progress?.Running == true ? progress.Log : store.ReadProgress(account, account.PersonId, clock.Date);
-        bool end = departure || log.Shots.Any(s => !s.End);
+        bool required = store.NeedsDailyPair(account, log);
+        bool Active(Project p) => DemoStore.ActiveAssignment(p, account);
         WorkspaceDialogs.Text(body, departure ? "Wrap up your day" : "Your daily progress", 28);
-        WorkspaceDialogs.Text(body, $"Studio PC · {Environment.MachineName} · {policy.Days} days of local history",16);
-        WorkspaceDialogs.Text(body, departure ? "Tracking has stopped. Sharing an end image is optional." :
+        WorkspaceDialogs.Text(body, App.Practicing ? "Test session · Temporary screenshots only" : $"Studio PC · {Environment.MachineName} · {policy.Days} days of local history",16);
+        WorkspaceDialogs.Text(body, departure ? "Tracking has stopped. If you cancel departure, you can resume tracking from Daily progress." :
             progress?.Running == true ? "Tracking is on for this shift. Departure stops tracking." : "Tracking is paused.", 16);
-        WorkspaceDialogs.Text(body, $"While on, Briefcase estimates interaction every 15 seconds, even minimized. It groups apps outside the design list as Other. Idle starts after {policy.IdleMinutes} minutes. File types and change times come from assigned desktop folders. No typing, window titles or automatic screenshots. You, your leader and authorized managers{(policy.DeveloperView ? " and the developer" : "")} can view these records.");
+        WorkspaceDialogs.Text(body, App.Practicing ? "App activity is simulated. Share sample images, then sign out to review them as an admin." : $"While on, Briefcase estimates interaction every 15 seconds, even minimized. It groups apps outside the design list as Other. Idle starts after {policy.IdleMinutes} minutes. File types and change times come from assigned desktop folders. No typing, window titles or automatic screenshots. You, your leader and authorized managers{(policy.DeveloperView ? " and the developer" : "")} can view these records.");
         var tools = new WrapPanel();
         body.Children.Add(tools);
         if (!departure)
@@ -70,7 +82,13 @@ public partial class MainWindow
             }, "Primary");
         var historyLabel = store.ProgressPeople(account).Length > 1 ? "My day & team progress" : "My day & month";
         ProgressView.Button(tools,historyLabel,()=>ProgressView.Show(window,store,account));
-        var projects = store.Projects.Where(p => p.IsDesignAvailableTo(account.Name) && (p.DeliveredOn == null || log.Shots.Any(s => s.Project == p.Id))).ToArray();
+        var available = store.Projects.Where(p => p.IsDesignAvailableTo(account.Name) &&
+                (p.DeliveredOn == null || log.Shots.Any(s => s.Project == p.Id))).ToArray();
+        var projects = available.Where(p => !required || Active(p))
+            .OrderByDescending(p => log.Pair(p.Id) is { Start: not null, End: null })
+            .ThenByDescending(Active).ToArray();
+        if (required) WorkspaceDialogs.Text(body,
+            "Share a start and an end image of the same project today. Both are required before departure.",16);
         var project = new ComboBox { ItemsSource = projects, DisplayMemberPath="Title", SelectedIndex=projects.Length > 0 ? 0 : -1 };
         FormField(body,"Project",project);
         var start = new Image { Height=148, Stretch=Stretch.Uniform };
@@ -83,15 +101,23 @@ public partial class MainWindow
             side.Children.Add(img);
             frames.Children.Add(side);
         }
+        Button? shareEnd = null;
+        Button? shareStart = null;
         void Refresh()
         {
+            bool started = project.SelectedItem is Project selected && log.Pair(selected.Id).Start != null;
+            if (shareEnd != null) shareEnd.Visibility = VisibleWhen(started);
+            if (shareStart != null)
+            {
+                shareStart.Visibility = VisibleWhen(!departure || !started);
+                shareStart.Content = started ? "Replace start" : "Share start";
+            }
             start.Source = null;
             preview.Source = null;
             if (project.SelectedItem is Project p && log.Shots.LastOrDefault(s=>s.Project==p.Id && !s.End) is { } shot)
                 start.Source = WorkspaceDialogs.DecodeScreenshot(store.ReadProgressImage(account, account.PersonId, clock.Date, shot.Image));
         }
         project.SelectionChanged += (_,_)=>ProgressView.Safe(window,Refresh);
-        ProgressView.Safe(window,Refresh);
         if (progress?.Running == true)
         {
             var modes = new WrapPanel();
@@ -106,7 +132,7 @@ public partial class MainWindow
                     window.Close();
                 });
                 var now = DemoStore.InCairo(DateTimeOffset.Now).DateTime;
-                foreach (var p in projects)
+                foreach (var p in available)
                 foreach (var m in p.Meetings ?? [])
                 {
                     var begin = m.Day.ToDateTime(m.Time);
@@ -142,21 +168,31 @@ public partial class MainWindow
             if (project.SelectedItem is not Project p || preview.Source is not BitmapSource picture)
                 throw new ArgumentException("Select a project and an image to share.");
             if (!store.CanTrack(account,clock.Date)) throw new ArgumentException("The shift has ended.");
+            if (!finish && log.Pair(p.Id).End != null &&
+                MessageBox.Show(window,"A new start needs a new end image and review. Keep the old pair in history and continue?",
+                    "Replace start",MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             var bytes = WorkspaceDialogs.EncodeScreenshot(picture);
             var shot = new ProgressShot(DateTimeOffset.Now,p.Id,finish,note.Text.Trim(),Guid.NewGuid());
             log.Shots.Add(shot);
             try { store.SaveProgress(account,log,bytes); }
             catch { log.Shots.Remove(shot); throw; }
+            if (departure && !finish)
+            {
+                note.Clear();
+                Refresh();
+                return;
+            }
             window.Close();
         }
-        if (!departure) ProgressView.Button(save,"Share start",()=>Share(false),end?"Mint":"Primary");
-        ProgressView.Button(save,"Share end",()=>Share(true),end?"Primary":"Mint");
-        ProgressView.Button(save,departure?"Continue to departure":"Close",window.Close,"Quiet");
+        shareEnd = ProgressView.Button(save,departure ? "Share end & depart" : "Share end",()=>Share(true),"Primary");
+        shareStart = ProgressView.Button(save,"Share start",()=>Share(false),"Mint");
+        ProgressView.Button(save,departure ? (required ? "Cancel departure" : "Continue to departure") : "Close",window.Close,"Quiet");
+        ProgressView.Safe(window,Refresh);
         ProgressView.Safe(this,()=>window.ShowDialog());
     }
 }
 
-internal static class ProgressView
+internal static partial class ProgressView
 {
     internal static void Safe(Window parent, Action action)
     {
@@ -180,23 +216,29 @@ internal static class ProgressView
         records.Select(record => (record, store.Attendance.FirstOrDefault(a =>
             a.PersonId == record.Person && a.Date == record.Day)));
 
+    private static string Hours(TimeSpan? value) => value is { } time
+        ? Duration((int)time.TotalSeconds) : "—";
+
     private static void ExportMonth(DemoStore store, DemoAccount viewer, DateOnly date, string path)
     {
         if (!viewer.IsSuperAdmin) viewer.Require(P.Team | P.ReportExport);
         var period = store.ReadProgressPeriod(viewer, date, true);
         if (period.Count == 0 && !store.CanViewProgress(viewer)) throw new ArgumentException("Report unavailable.");
+        var attendance = store.BuildAttendanceReport(date, DemoStore.DefaultShiftStart, DemoStore.DefaultAttendanceDays)
+            .Days.ToDictionary(d => (d.PersonId,d.Date));
         using var output=new StreamWriter(path,false,new System.Text.UTF8Encoding(true));
-        output.WriteLine("Designer,Date,Arrival,Departure,Design interaction seconds,Other interaction seconds,Idle seconds,Away seconds,Reported rendering seconds,Confirmed meeting seconds,Unclassified seconds,Start images,End images,File signals,Render output signals");
+        output.WriteLine("Designer,Date,Arrival,Departure,Design interaction seconds,Other interaction seconds,Idle seconds,Away seconds,Reported rendering seconds,Confirmed meeting seconds,Unclassified seconds,Start images,End images,File signals,Render output signals,Worked seconds,Overtime seconds,Late seconds,Activity source");
         foreach(var (p, records) in period)
         {
             foreach(var (record,clock) in WithAttendance(store, records))
             {
                 if(clock==null && record.Activity.Count+record.Shots.Count+record.Changes.Count==0)continue;
+                var row = attendance.GetValueOrDefault((p.PersonId,record.Day));
                 var counts=new[]{"Design interaction","Other interaction","Idle","Away","Rendering (reported)","Meeting (confirmed)","Unclassified"}
                     .Select(state=>record.Activity.Where(a=>a.State==state).Sum(a=>a.Seconds));
                 var name=p.Name.Replace('"',' ').Replace('\n',' ').Replace('\r',' ').Trim();
                 if(name.Length>0 && "=+-@".Contains(name[0]))name="'"+name;
-                output.WriteLine($"\"{name}\",{record.Day:yyyy-MM-dd},{clock?.ArrivalLabel},{clock?.DepartureLabel},{string.Join(",",counts)},{record.Shots.Count(s=>!s.End)},{record.Shots.Count(s=>s.End)},{record.Changes.Count},{record.Changes.Count(change=>change.RenderOutput)}");
+                output.WriteLine($"\"{name}\",{record.Day:yyyy-MM-dd},{clock?.ArrivalLabel},{clock?.DepartureLabel},{string.Join(",",counts)},{record.Shots.Count(s=>!s.End)},{record.Shots.Count(s=>s.End)},{record.Changes.Count},{record.Changes.Count(change=>change.RenderOutput)},{(long?)row?.Worked?.TotalSeconds},{(long?)row?.Overtime?.TotalSeconds},{(long?)row?.Late?.TotalSeconds},{(App.Practicing?"Simulated":"Studio") }");
             }
         }
     }
@@ -217,65 +259,37 @@ internal static class ProgressView
         layout.Children.Add(frame);layout.Children.Add(slider);compare.ShowDialog();
     }
 
-    private static void ShowEvidence(Window window, DemoStore store, DemoAccount viewer, DemoAccount member,
-        DateOnly date, ProgressShot[] shots, Func<string,string,StackPanel> card, Func<string,string> title)
-    {
-        if(shots.Length==0) Text(card("Shared work","White"),"No screenshots shared for this day.");
-        foreach(var g in shots.GroupBy(s=>s.Project))
-        {
-            var box=card(title(g.Key),"White");
-            var pair=new System.Windows.Controls.Primitives.UniformGrid {Columns=2};
-            box.Children.Add(pair);
-            BitmapSource? first=null,last=null;
-            foreach(var end in new[]{false,true})
-            {
-                var side=new StackPanel {Margin=new Thickness(5)};
-                pair.Children.Add(side);
-                var shot=g.LastOrDefault(s=>s.End==end);
-                Text(side,(end?"End":"Start")+" · "+(shot==null?"Missing":Time(shot.At)),16);
-                if(shot==null)continue;
-                var image=WorkspaceDialogs.DecodeScreenshot(store.ReadProgressImage(viewer,member.PersonId,date,shot.Image));
-                if(end)last=image;else first=image;
-                side.Children.Add(new Image {Source=image,Height=184});
-                Text(side,shot.Note);
-            }
-            if(first!=null && last!=null)
-                Button(box,"Compare images",()=>{
-                    CompareImages(window,title(g.Key),first,last);
-                });
-            foreach(var s in g)
-                Button(box,$"{Time(s.At)} · {(s.End?"End":"Start")}",()=>{
-                    var preview=DialogWindow(window,title(s.Project),840,630);
-                    var layout=Body(preview);
-                    layout.Children.Add(new Image {Height=460,Source=WorkspaceDialogs.DecodeScreenshot(store.ReadProgressImage(viewer,member.PersonId,date,s.Image))});
-                    Text(layout,s.Note);preview.ShowDialog();
-                },"Quiet");
-        }
-    }
-
-    internal static void Show(Window owner, DemoStore store, DemoAccount viewer, bool monthly=false)
+    internal static void Show(Window owner, DemoStore store, DemoAccount viewer, bool monthly=false, StackPanel? host=null, Action? back=null)
     {
         var people = store.ProgressPeople(viewer);
         if (people.Length==0 && !store.CanViewProgress(viewer)) return;
-        var window=DialogWindow(owner,"Daily progress",950,755);
-        var body=Body(window);
-        Text(body,"Daily progress",29);
+        var window=host == null ? DialogWindow(owner,"Daily progress",1360,900) : owner;
+        if (host == null) window.WindowState=WindowState.Maximized;
+        var body=host ?? Body(window);
+        var bar=new WrapPanel { Margin=new Thickness(0,0,0,10) };
+        var top=new DockPanel();
+        body.Children.Add(top);
+        var heading=new StackPanel { Orientation=Orientation.Horizontal, Margin=new Thickness(0,0,16,10) };
+        top.Children.Add(heading);
+        if (back != null) Button(heading,"‹ Team",back,"Quiet");
+        heading.Children.Add(Label("Daily progress",30,true));
+        bar.HorizontalAlignment=HorizontalAlignment.Right;
+        top.Children.Add(bar);
+        top.SizeChanged+=(_,_)=>DockPanel.SetDock(heading,top.ActualWidth<(App.Practicing?1180:1000)?Dock.Top:Dock.Left);
         if (people.Length == 0)
         {
             Text(body,"No designer accounts are available in this workspace.");
-            window.ShowDialog();
+            if(host==null) window.ShowDialog();
             return;
         }
         if (viewer.Role == DemoRole.Admin && store.LocalPolicy() == null)
             Text(body,"Tracking is off on this device. Records from other PCs are not synced.");
-        Text(body,"This PC only · Interaction estimates and shared evidence. Gaps are unknown. Timers are reported by the designer.");
-        var bar=new WrapPanel();
-        body.Children.Add(bar);
-        var person=new ComboBox {ItemsSource=people,DisplayMemberPath="Name",SelectedIndex=0,Width=180,Margin=new Thickness(0,4,10,4)};
-        var day=new CalendarDatePicker {Date=DateOnly.FromDateTime(DateTime.Today),Width=175,Margin=new Thickness(0,4,10,4)};
+        bool listMode=false;
+        var person=new ComboBox {ItemsSource=people,DisplayMemberPath="Name",SelectedIndex=0,Width=148,Margin=new Thickness(0,4,10,4)};
+        var day=new CalendarDatePicker {Date=DateOnly.FromDateTime(DateTime.Today),Width=156,Margin=new Thickness(0,4,10,4)};
         bar.Children.Add(person);
         bar.Children.Add(day);
-        var content=new StackPanel {Margin=new Thickness(0,14,0,0)};
+        var content=new StackPanel();
         body.Children.Add(content);
         StackPanel Card(string title,string tint="White")
         {
@@ -295,8 +309,15 @@ internal static class ProgressView
             if (!period.TryGetValue(member, out var records)) throw new ArgumentException("No access to these records.");
             var days = WithAttendance(store, records).ToArray();
             var activity=days.SelectMany(d=>d.Record.Activity).ToArray();
-            var shots=days.SelectMany(d=>d.Record.Shots).ToArray();
             var changes=days.SelectMany(d=>d.Record.Changes).ToArray();
+            var attendance = store.BuildAttendanceReport(date,DemoStore.DefaultShiftStart,DemoStore.DefaultAttendanceDays)
+                .Days.Where(d => d.PersonId == member.PersonId).ToDictionary(d => d.Date);
+            if (!monthly)
+            {
+                ShowDashboard(content,window,store,viewer,member,records[0],attendance.GetValueOrDefault(date),
+                    Title,Refresh,listMode,value=>listMode=value);
+                if(App.Practicing) Text(content,"Simulated activity · Sample day shows a full shift. Today shows your test screenshots.");
+            }
             if (period.Count>1)
             {
                 var team=Card("Designers · "+date.ToString(monthly?"MMMM yyyy":"d MMM yyyy",CultureInfo.InvariantCulture));
@@ -305,15 +326,14 @@ internal static class ProgressView
                     var recent=entries.SelectMany(d=>d.Activity).LastOrDefault();
                     var latest=recent==null?"No samples":monthly?Duration(entries.Sum(d=>d.Activity.Sum(a=>a.Seconds)))+" sampled":
                         $"Last sample · {Time(recent.At.AddSeconds(recent.Seconds))} · {recent.State}";
-                    Button(team,$"{p.Name}   ·   {latest}   ·   {entries.Sum(d=>d.Shots.Count)} images",()=>person.SelectedItem=p,p==member?"Primary":"Mint");
+                    Button(team,$"{p.Name}   ·   {latest}   ·   {(monthly ? entries.Sum(d=>d.Shots.Count)+" images" : entries[0].CheckpointStatus())}",()=>person.SelectedItem=p,p==member?"Primary":"Mint");
                 }
             }
-            var summary=Card(member.Name+"  ·  "+(monthly?"Month":"Day"),"LinkMint");
+            if (!monthly) return;
+            var summary=Card(member.Name+"  ·  Month","LinkMint");
             var measured=days.Where(d=>d.Attendance is { ArrivalAt:not null,DepartureAt:not null })
                 .Sum(d=>(d.Attendance!.DepartureAt!.Value-d.Attendance.ArrivalAt!.Value).TotalSeconds);
-            var clock=days[0].Attendance;
-            Text(summary,monthly?$"{days.Count(d=>d.Attendance?.ArrivalAt!=null)} days present · {Duration((int)measured)} closed shifts · {days.Count(d=>d.Record.Shots.Any(s=>s.End))} days with end images":
-                $"Arrival  {clock?.ArrivalLabel??"—"}    Departure  {clock?.DepartureLabel??"—"}    ·    {shots.Length} images    ·    {changes.Length} file signals");
+            Text(summary,$"{days.Count(d=>d.Attendance?.ArrivalAt!=null)} days present · {Duration((int)measured)} closed shifts · {days.Count(d=>d.Record.Shots.Any(s=>s.End))} days with end images");
             if(activity.Length==0) Text(summary,"No activity samples for this period.");
             foreach(var g in activity.GroupBy(a=>a.State)) Text(summary,$"{g.Key}    {Duration(g.Sum(a=>a.Seconds))}",15);
             if (activity.Any(a=>a.App!="—"))
@@ -324,28 +344,30 @@ internal static class ProgressView
             }
             int renderCount = changes.Count(c=>c.RenderOutput);
             if(renderCount>0) Text(summary,$"{renderCount} render or video output signals in final submission folders · file changes only");
-            if(monthly)
             {
                 var outcomes=store.ProgressOutcomes(viewer,member,date);
                 Text(summary,$"{outcomes.Delivered} assigned projects delivered  ·  {outcomes.Checkpoints} checkpoint submissions" +
                     (outcomes.Reviewed is > 0 ? $"  ·  {outcomes.Positive}/{outcomes.Reviewed} positive reviews" : ""),15);
                 var list=Card("Daily breakdown");
                 foreach(var d in days.Where(d=>d.Attendance!=null||d.Record.Activity.Count+d.Record.Shots.Count>0))
-                    Button(list,$"{d.Record.Day:dd MMM}   ·   {Duration(d.Record.Activity.Sum(a=>a.Seconds))} sampled   ·   {d.Record.Shots.Count} images   ·   {d.Record.Changes.Count} file signals",()=>{
+                    Button(list,$"{d.Record.Day:dd MMM}   ·   {Hours(attendance.GetValueOrDefault(d.Record.Day)?.Worked)} worked   ·   {Duration(d.Record.Activity.Sum(a=>a.Seconds))} sampled   ·   {d.Record.Shots.Count} images   ·   {d.Record.Changes.Count} file signals",()=>{
                         monthly=false;
                         if (day.Date == d.Record.Day) Refresh();
                         else day.Date = d.Record.Day;
                     });
                 return;
             }
-            ShowEvidence(window, store, viewer, member, date, shots, Card, Title);
-            var outputChanges=changes.Count(c=>c.Extension is ".png" or ".jpg" or ".jpeg" or ".exr" or ".tif" or ".tiff" or ".mp4" or ".mov");
-            if (outputChanges>0) Text(Card("Image & video output","LinkPeach"), $"{outputChanges} file change signals. These can include exports, edits and autosaves. They do not verify render time.");
-            var timeline=Card("Timeline");
-            var signals=changes.Select(c=>(c.At,Label:$"{Title(c.Project)} · {c.Extension} {(c.RenderOutput ? "render output signal" : "file change")}"));
-            foreach(var item in activity.Select(a=>(a.At,Label:$"{a.State} · {(a.Project==null?a.App:Title(a.Project))} · {Duration(a.Seconds)}"))
-                .Concat(signals).OrderByDescending(a=>a.At))
-                Text(timeline,$"{Time(item.At)}     {item.Label}");
+        }
+        if (App.Practicing)
+        {
+            void GoTo(DateOnly target)
+            {
+                monthly=false;
+                if (day.Date == target) Refresh();
+                else day.Date=target;
+            }
+            Button(bar,"Sample day",()=>GoTo(PracticeSession.SampleDate),"Primary");
+            Button(bar,"Today",()=>GoTo(DateOnly.FromDateTime(DateTime.Today)));
         }
         Button(bar,"Day",()=>{monthly=false;Refresh();});
         Button(bar,"Month",()=>{monthly=true;Refresh();});
@@ -361,6 +383,6 @@ internal static class ProgressView
         person.SelectionChanged+=(_,_)=>Safe(window,Refresh);
         day.SelectedDateChanged+=(_,_)=>Safe(window,Refresh);
         Safe(window,Refresh);
-        window.ShowDialog();
+        if(host==null) window.ShowDialog();
     }
 }

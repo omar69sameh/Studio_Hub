@@ -61,7 +61,7 @@ public partial class MainWindow
         void Refresh()
         {
             var project = Project();
-            feeAction.Visibility = VisibleWhen(account.Can(P.Fees) && project.CanSetAgreedFee);
+            feeAction.Visibility = VisibleWhen(account.Can(P.Fees) && project.Approval == null && project.CanSetAgreedFee);
             feeAction.Content = project.EffectiveFee == null ? "Set agreed fee…" : "Edit agreed fee…";
             string currency = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
             decimal opening = project.Finance?.OpeningPaid ?? project.PaidAmount ?? 0m;
@@ -117,6 +117,8 @@ public partial class MainWindow
                 var selectedRow = Selected();
                 WorkspaceForm(window, "Void finance record", form =>
                 {
+                    if (Project().ActiveBatch?.Id == selectedRow.Id)
+                        form.Children.Add(Caption("This voids the entire agency invoice across all projects."));
                     var reason = FormText(form, "Correction reason");
                     return () => store.VoidFinanceEntry(account, id, selectedRow.Id, reason.Text);
                 });
@@ -147,7 +149,8 @@ public partial class MainWindow
                 string.Join(" · ", quote.History.Select(change => $"{change.Status} {change.Date:yyyy-MM-dd}")), quote.Document));
         var invoices = finance.Invoices.Select(invoice =>
         {
-            var paid = finance.Payments.Where(payment => payment.InvoiceId == invoice.Id && payment.Void is null).Sum(payment => payment.Cash + payment.Credit);
+            var paid = invoice.Share != null ? project.EffectivePaid + project.EffectiveCredits :
+                finance.Payments.Where(payment => payment.InvoiceId == invoice.Id && payment.Void is null).Sum(payment => payment.Cash + payment.Credit);
             var remaining = invoice.Amount - paid;
             return new FinanceRow(invoice.Id, "Invoice", invoice.Number, $"{invoice.Date:yyyy-MM-dd}",
                 $"{invoice.Amount:N2} {invoice.Currency}", invoice.Void is not null ? "Voided" : remaining < 0 ? "Overpaid"
@@ -260,6 +263,8 @@ public partial class MainWindow
     {
         if (!account.Can(P.FinanceExport) || AccountingGrid.SelectedItem is not Project selected)
             throw new ArgumentException("Select a project in Accounting.");
+        if (selected.ActiveBatch != null)
+            throw new ArgumentException($"Already invoiced on {selected.ActiveBatch.Number}. Use Monthly invoice → Issued to download it.");
         if (selected.Finance is null && (FeeBox.Text != (selected.Fee?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
             PaidBox.Text != (selected.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "") ||
             CurrencyBox.Text != selected.EffectiveCurrency))

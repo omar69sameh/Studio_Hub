@@ -16,6 +16,8 @@ public partial class MainWindow
     private void EnableMove(Button card, MyDayItem item, StackPanel source)
     {
         if (!DemoStore.CanMoveCard(account, item)) return;
+        if (item.Activity == "Deadline" && store.Projects.Any(p => p.Id == item.ProjectId &&
+            p.DeliveredOn != null && (!p.CompletedByAdmin || p.ActiveBatch != null))) return;
         card.ToolTip += item.Activity == "Deadline" ? "\nDrag to change project status." : "\nDrag to change board status.";
         var menu = new ContextMenu();
         if (DemoStore.CanReschedule(account, item) && !(item.Activity == "Deadline" && source.Tag is DemoStore.CompletedLane))
@@ -126,7 +128,7 @@ public partial class MainWindow
     private void ChangeDate(MyDayItem item)
     {
         var today = DemoStore.CairoToday();
-        var proposed = item.Due >= today ? item.Due : today;
+        var proposed = !item.Undated && item.Due >= today ? item.Due : today;
         var timed = item.Activity is "Meeting" or "Checkpoint";
         var dialog = DialogWindow(this, "Reschedule", 470, timed ? 475 : 395);
         var panel = new StackPanel { Margin = new Thickness(24) };

@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<BriefAttachment> intakeAttachments = [];
     private readonly Dictionary<string, ObservableCollection<BriefAttachment>> finalDrafts = [];
     private readonly DemoStore store;
+    private readonly ArabicPreparation arabicPreparation;
     private readonly DemoAccount account;
     private readonly Action signOut;
 
@@ -20,14 +21,18 @@ public partial class MainWindow : Window
     {
         if (account.Role == DemoRole.Developer) throw new ArgumentException("Use the developer dashboard.");
         this.store = store;
+        arabicPreparation=new(store);
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
+        foreach (var field in new FrameworkElement[] { BriefSummaryBox, ProjectSummary, DesignerSummary, CreativeConfirmedSummary, BriefRevisedSummaryBox })
+            _ = new SummaryLanguage(field,arabicPreparation);
         WorkspaceDialogs.ConnectProfile(this, ProfilePanel, ProfileButton, RefreshAttendanceStatus);
         Closing += (_, e) => e.Cancel = packageOperationRunning;
         Closed += (_, _) =>
         {
             StopBriefSummaryJobs();
+            arabicPreparation.Dispose();
             briefChatRequest?.Cancel();
             ClearAssignmentAnalysis();
         };
@@ -58,6 +63,7 @@ public partial class MainWindow : Window
         MeetingsNav.Visibility = VisibleWhen(account.Can(P.Meetings));
         LeaveRequestsNav.Visibility = VisibleWhen(account.Can(P.Leave));
         AccountingNav.Visibility = VisibleWhen(account.CanViewFinance);
+        MonthlyInvoiceButton.Visibility = VisibleWhen(account.Can(P.Finance | P.Invoices | P.FinanceExport));
         AgenciesNav.Visibility = VisibleWhen(account.Can(P.Agencies));
         ReportsNav.Visibility = VisibleWhen(account.Can(P.Reports));
         NotificationsNav.Visibility = VisibleWhen(account.Can(P.Notifications));
@@ -67,6 +73,7 @@ public partial class MainWindow : Window
             ClientName.SelectionChanged += (_, _) => UpdateIntakeClientFields();
             RefreshIntakeClients();
             SetupQuickTeam();
+            ConfigureIntakeStage();
             QuickDue.SelectedDateChanged += (_, _) => OfferDate(quickDate);
             ProjectTitle.TextChanged += (_, _) => ShowMissing();
             IntakeOtherClientName.TextChanged += (_, _) => ShowMissing();
@@ -147,6 +154,12 @@ public partial class MainWindow : Window
         if (sender is not RadioButton { Visibility: Visibility.Visible })
             return;
 
+        if (DailyProgressPage.Visibility == Visibility.Visible)
+        {
+            DailyProgressPage.Visibility = Visibility.Collapsed;
+            DailyProgressPage.Children.Clear();
+            PageHeading.Visibility = Visibility.Visible;
+        }
         HomePage.Visibility = HomeDate.Visibility = VisibleWhen(sender == HomeNav);
         BackToProjects.Visibility = Visibility.Collapsed;
         PageHeading.Margin = new Thickness(0, 0, 8, 14);
@@ -328,10 +341,10 @@ public partial class MainWindow : Window
         }
         if (notice.Kind == ProjectNoticeKind.FeesReady && account.Can(P.Finance))
         {
-            var delivered = store.Projects.FirstOrDefault(project => project.Id == notice.ProjectId && project.DeliveredOn is not null);
-            if (delivered is null)
-                return "This delivered project is unavailable.";
-            SelectAccountingProject(delivered);
+            var approved = store.Projects.FirstOrDefault(project => project.Id == notice.ProjectId && project.Approval != null);
+            if (approved is null)
+                return "This approved project is unavailable.";
+            SelectAccountingProject(approved);
             Dispatcher.BeginInvoke(new Action(() => AccountingEditor.BringIntoView()));
             return "";
         }
@@ -429,19 +442,23 @@ public partial class MainWindow : Window
         bool summaryPending = intakeSummaryJob is { Cancellation.IsCancellationRequested: false } || intakeAnalysis?.InferenceInterrupted == true;
         var client = ClientName.SelectedItem as IntakeClientChoice ?? throw new ArgumentException("Choose a client or agency.");
         string agency = client.IsOther ? IntakeOtherClientName.Text : client.Agency;
+        var stage = ReadIntakeStage();
         DemoStore.IntakeAssignment? assignment = sender == CreateAssign
             ? new(QuickLead.SelectedValue as string ?? throw new ArgumentException("Choose a designer or save without assigning."),
-                QuickDue.Date ?? throw new ArgumentException("Choose or confirm a design deadline."), QuickReviewer.SelectedValue as string)
+                QuickDue.Date, null)
             : null;
         var project = store.Create(ProjectTitle.Text, agency, RegionBox.SelectedItem as string ?? "",
             client.IsOther, BriefText.Text, MissingText.Text, intakeAttachments,
             BriefSummaryBox.Text.Length == 0 && (assignment != null || !summaryPending) ? suggestedFacts : BriefSummaryBox.Text,
             intakeSuggestedDeadline ?? quickDate, summaryPending, intakeAnalysis, actorId: account.PersonId, assignment: assignment,
             provisionalSummary: (assignment != null && BriefSummaryBox.Text.Length == 0 && suggestedFacts.Length > 0)
-                || (intakeAnalysis?.InferenceInterrupted == true && BriefSummaryBox.Text == generatedIntakeSummary));
+                || (intakeAnalysis?.InferenceInterrupted == true && BriefSummaryBox.Text == generatedIntakeSummary), stage: stage);
         QuickDue.Date = null;
+        IntakeFee.Clear();
+        IntakeStatus.SelectedIndex = 0;
         SetupQuickTeam();
         MoveSummaryToProject(project.Id);
+        arabicPreparation.Prepare(project);
         intakeAutoSummary = false;
         ProjectTitle.Clear();
         ClientName.SelectedIndex = -1;
@@ -456,6 +473,13 @@ public partial class MainWindow : Window
         intakeAttachments.Clear();
         UpdateIntakeFiles();
         if (account.Can(P.Projects)) RefreshAssignmentProjects(project.Id);
+        if (project.CompletedByAdmin)
+        {
+            ProjectsNav.IsChecked = true;
+            RefreshAssignmentProjects(project.Id);
+            SetProjectFocus(true);
+            return $"{project.Id} completed. Confirm the approved fee for Accounting.";
+        }
         if (!account.Can(P.Assign)) return $"{project.Id} saved.";
         ShowAssignment(project);
         if (assignment != null)
@@ -483,10 +507,6 @@ public partial class MainWindow : Window
         LoadRoutingControls(project);
         LeadBox.ItemsSource = store.DesignChoices(project?.Lead is string lead ? [lead] : []);
         LeadBox.SelectedValue = project?.Lead;
-        ReviewerBox.ItemsSource = new[] { new DemoPerson("", "Admin team") }
-            .Concat(store.FinalReviewers.Select(a => new DemoPerson(a.PersonId, a.Name))).ToArray();
-        ReviewerBox.SelectedValue = project?.FinalReviewerId ?? "";
-        if (ReviewerBox.SelectedIndex < 0) ReviewerBox.SelectedIndex = 0;
         SetContributorChoices(project?.Contributors ?? []);
         AssignmentContributors.IsExpanded = project?.Contributors is { Length: > 0 };
         SetAssignmentDeadline(project?.Due, project?.SuggestedDeadline);
@@ -549,11 +569,13 @@ public partial class MainWindow : Window
         if (ProductionRouteBox.SelectedItem is RouteChoice route && route.Route != project.EffectiveRoute
             && !(project.EffectiveRoute == ProductionRoute.Undecided && route.Route == ProductionRoute.DirectToDesigner))
             throw new ArgumentException("Save the production route before saving the design assignment.");
-        var date = DeadlineBox.Date ?? throw new ArgumentException("Choose the design deadline.");
-        if (unconfirmedDeadline == date)
+        var date = DeadlineBox.Date;
+        if (date == null && project.AgendaStage != DemoStore.HoldLane)
+            throw new ArgumentException("Choose the design deadline.");
+        if (date != null && unconfirmedDeadline == date)
             throw new ArgumentException("Choose a date or select Use suggested date before saving the assignment.");
         var updated = store.Assign(project.Id, LeadBox.SelectedValue as string,
-            ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), date, currentAdvice?.Id, AdviserNoteBox.Text, actorId: account.PersonId, reviewerId: ReviewerBox.SelectedValue as string);
+            ContributorBox.SelectedItems.OfType<DemoPerson>().Select(person => person.Id), date, currentAdvice?.Id, AdviserNoteBox.Text, actorId: account.PersonId);
         AdviserNoteBox.Clear();
         RefreshAssignmentProjects(updated.Id);
         return updated.DesignReleased ? $"{updated.Id} assigned to {updated.Lead}. Final review by {store.ReviewerName(updated)}."
@@ -733,7 +755,7 @@ public partial class MainWindow : Window
             _ => 2
         }).ToArray();
         UpdateCatalog(projects, projectId);
-        var unassigned = store.Projects.Where(project => project.Lead is null).ToArray();
+        var unassigned = store.Projects.Where(project => project.Lead is null && project.DeliveredOn == null).ToArray();
         UnassignedGrid.ItemsSource = unassigned;
         UnassignedGrid.SelectedItem = unassigned.FirstOrDefault(project => project.Id == projectId) ?? unassigned.FirstOrDefault();
         UnassignedCount.Text = unassigned.Length == 0 ? "No projects awaiting assignment"
@@ -920,7 +942,9 @@ public partial class MainWindow : Window
             };
             BillingCover.ToolTip = "Sample cover";
         }
-        BillingDeadline.Text = $"Received {project.ReceivedLabel}";
+        BillingDeadline.Text = $"Received {project.ReceivedLabel}  ·  {project.Status}" +
+            (project.ActiveBatch is { } billed ? $"  ·  Invoice {billed.Number}" : "");
+        GateDownloadInvoicePdf18.Visibility = VisibleWhen(account.Can(P.FinanceExport) && project.ActiveBatch == null);
         BillingStatus.Text = project.EffectiveFee == null ? "Fee pending" :
             project.RemainingAmount <= 0 ? "Paid" : project.EffectivePaid + project.EffectiveCredits > 0 ? "Partially paid" : "Awaiting payment";
         BillingTask.Text = project.EffectiveFee == null ? "Agreed fee pending" : $"Balance · {project.RemainingLabel}";
@@ -930,8 +954,8 @@ public partial class MainWindow : Window
         CurrencyBox.Text = project.EffectiveCurrency ?? DemoStore.RegionalCurrency(project.Region) ?? "";
         PaidBox.Text = project.Finance is null ? project.PaidAmount?.ToString("0.00", CultureInfo.InvariantCulture) ?? "" :
             project.EffectivePaid.ToString("0.00", CultureInfo.InvariantCulture);
-        FeeBox.IsReadOnly = !account.Can(P.Fees) || !project.CanSetAgreedFee;
-        CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = !account.Can(P.Fees) || project.Finance is not null;
+        FeeBox.IsReadOnly = project.Approval != null || !account.Can(P.Fees) || !project.CanSetAgreedFee;
+        CurrencyBox.IsReadOnly = PaidBox.IsReadOnly = project.Approval != null || !account.Can(P.Fees) || project.Finance is not null;
         SaveAccountingButton.Visibility = VisibleWhen(!FeeBox.IsReadOnly);
         SaveAccountingButton.Content = project.Finance is null ? "_Save opening figures" : "_Save agreed fee";
         RemainingAmountText.Text = project.EffectiveFee == null ? "Unknown · Enter the agreed fee" : project.RemainingLabel;

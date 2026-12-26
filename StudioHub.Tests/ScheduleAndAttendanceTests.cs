@@ -9,6 +9,25 @@ public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
 {
 
     [Fact]
+    public void NamedAccountsSkipPersonalPromptsWithoutLosingAdminReviewOrChangingTime()
+    {
+        using var store = new DemoStore(storePath);
+        var at = new DateTimeOffset(DateTime.Today.AddDays(-2).AddHours(10));
+        var designer = store.Accounts.Single(a => a.PersonId == "person-bassel");
+        var original = store.RecordArrival(designer, at);
+        Assert.Single(store.MissingDeparturePrompts(designer, DateTime.Now));
+        store.CorrectDeparture(designer, original, new TimeOnly(18, 0), false);
+        foreach (string id in new[] { "person-ziad", "person-rashidi", "person-hossny" })
+        {
+            var member = store.Accounts.Single(a => a.PersonId == id);
+            store.RecordArrival(member, at);
+            Assert.Empty(store.MissingDeparturePrompts(member, DateTime.Now));
+            Assert.Null(store.TodayAttendanceFor(member, original.Date)!.DepartureAt);
+            if (member.Role == DemoRole.Admin) Assert.Single(store.PendingReviews(member));
+        }
+    }
+
+    [Fact]
     public void BoardStatusPersistsAndAdminCompletionRequiresConfirmation()
     {
         var today = DemoStore.CairoToday();
@@ -19,7 +38,7 @@ public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
             id = store.Create("Board move", "Agency", "Egypt", false, "Stand", "", [], null, null).Id;
             store.Assign(id, "Mariam", [], today.AddDays(3));
             var item = store.StudioAgenda(today, viewer: admin).Single(i => i.ProjectId == id && i.Activity == "Deadline");
-            store.SetBoardLane(admin, item, DemoStore.VariationsLane);
+            store.SetBoardLane(admin, item, DemoStore.VariationsLane, terms: new(500, "EGP"));
             Assert.Equal(DemoStore.VariationsLane, store.Projects.Single(p => p.Id == id).Status);
             store.SetBoardLane(admin, item, DemoStore.HoldLane);
             Assert.Equal(DemoStore.HoldLane, store.Projects.Single(p => p.Id == id).Status);
@@ -33,12 +52,20 @@ public sealed class ScheduleAndAttendanceTests : TemporaryStoreTest
         Assert.Equal(DemoStore.CompletedLane, DemoStore.BoardLane(project, deadline, today));
         Assert.Equal(today, project.DeliveredOn);
         Assert.Equal(DemoStore.CompletedLane, project.Status);
-        Assert.DoesNotContain(project.Notices ?? [], notice => notice.Kind == ProjectNoticeKind.FeesReady);
+        Assert.Single(project.Notices ?? [], notice => notice.Kind == ProjectNoticeKind.FeesReady);
         Assert.Single(DemoStore.HoldsThrough(project, today));
+        Assert.True(project.InDefaultProjectView(today.AddDays(6)));
+        Assert.False(project.InDefaultProjectView(today.AddDays(7)));
+        Assert.Contains(reopened.StudioAgenda(today.AddDays(6), viewer: admin, includeBoardCompletions: true),
+            i => i.ProjectId == id && i.Activity == "Deadline");
+        Assert.DoesNotContain(reopened.StudioAgenda(today.AddDays(7), viewer: admin, includeBoardCompletions: true),
+            i => i.ProjectId == id);
+        Assert.Contains(reopened.Projects, p => p.Id == id);
         Assert.DoesNotContain(reopened.StudioAgenda(today, viewer: admin), i => i.ProjectId == id);
         reopened.SetBoardLane(admin, deadline, DemoStore.ProjectsLane);
         var active = reopened.Projects.Single(p => p.Id == id);
         Assert.Null(active.DeliveredOn);
+        Assert.True(active.InDefaultProjectView(today.AddDays(30)));
         Assert.Equal("In progress", active.Status);
         Assert.Equal(today.AddDays(3), deadline.Due);
     }

@@ -13,10 +13,30 @@ internal sealed record StudioPolicy(string Device, int IdleMinutes, int Days, st
 internal sealed record WorkSlice(DateTimeOffset At, int Seconds, string App, string State, string? Project);
 internal sealed record ProgressShot(DateTimeOffset At, string Project, bool End, string Note, Guid Image);
 internal sealed record FileSignal(DateTimeOffset At, string Project, string Extension, bool RenderOutput = false);
+internal sealed record ProgressReview(Guid Start, Guid End, string Reviewer, DateTimeOffset At);
 internal sealed record WorkDay(string Person, DateOnly Day)
 {
     public List<WorkSlice> Activity { get; init; } = [];
     public List<ProgressShot> Shots { get; init; } = [];
+    public List<ProgressReview> Reviews { get; init; } = [];
+
+    internal (ProgressShot? Start, ProgressShot? End, ProgressReview? Review) Pair(string project)
+    {
+        var start = Shots.LastOrDefault(s => s.Project == project && !s.End);
+        var end = Shots.LastOrDefault(s => s.Project == project);
+        if (end?.End != true || (start != null && end.At < start.At)) end = null;
+        return (start, end, Reviews.LastOrDefault(r => r.Start == start?.Image && r.End == end?.Image));
+    }
+
+    internal string CheckpointStatus()
+    {
+        if (Shots.Count == 0) return "No images";
+        var pairs = Shots.Select(s => s.Project).Distinct().Select(Pair).ToArray();
+        if (pairs.Any(p => p.Start != null && p.End != null && p.Review == null)) return "Ready to review";
+        if (pairs.Any(p => p.Start == null)) return "Start missing";
+        return pairs.Any(p => p.End == null) ? "End missing" : "Reviewed";
+    }
+
     public List<FileSignal> Changes { get; init; } = [];
 }
 
@@ -170,6 +190,31 @@ internal sealed partial class DemoStore
         Accounts.Contains(actor) && !Suspended(actor.PersonId) && LocalPolicy() != null &&
         ClockRecord(actor, DateTime.Now) is { ArrivalAt: not null, DepartureAt: null } clock && clock.Date == day;
 
+    internal static bool ActiveAssignment(Project p, DemoAccount actor) =>
+        !p.ArchivedDemo && p.IsDesignAvailableTo(actor.Name) && p.DeliveredOn == null &&
+        p.AgendaStage is not (HoldLane or CompletedLane);
+
+    internal bool NeedsDailyPair(DemoAccount actor, WorkDay day) =>
+        Projects.Any(p => ActiveAssignment(p, actor)) &&
+        !Projects.Any(p => ActiveAssignment(p, actor) && day.Pair(p.Id) is { Start: not null, End: not null });
+
+    internal bool CanReviewProgress(DemoAccount viewer) =>
+        viewer.PersonId is (DemoAccount.AdminId or "person-rashidi") &&
+        viewer.Role == DemoRole.Admin && CanViewProgress(viewer);
+
+    internal void ReviewProgress(DemoAccount viewer, string person, DateOnly date, string project, Guid start, Guid end)
+    {
+        if (!CanReviewProgress(viewer)) throw new ArgumentException("Only the designated managers can review daily progress.");
+        var day = ReadProgress(viewer, person, date);
+        var pair = day.Pair(project);
+        if (pair.Start?.Image != start || pair.End?.Image != end || pair.Review != null)
+            throw new ArgumentException("Refresh daily progress and check the current images.");
+        var path = WorkPath(person, date, null) ?? throw new FileNotFoundException();
+        day.Reviews.Add(new(start, end, viewer.PersonId, DateTimeOffset.Now));
+        Seal(path, JsonSerializer.SerializeToUtf8Bytes(day));
+        Audit($"Daily progress reviewed · {person} · {date:yyyy-MM-dd} · {project}");
+    }
+
     internal void SaveProgress(DemoAccount actor, WorkDay record, byte[]? image = null)
     {
         if (record.Person != actor.PersonId || !CanTrack(actor, record.Day)) throw new ArgumentException("No active studio shift.");
@@ -178,6 +223,8 @@ internal sealed partial class DemoStore
         {
             var shot = record.Shots.Last();
             if (!Projects.Any(p => p.Id == shot.Project && p.IsDesignAvailableTo(actor.Name))) throw new ArgumentException("Select your project.");
+            if (shot.End && record.Pair(shot.Project).Start == null)
+                throw new ArgumentException("Share a starting image for this project first.");
             Seal(WorkPath(actor.PersonId, record.Day, days, shot.Image)!, image);
         }
         Seal(WorkPath(actor.PersonId, record.Day, days)!, JsonSerializer.SerializeToUtf8Bytes(record));

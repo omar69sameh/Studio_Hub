@@ -14,7 +14,7 @@ public sealed class StudioHubAppSession : IDisposable
     public Application App { get; }
     public UIA3Automation Automation { get; }
 
-    public StudioHubAppSession(bool useStudioAccounts = false, Action<string>? prepare = null)
+    public StudioHubAppSession(bool useStudioAccounts = false, Action<string>? prepare = null, bool practice = false)
     {
         tempDir = Path.Combine(Path.GetTempPath(), $"studiohub-ui-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -33,6 +33,7 @@ public sealed class StudioHubAppSession : IDisposable
         };
         startInfo.Environment["STUDIO_HUB_DEMO_DATA"] = dataFile;
 
+        if (practice) startInfo.ArgumentList.Add("--practice");
         App = Application.Launch(startInfo);
         Automation = new UIA3Automation();
     }

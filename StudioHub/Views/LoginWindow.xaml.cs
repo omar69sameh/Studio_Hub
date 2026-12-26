@@ -9,11 +9,24 @@ public partial class LoginWindow : Window
     private readonly DemoStore store;
     private readonly Action<DemoAccount> openWorkspace;
 
-    internal LoginWindow(DemoStore store, Action<DemoAccount> openWorkspace)
+    internal LoginWindow(DemoStore store, Action<DemoAccount> openWorkspace, PracticeSession? practice = null)
     {
         this.store = store;
         this.openWorkspace = openWorkspace;
         InitializeComponent();
+        if (practice == null) return;
+        Welcome.Text = "Test session";
+        Intro.Text = "Choose an account and sign in. Sign out to switch roles. Closing Briefcase clears this session. Use sample images only. App activity is simulated. No real apps or folders are monitored.";
+        TestRole.Visibility = Visibility.Visible;
+        TestRole.ItemsSource = practice.Users.Select(a => $"{a.Role} · {a.Name}").ToArray();
+        TestRole.SelectionChanged += (_,_) =>
+        {
+            if (TestRole.SelectedIndex < 0) return;
+            EmailBox.Text = practice.Users[TestRole.SelectedIndex].Email;
+            PasswordBox.Password = practice.Password;
+        };
+        TestRole.SelectedIndex = 0;
+        System.Windows.Input.FocusManager.SetFocusedElement(this,TestRole);
     }
 
     private void SignIn(object sender, RoutedEventArgs e)

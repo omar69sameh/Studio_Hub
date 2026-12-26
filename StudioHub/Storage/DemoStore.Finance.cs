@@ -27,7 +27,7 @@ public sealed record FinanceCorrection(string Reason, DateTimeOffset RecordedAt,
 }
 
 public sealed record ProjectInvoice(Guid Id, string Number, DateOnly Date, DateOnly? Due, decimal Amount,
-    string Currency, string Note, FinanceCorrection? Void = null);
+    string Currency, string Note, FinanceCorrection? Void = null, InvoiceShare? Share = null);
 
 public sealed record ProjectPayment(Guid Id, FinanceEntryKind Kind, DateOnly Date, decimal Amount, string Currency,
     string Reference, string Note, Guid? InvoiceId, BriefAttachment? Receipt, FinanceCorrection? Void = null)
@@ -150,6 +150,8 @@ internal sealed partial class DemoStore
             throw new ArgumentException("That status change or effective date is unavailable for this quotation.");
         if (status is QuotationStatus.Issued or QuotationStatus.Accepted && quote.ValidThrough < date)
             throw new ArgumentException("This quotation is past its validity date. Record an expiry or create a revision.");
+        if (status == QuotationStatus.Accepted && project.Approval is { } approved && quote.Total != approved.Fee)
+            throw new ArgumentException("The quotation must match the approved fee.");
         var current = finance.Quotations.LastOrDefault(row => row.Status == QuotationStatus.Accepted);
         if (status == QuotationStatus.Accepted && current is not null && (date < current.History.Last().Date ||
             current.Number == quote.Number && current.Version > quote.Version))
@@ -166,6 +168,8 @@ internal sealed partial class DemoStore
         DateOnly? due, decimal amount, string note)
     {
         actor.Require(P.Invoices);
+        if (FinanceProject(projectId).ActiveBatch != null)
+            throw new ArgumentException("This project is already on an agency invoice.");
         var project = FinanceProject(projectId);
         var finance = FinanceRecords(project, currency);
         ValidateFinanceDate(date, project);
@@ -173,7 +177,7 @@ internal sealed partial class DemoStore
         number = number.Trim();
         if (number.Length == 0 || due < date)
             throw new ArgumentException("Enter an invoice number and a due date on or after the invoice date.");
-        if (Projects.SelectMany(row => row.Finance?.Invoices ?? []).Any(invoice => invoice.Number.Equals(number, StringComparison.OrdinalIgnoreCase)))
+        if (Projects.Concat(archived).SelectMany(row => row.Finance?.Invoices ?? []).Any(invoice => invoice.Number.Equals(number, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("That invoice number is already on record. Use a new number for a replacement.");
         var invoice = new ProjectInvoice(Guid.NewGuid(), number, date, due, amount, finance.Currency, note.Trim());
         Replace(project with { Finance = finance with { Invoices = [.. finance.Invoices, invoice] } });
@@ -228,6 +232,11 @@ internal sealed partial class DemoStore
             var payments = finance.Payments.Select(entry => entry.Id == recordId ? entry with { Void = correction } : entry).ToArray();
             ValidateCashHistory(project, finance.OpeningPaid, payments);
             Replace(project with { Finance = finance with { Payments = payments } });
+            return;
+        }
+        if (project.ActiveBatch?.Id == recordId)
+        {
+            VoidAgencyInvoice(recordId, correction);
             return;
         }
         if (!finance.Invoices.Any(invoice => invoice.Id == recordId && invoice.Void is null))

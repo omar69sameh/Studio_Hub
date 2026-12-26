@@ -25,7 +25,7 @@ internal sealed partial class DemoStore
         if (!CanReschedule(actor, item) || sessionId != null && sessionId != actor.PersonId)
             throw new ArgumentException("You cannot reschedule this item.");
         var today = CairoToday();
-        var visible = actor.Can(P.StudioAgenda) ? StudioAgenda(today, viewer: actor) : MyDayFor(actor, today);
+        var visible = actor.Can(P.StudioAgenda) ? StudioAgenda(today, viewer: actor, includeBoardCompletions: true) : MyDayFor(actor, today);
         if (!visible.Any(i => i.ProjectId == item.ProjectId && i.Activity == item.Activity &&
             i.MeetingId == item.MeetingId && i.MeetingActionId == item.MeetingActionId &&
             i.CheckpointId == item.CheckpointId && i.Due == item.Due && i.Time == item.Time &&
@@ -40,7 +40,12 @@ internal sealed partial class DemoStore
         switch (item.Activity)
         {
             case "Deadline":
-                Assign(project.Id, project.Lead, project.Contributors ?? [], date, actorId: actor.PersonId);
+                if (project.DeliveredOn != null) throw new ArgumentException("This project is already completed.");
+                if (project.AgendaStage == null && project.Due == null)
+                    project = project with { StageHistory = [.. project.StageHistory ?? [], new(HoldLane, actor.PersonId, DateTimeOffset.UtcNow, today)] };
+                if (project.Lead == null)
+                    Replace(project with { Due = date, InitialDeadline = project.InitialDeadline ?? date });
+                else Assign(project.Id, project.Lead, project.Contributors ?? [], date, actorId: actor.PersonId);
                 break;
             case "Creative handoff":
                 RequireSession(P.Assign);

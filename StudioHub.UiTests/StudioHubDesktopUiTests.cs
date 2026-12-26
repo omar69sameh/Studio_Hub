@@ -7,6 +7,45 @@ namespace StudioHub.UiTests;
 public class StudioHubDesktopUiTests
 {
     [Fact]
+    public void WeekOldDeliveryCanBeOpenedFromBothSearches()
+    {
+        const string title = "Archived pavilion";
+        using var session = new StudioHubAppSession(false, path =>
+        {
+            var today = DemoStore.CairoToday();
+            var sample = new Project("SH-222", title, "Agency", "Egypt", "Brief", "", today.AddDays(-20), [],
+                Lead: "Mariam", DeliveredOn: today.AddDays(-7));
+            System.IO.File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new[] { sample },
+                new System.Text.Json.JsonSerializerOptions { IgnoreReadOnlyProperties = true }));
+        });
+        session.SignIn("admin@studiohub.example");
+        var main = session.WaitForWindow("Briefcase");
+        var timeout = TimeSpan.FromSeconds(6);
+        AutomationElement Find(string id) => Retry.WhileNull(() =>
+            main.FindFirstDescendant(cf => cf.ByAutomationId(id)), timeout).Result!;
+        Find("ProjectsNav").AsRadioButton().IsChecked = true;
+        var query = Find("ProjectSearch").AsTextBox();
+        void Hidden() => Assert.True(Retry.WhileFalse(() =>
+            main.FindFirstDescendant(cf => cf.ByAutomationId("Gallery-SH-222")) == null, timeout).Success);
+        Hidden();
+        query.Text = title;
+        Find("Gallery-SH-222").AsButton().Invoke();
+        Assert.Contains("SH-222", Find("ProjectMeta").Name);
+        Find("BackToProjects").AsButton().Invoke();
+        Find("ProjectSearch").AsTextBox().Text = "";
+        Hidden();
+        Find("SearchButton").AsButton().Invoke();
+        var dialog = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Search projects"), timeout).Result!;
+        dialog.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!.AsTextBox().Text = "SH-222";
+        Assert.True(Retry.WhileFalse(() => dialog.FindFirstDescendant(cf => cf.ByAutomationId("ProjectSearchResults"))!
+            .AsListBox().Items.Length == 1, timeout).Success);
+        dialog.FindFirstDescendant(cf => cf.ByName("Open project"))!.AsButton().Invoke();
+        Assert.Contains("SH-222", Find("ProjectMeta").Name);
+        Find("BackToProjects").AsButton().Invoke();
+        Hidden();
+    }
+
+    [Fact]
     public void AdminCanCancelDeleteAndRestoreProject()
     {
         using var session = new StudioHubAppSession();
@@ -65,6 +104,73 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
+    public void PracticeSessionOffersTemporaryDesignerAndAdminSignIns()
+    {
+        using var session = new StudioHubAppSession(practice:true);
+        var login = session.WaitForWindow("Briefcase — Sign in");
+        Assert.Contains("TEST SESSION",login.Title);
+        login.FindFirstDescendant(cf=>cf.ByAutomationId("SignInButton"))!.AsButton().Invoke();
+        var main = session.WaitForWindow("Briefcase  |");
+        var missing = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Missing departure"),TimeSpan.FromSeconds(8)).Result!;
+        Assert.NotNull(missing);
+        missing.FindFirstDescendant(cf=>cf.ByAutomationId("DepartureHour"))!.AsComboBox().Select("6 PM");
+        missing.FindFirstDescendant(cf=>cf.ByAutomationId("DepartureMinute"))!.AsComboBox().Select("35");
+        missing.FindFirstDescendant(cf=>cf.ByName("Submit"))!.AsButton().Invoke();
+        var panel = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(6)).Result!;
+        Assert.NotNull(panel.FindFirstDescendant(cf=>cf.ByName("Share start")));
+        Assert.Contains("Practice pavilion",panel.FindFirstDescendant(cf=>cf.ByControlType(FlaUI.Core.Definitions.ControlType.ComboBox))!.AsComboBox().SelectedItem!.Name);
+        panel.Close();
+        OpenProfile(main);
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
+        login = session.WaitForWindow("Briefcase — Sign in");
+        login.FindFirstDescendant(cf=>cf.ByAutomationId("TestRole"))!.AsComboBox().Select(1);
+        login.FindFirstDescendant(cf=>cf.ByAutomationId("SignInButton"))!.AsButton().Invoke();
+        main = session.WaitForWindow("Briefcase  |");
+        OpenProfile(main);
+        var pending = Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByName("Review departures (1)")),TimeSpan.FromSeconds(5)).Result!;
+        pending.AsButton().Invoke();
+        var review = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Review departure"),TimeSpan.FromSeconds(5)).Result!;
+        Assert.Equal("6 PM",review.FindFirstDescendant(cf=>cf.ByAutomationId("DepartureHour"))!.AsComboBox().SelectedItem!.Name);
+        Assert.Equal("35",review.FindFirstDescendant(cf=>cf.ByAutomationId("DepartureMinute"))!.AsComboBox().SelectedItem!.Name);
+        review.FindFirstDescendant(cf=>cf.ByName("Approve"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>pending.Properties.IsOffscreen.ValueOrDefault,TimeSpan.FromSeconds(5)).Result);
+        if (main.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))?.IsOffscreen==false)
+            main.FindFirstDescendant(cf=>cf.ByAutomationId("ProfileButton"))!.AsButton().Invoke();
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("TeamNav"))!.AsRadioButton().IsChecked=true;
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("TeamProgress"))!.AsButton().Invoke();
+        var report = main;
+        Assert.True(Retry.WhileFalse(()=>report.FindFirstDescendant(cf=>cf.ByName("Sample day"))!=null,TimeSpan.FromSeconds(5)).Success);
+        Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName("No screenshots shared for this day.")));
+        Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName("Worked so far")));
+        report.FindFirstDescendant(cf=>cf.ByName("Sample day"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>report.FindFirstDescendant(cf=>cf.ByName("8h 45m")) != null,TimeSpan.FromSeconds(5)).Success);
+        foreach (var label in new[]{"Hours worked","Overtime","Lateness","45m","15m"})
+            Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName(label)));
+        if (Environment.GetEnvironmentVariable("BRIEFCASE_DAILY_PREVIEW") is { } output)
+        {
+            Thread.Sleep(600);
+            main.CaptureToFile(output);
+        }
+        report.FindFirstDescendant(cf=>cf.ByName("Idle"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>report.FindAllDescendants().Any(c=>c.Name?.Contains("12:30 PM – 12:45 PM")==true),TimeSpan.FromSeconds(5)).Success);
+        report.FindFirstDescendant(cf=>cf.ByName("List"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>report.FindAllDescendants().Any(c=>c.Name?.Contains("render output signal")==true),TimeSpan.FromSeconds(5)).Success);
+        var labels = report.FindAllDescendants().Select(c => c.Name ?? "").ToArray();
+        foreach (var name in new[]{"3ds Max","Photoshop","D5 Render","render output signal"})
+            Assert.Contains(labels,s=>s.Contains(name));
+        report.FindFirstDescendant(cf=>cf.ByName("Timeline"))!.AsButton().Invoke();
+        report.FindFirstDescendant(cf=>cf.ByName("Compare"))!.AsButton().Invoke();
+        var compare=Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Practice pavilion"),TimeSpan.FromSeconds(5)).Result!;
+        Assert.NotNull(compare);
+        compare.Close();
+        report.FindFirstDescendant(cf=>cf.ByName("Mark reviewed"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>report.FindAllDescendants().Any(c=>c.Name?.StartsWith("Reviewed by Ziad")==true),TimeSpan.FromSeconds(5)).Success);
+        report.FindFirstDescendant(cf=>cf.ByName("Today"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>report.FindFirstDescendant(cf=>cf.ByName("Worked so far")) != null,TimeSpan.FromSeconds(5)).Success);
+        main.Close();
+    }
+
+    [Fact]
     public void AdminProgressOpensOnlyFromTeamWithoutEnrollment()
     {
         using var session = new StudioHubAppSession(true, path =>
@@ -95,16 +201,19 @@ public class StudioHubDesktopUiTests
             var button = Assert.Single(buttons);
             Assert.Equal("TeamProgress", button.AutomationId);
             button.AsButton().Invoke();
-            var report = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Daily progress"), TimeSpan.FromSeconds(5)).Result!;
+            var report = main;
+            Assert.True(Retry.WhileFalse(()=>report.FindFirstDescendant(cf=>cf.ByName("Month"))!=null,TimeSpan.FromSeconds(5)).Success);
             Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("No screenshots shared for this day.")));
             report.FindFirstDescendant(cf => cf.ByName("Month"))!.AsButton().Invoke();
             Assert.NotNull(report.FindFirstDescendant(cf => cf.ByName("Daily breakdown")));
-            report.Close();
+            report.FindFirstDescendant(cf=>cf.ByName("‹ Team"))!.AsButton().Invoke();
         }
     }
 
-    [Fact]
-    public void ProgressTracksOnlyOnEnrolledWorkspaceAndOpensHistory()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ProgressTracksOnlyOnEnrolledWorkspaceAndOpensHistory(bool complete)
     {
         using var session = new StudioHubAppSession(true, path =>
         {
@@ -122,7 +231,7 @@ public class StudioHubDesktopUiTests
             store.BeginSession(user);
             store.AutoArrive(user);
             var day=store.ReadProgress(user,user.PersonId,DateOnly.FromDateTime(DateTime.Today));
-            foreach (bool end in new[]{false,true})
+            foreach (bool end in complete ? new[]{false,true} : new[]{false})
             {
                 day.Shots.Add(new(DateTimeOffset.Now,project.Id,end,"Fictional",Guid.NewGuid()));
                 store.SaveProgress(user,day,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
@@ -137,7 +246,8 @@ public class StudioHubDesktopUiTests
         dialog.FindFirstDescendant(cf=>cf.ByName("My day & month"))!.AsButton().Invoke();
         var history=Retry.WhileNull(()=>dialog.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(6)).Result!;
         Assert.NotNull(history);
-        Assert.NotNull(history.FindFirstDescendant(cf=>cf.ByName("Compare images")));
+        Assert.NotNull(history.FindFirstDescendant(cf=>cf.ByName(complete ? "Compare" : "End · Missing")));
+        Assert.Null(history.FindFirstDescendant(cf=>cf.ByName("Mark reviewed")));
         history.FindFirstDescendant(cf=>cf.ByName("Month"))!.AsButton().Invoke();
         Assert.True(Retry.WhileFalse(()=>history.FindFirstDescendant(cf=>cf.ByName("Daily breakdown"))!=null,TimeSpan.FromSeconds(5)).Success);
         history.Close();
@@ -149,6 +259,15 @@ public class StudioHubDesktopUiTests
         var wrap = Retry.WhileNull(()=>main.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
         Assert.Equal("Progress off", indicator.Name);
         Assert.Null(wrap.FindFirstDescendant(cf=>cf.ByName("Resume tracking")));
+        if (!complete)
+        {
+            Assert.Null(wrap.FindFirstDescendant(cf=>cf.ByName("Continue to departure")));
+            Assert.NotNull(wrap.FindFirstDescendant(cf=>cf.ByName("Share end & depart")));
+            wrap.FindFirstDescendant(cf=>cf.ByName("Cancel departure"))!.AsButton().Invoke();
+            Assert.True(Retry.WhileFalse(()=>main.ModalWindows.Length==0,TimeSpan.FromSeconds(5)).Success);
+            Assert.True(main.FindFirstDescendant(cf=>cf.ByAutomationId("DepartureButton"))!.IsEnabled);
+            return;
+        }
         wrap.FindFirstDescendant(cf=>cf.ByName("Continue to departure"))!.AsButton().Invoke();
         Assert.True(Retry.WhileFalse(()=>main.ModalWindows.Length==0,TimeSpan.FromSeconds(5)).Success);
         main.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
@@ -162,8 +281,11 @@ public class StudioHubDesktopUiTests
         var manager = session.WaitForWindow("Briefcase");
         manager.FindFirstDescendant(cf=>cf.ByAutomationId("TeamNav"))!.AsRadioButton().IsChecked=true;
         manager.FindFirstDescendant(cf=>cf.ByAutomationId("TeamProgress"))!.AsButton().Invoke();
-        var report = Retry.WhileNull(()=>manager.ModalWindows.FirstOrDefault(w=>w.Title=="Daily progress"),TimeSpan.FromSeconds(5)).Result!;
-        Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName("Compare images")));
+        var report = manager;
+        Assert.True(Retry.WhileFalse(()=>report.FindFirstDescendant(cf=>cf.ByName("Compare"))!=null,TimeSpan.FromSeconds(5)).Success);
+        Assert.NotNull(report.FindFirstDescendant(cf=>cf.ByName("Compare")));
+        report.FindFirstDescendant(cf=>cf.ByName("Mark reviewed"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>report.FindAllDescendants().Any(c=>c.Name?.StartsWith("Reviewed by Ziad")==true),TimeSpan.FromSeconds(5)).Success);
         report.Close();
     }
 
@@ -709,6 +831,35 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
+    public void DesignerCanChooseArabicWithoutChangingOriginal()
+    {
+        const string summary="Design a 6 x 4 m exhibition stand.\nArea: 24 m². Include a reception desk and a storage room.";
+        using var session=new StudioHubAppSession(false,path=>
+        {
+            System.IO.File.WriteAllText(path,"[]");
+            using var store=TestAccounts.Open(path);
+            var p=store.Create("Translation sample","Agency","Egypt",false,"Brief","",[],summary,null);
+            store.Assign(p.Id,"Mariam",[],DemoStore.CairoToday().AddDays(2));
+        });
+        session.SignIn("designer@studiohub.example");
+        var main=session.WaitForWindow("Briefcase");
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("DesignerNav"))!.AsRadioButton().IsChecked=true;
+        var arabic=Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId("DesignerSummaryArabic")),TimeSpan.FromSeconds(5)).Result!;
+        Assert.NotNull(arabic);
+        var original=main.FindFirstDescendant(cf=>cf.ByAutomationId("DesignerSummary"))!.AsTextBox().Text;
+        Assert.Equal(summary,original.ReplaceLineEndings("\n"));
+        if(Environment.GetEnvironmentVariable("BRIEFCASE_LOCAL_TRANSLATION_TEST")!="1") return;
+        arabic.AsButton().Invoke();
+        var translation=Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId("DesignerSummaryTranslation")),TimeSpan.FromMinutes(3),TimeSpan.FromMilliseconds(500)).Result!;
+        Assert.NotNull(translation);
+        string result=translation.AsTextBox().Text;
+        Assert.Matches("[ء-ي]",result);
+        Assert.Contains("24",result);
+        main.FindFirstDescendant(cf=>cf.ByAutomationId("DesignerSummaryOriginal"))!.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId("DesignerSummary"))?.AsTextBox().Text==original,TimeSpan.FromSeconds(5)).Success);
+    }
+
+    [Fact]
     public void StudioAccountsCanSignInAndOpenTheirRoleTools()
     {
         using var session = new StudioHubAppSession(useStudioAccounts: true);
@@ -894,12 +1045,50 @@ public class StudioHubDesktopUiTests
     }
 
     [Fact]
-    public void Accountant_OnlyHasFinanceRecordsWithoutStudioReports()
+    public void AccountantCanSwitchReportsAndSelectPendingOrReadyInvoices()
+    {
+        using var session = new StudioHubAppSession(false, path =>
+        {
+            using var store = TestAccounts.Open(path);
+            var admin = TestAccounts.Find("admin@studiohub.example")!;
+            foreach (string client in new[] { "BigBuzz", "Target" })
+            {
+                var p = store.Create("Stand", client, "Egypt", false, "Brief", "", [], null, null,
+                    assignment: new("Mariam", null, null), stage: new(DemoStore.CompletedLane, null, null));
+                if (client == "Target") store.ConfirmFee(p.Id, admin, new(1000, "EGP"));
+            }
+        });
+        session.SignIn("accountant@studiohub.example");
+        var main = session.WaitForWindow("Briefcase");
+        var timeout = TimeSpan.FromSeconds(6);
+        AutomationElement Find(string id) => Retry.WhileNull(() =>
+            main.FindFirstDescendant(cf => cf.ByAutomationId(id)), timeout).Result!;
+        Find("ReportsNav").AsRadioButton().IsChecked = true;
+        var picker = Find("ReportKind").AsComboBox();
+        Assert.Equal(new[] { "Agencies & clients", "Team performance" }, picker.Items.Select(i => i.Name).ToArray());
+        picker.Select(1);
+        Assert.NotNull(Find("ReportPerson"));
+        Assert.Null(main.FindFirstDescendant(cf => cf.ByName("Feedback & notes")));
+        Find("AccountingNav").AsRadioButton().IsChecked = true;
+        Find("MonthlyInvoiceButton").AsButton().Invoke();
+        var dialog = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Monthly agency invoice"), timeout).Result!;
+        var choices = dialog.FindFirstDescendant(cf => cf.ByAutomationId("MonthlyInvoiceChoices"))!.AsComboBox();
+        var issue = dialog.FindFirstDescendant(cf => cf.ByName("Issue invoice & save PDF"))!;
+        var names = choices.Items.Select(i => i.Name).ToList();
+        choices.Select(names.FindIndex(n => n.Contains("BigBuzz") && n.Contains("Awaiting fee approval")));
+        Assert.False(issue.IsEnabled);
+        choices.Select(names.FindIndex(n => n.Contains("Target") && n.Contains("EGP")));
+        Assert.True(issue.IsEnabled);
+        dialog.Close();
+    }
+
+    [Fact]
+    public void Accountant_CanOpenFinanceRecords()
     {
         using var session = new StudioHubAppSession();
         session.SignIn("accountant@studiohub.example");
         var main = session.WaitForWindow("Briefcase");
-        Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav")));
+        Assert.NotNull(main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav")));
         Window WaitForDialog(string title) => Retry.WhileNull(() =>
             main.ModalWindows.FirstOrDefault(dialog => dialog.Title.StartsWith(title, StringComparison.Ordinal)),
             TimeSpan.FromSeconds(8)).Result ?? throw new InvalidOperationException(
@@ -909,6 +1098,10 @@ public class StudioHubDesktopUiTests
         Assert.Contains("SH-002", shortcut.Title);
         shortcut.Close();
         main.FindFirstDescendant(cf => cf.ByAutomationId("AccountingNav"))!.AsRadioButton().IsChecked = true;
+        main.FindFirstDescendant(cf => cf.ByAutomationId("MonthlyInvoiceButton"))!.AsButton().Invoke();
+        var monthly = WaitForDialog("Monthly agency invoice");
+        Assert.NotNull(monthly.FindFirstDescendant(cf => cf.ByName("Issue invoice & save PDF")));
+        monthly.Close();
         main.FindFirstDescendant(cf => cf.ByAutomationId("FinanceRecordsButton"))!.AsButton().Invoke();
         var records = WaitForDialog("Finance records");
         Assert.NotNull(records.FindFirstDescendant(cf => cf.ByName("Record transaction…")));
@@ -1013,8 +1206,16 @@ public class StudioHubDesktopUiTests
         Assert.Equal("Manual name", Find("ProjectTitle").AsTextBox().Text);
         Assert.Equal("BigBuzz", Find("ClientName").AsComboBox().SelectedItem!.Name);
         Assert.Equal("Egypt", Find("RegionBox").AsComboBox().SelectedItem!.Name);
+        Assert.Null(Find("CreateProjectButton"));
+        Assert.Null(Find("QuickReviewer"));
+        Find("IntakeStatus").AsComboBox().Select("Completed");
+        Assert.NotNull(Find("QuickLead"));
+        Assert.Null(Find("CreateProjectButton"));
+        Assert.Null(Find("QuickReviewer"));
+        Find("IntakeStatus").AsComboBox().Select("In progress projects");
         Find("QuickLead").AsComboBox().Select(0);
         Find("QuickSuggestion").AsButton().Invoke();
+        Find("IntakeFee").AsTextBox().Text = "2500";
         Find("CreateAssign").AsButton().Invoke();
         Assert.True(Retry.WhileFalse(() => Find("AssignmentBrief")?.IsOffscreen == false, TimeSpan.FromSeconds(6)).Success);
         Find("AssignmentBrief").AsButton().Invoke();
@@ -1052,6 +1253,7 @@ public class StudioHubDesktopUiTests
         var briefBox = main.FindFirstDescendant(cf => cf.ByAutomationId("BriefText"))!.AsTextBox();
         briefBox.Text = "Automated UI test brief for booth design.";
 
+        main.FindFirstDescendant(cf => cf.ByAutomationId("IntakeStatus"))!.AsComboBox().Select("On hold");
         main.FindFirstDescendant(cf => cf.ByAutomationId("CreateProjectButton"))!.AsButton().Invoke();
 
         // After saving a project, the form clears ProjectTitle
@@ -1110,7 +1312,13 @@ public class StudioHubDesktopUiTests
         var popup = Retry.WhileNull(() => employeeWindow.ModalWindows.FirstOrDefault(w => w.Title == "Missing departure"),
             TimeSpan.FromSeconds(8)).Result;
         Assert.NotNull(popup);
-        popup.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!.AsTextBox().Text = "6:30 PM";
+        var hour = popup.FindFirstDescendant(cf => cf.ByAutomationId("DepartureHour"))!.AsComboBox();
+        var minute = popup.FindFirstDescendant(cf => cf.ByAutomationId("DepartureMinute"))!.AsComboBox();
+        Assert.False(popup.FindFirstDescendant(cf => cf.ByName("Submit"))!.IsEnabled);
+        hour.Select("12 AM");
+        Assert.True(Retry.WhileFalse(() => popup.FindAllDescendants().Any(c=>c.Name?.StartsWith("After midnight")==true), TimeSpan.FromSeconds(3)).Success);
+        hour.Select("6 PM");
+        minute.Select("30");
         popup.FindFirstDescendant(cf => cf.ByName("Submit"))!.AsButton().Invoke();
         var main = session.WaitForWindow("Briefcase");
         OpenProfile(main);
@@ -1124,9 +1332,12 @@ public class StudioHubDesktopUiTests
         var approval = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(w => w.Title == "Review departure"),
             TimeSpan.FromSeconds(8)).Result;
         Assert.NotNull(approval);
-        var input = approval.FindFirstDescendant(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!.AsTextBox();
-        Assert.Equal("6:30 PM", input.Text);
-        input.Text = "7:00 PM";
+        hour = approval.FindFirstDescendant(cf => cf.ByAutomationId("DepartureHour"))!.AsComboBox();
+        minute = approval.FindFirstDescendant(cf => cf.ByAutomationId("DepartureMinute"))!.AsComboBox();
+        Assert.Equal("6 PM", hour.SelectedItem!.Name);
+        Assert.Equal("30", minute.SelectedItem!.Name);
+        hour.Select("7 PM");
+        minute.Select("00");
         approval.FindFirstDescendant(cf => cf.ByName("Approve"))!.AsButton().Invoke();
         Assert.True(Retry.WhileFalse(() => review.Properties.IsOffscreen.ValueOrDefault, TimeSpan.FromSeconds(5)).Result);
     }

@@ -117,7 +117,19 @@ internal sealed class ProgressSession : IDisposable
 
     private (string App, string State) Sample()
     {
-        if (isolatedWorkspace) return ("—", "Unclassified");
+        if (isolatedWorkspace)
+        {
+            if (!StudioHub.App.Practicing) return ("—", "Unclassified");
+            if (context != null) return ("—", context);
+            return (Log.Activity.Count % 5) switch
+            {
+                0 => ("3ds Max", "Design interaction"),
+                1 => ("D5 Render", "Design interaction"),
+                2 => ("D5 Render", "Idle"),
+                3 => ("Photoshop", "Design interaction"),
+                _ => ("Other", "Other interaction")
+            };
+        }
         if (context != null || locked) return Classify(policy, null, null, locked, context);
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
         var handle = GetForegroundWindow();

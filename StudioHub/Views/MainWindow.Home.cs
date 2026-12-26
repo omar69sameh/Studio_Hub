@@ -495,12 +495,15 @@ public partial class MainWindow
         panel.Children.Add(empty);
         var dialog = new Window { Owner = this, FontFamily = FontFamily, Background = Background, Title = "Search projects", Content = panel, Width = 500,
             SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, FontSize = 14 };
+        var today = DemoStore.CairoToday();
         var projects = AccessibleProjects().Concat(store.Projects.Where(p => p.FinalReviewerId == account.PersonId &&
             store.CanDecideFinal(account, p) && p.FinalSubmissions?.Length > 0)).DistinctBy(p => p.Id)
-            .Select(p => new { p.Id, Label = $"{p.Title}   ·   {p.ClientLabel}   ·   {p.Id}" }).ToList();
+            .Select(p => new { p.Id, VisibleByDefault = p.InDefaultProjectView(today), Label = $"{p.Title}   ·   {p.ClientLabel}   ·   {p.Id}" }).ToList();
         void Filter()
         {
-            results.ItemsSource = projects.Where(p => p.Label.Contains(query.Text.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
+            var text = query.Text.Trim();
+            results.ItemsSource = projects.Where(p => text.Length == 0 ? p.VisibleByDefault :
+                p.Label.Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToList();
             results.SelectedIndex = results.Items.Count > 0 ? 0 : -1;
             empty.Visibility = VisibleWhen(results.Items.Count == 0);
         }

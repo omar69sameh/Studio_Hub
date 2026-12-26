@@ -155,6 +155,8 @@ public partial class MainWindow
                     {
                         BriefSummaryBox.Text = draft.Text;
                         generatedIntakeSummary = BriefSummaryBox.Text;
+                        if (!draft.Analysis.InferenceInterrupted)
+                            _=arabicPreparation.PrepareAsync(draft.Text);
                     }
                     BriefSummaryEditor.Visibility = Visibility.Visible;
                 }
@@ -206,6 +208,7 @@ public partial class MainWindow
     private void UpdateSavedAutomaticSummary(string projectId, BriefDraft draft)
     {
         var saved = store.Projects.First(item => item.Id == projectId);
+        arabicPreparation.Prepare(saved);
         if (projectSummaryDrafts.TryGetValue(projectId, out var editing))
         {
             if (string.IsNullOrWhiteSpace(editing.Text))
@@ -289,7 +292,11 @@ public partial class MainWindow
                     editing.SuggestedDeadline = draft.SuggestedDeadline;
                 }
                 if (!string.IsNullOrWhiteSpace(draft.Text))
+                {
                     ProjectSummary.Text = draft.Text;
+                    if (!draft.Analysis.InferenceInterrupted)
+                        _=arabicPreparation.PrepareAsync(draft.Text);
+                }
                 ShowProjectDeadline(editing.SuggestedDeadline);
                 SetAnalysisButton(ProjectAnalysisButton, editing.Analysis);
                 SetProjectSummaryStatus(DraftStatus(draft, draft.Analysis.NeedsRetry
@@ -460,6 +467,7 @@ public partial class MainWindow
     {
         var editing = currentProjectSummary ?? throw new ArgumentException("Select a project.");
         store.SaveBriefSummary(editing.ProjectId, editing.Text, editing.SuggestedDeadline, editing.Analysis);
+        arabicPreparation.Prepare(store.Projects.First(p=>p.Id==editing.ProjectId));
         projectSummaryDrafts.Remove(editing.ProjectId);
         RefreshAssignmentProjects(editing.ProjectId);
         SetProjectSummaryStatus("Summary saved. The team will see it when the brief is shared.");

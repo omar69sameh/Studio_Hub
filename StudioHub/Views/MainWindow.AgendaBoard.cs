@@ -26,7 +26,16 @@ public partial class MainWindow
                     "Complete project", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                     return;
             }
-            var previous = store.SetBoardLane(account, item, lane, confirmCompletion: completing);
+            DemoStore.ProposalTerms? terms = null;
+            DateOnly? deadline = null;
+            string? designer = null;
+            if (projectCard && (DemoStore.InProgress(lane) || completing))
+            {
+                var project = store.Projects.Single(p => p.Id == item.ProjectId);
+                if ((project.Lead == null || !completing && (project.Due == null || project.Approval == null)) &&
+                    !ConfirmBoardAssignment(project, completing, out terms, out deadline, out designer)) return;
+            }
+            var previous = store.SetBoardLane(account, item, lane, completing, terms, deadline, designer);
             lastMove = undo ? null : (item, previous);
             LoadMyDay();
             if (projectCard)
@@ -59,7 +68,9 @@ public partial class MainWindow
     {
         bool board = AgendaBoardMode.IsChecked == true;
         BoardTools.Visibility = VisibleWhen(board && lastMove != null);
-        AgendaMoveHint.Text = "Moving a final deadline changes project status. Other cards move independently. Right-click to reschedule.";
+        int count = agendaItems.Select(i => i.ProjectId).Distinct().Count();
+        AgendaMoveHint.Text = $"{count} {(count == 1 ? "project" : "projects")} · {agendaItems.Length} {(agendaItems.Length == 1 ? "card" : "cards")}    " +
+            "Drag a project to change its status. Other cards move independently. Right-click to reschedule.";
         MyDayGrid.Visibility = VisibleWhen(!board && agendaItems.Length > 0);
         OpenMyDayButton.Visibility = VisibleWhen(!board && MyDayGrid.SelectedItem is MyDayItem);
         AgendaBoard.Visibility = VisibleWhen(board);
@@ -97,7 +108,7 @@ public partial class MainWindow
             {
                 var people = string.Join(", ", item.FilterPeople.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct());
                 if (people.Length == 0) people = item.PersonName;
-                var due = item.Due.ToString("ddd, d MMM", CultureInfo.InvariantCulture);
+                var due = item.Undated ? "No deadline" : item.Due.ToString("ddd, d MMM", CultureInfo.InvariantCulture);
                 if (item.Time is TimeOnly time) due = (due + "  ·  ") + time.ToString("h:mm tt", CultureInfo.InvariantCulture);
                 var card = new Button {
                     Style = (Style)FindResource("AgendaTask"),

@@ -10,7 +10,7 @@ public sealed record CreativeRouting(ProductionRoute Route, string? LeadId, stri
     string[] ReviewerIds, bool ScheduleReviewRequired = false);
 
 public sealed record RoutingChange(DateTimeOffset At, string ActorId, ProductionRoute From, CreativeRouting To);
-public sealed record DesignAssignmentChange(DateTimeOffset At, string ActorId, string LeadId, string[] ContributorIds, DateOnly Due);
+public sealed record DesignAssignmentChange(DateTimeOffset At, string ActorId, string LeadId, string[] ContributorIds, DateOnly? Due);
 
 public sealed record CreativeDirection(Guid Id, int Version, string AuthorId, string Direction, string DesignerBrief,
     DateOnly SubmittedOn, ReviewDecision? Decision = null, string? Comments = null, string? ReviewerId = null,

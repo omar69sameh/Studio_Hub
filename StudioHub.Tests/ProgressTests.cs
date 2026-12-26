@@ -20,9 +20,10 @@ public class ProgressTests : TemporaryStoreTest
         var dev = new DemoAccount("dev@example.com","Dev",DemoRole.Developer,DemoAccount.DeveloperId);
         var designer=TestAccounts.Find("designer@studiohub.example");
         var manager=TestAccounts.Find("admin@studiohub.example");
+        var rashidi = manager with { PersonId="person-rashidi", Name="Rashidi", Email="rashidi@example.com" };
         var peer=TestAccounts.Find("nour@studiohub.example");
         File.WriteAllText(storePath+".accounts.json",JsonSerializer.Serialize(new TeamAccess(
-            new[]{dev,designer,manager,peer}.Select(a=>DemoStore.CreateCredential(a,"sample123456")).ToArray(),[])));
+            new[]{dev,designer,manager,peer,rashidi}.Select(a=>DemoStore.CreateCredential(a,"sample123456")).ToArray(),[])));
         using var store=new DemoStore(storePath);
         var date=DateOnly.FromDateTime(DateTime.Today);
         var id=store.Create("Studio demo","Agency","Egypt",false,"Brief","",[],null,null).Id;
@@ -55,6 +56,14 @@ public class ProgressTests : TemporaryStoreTest
         File.WriteAllText(old,"expired");
         store.PruneProgress();
         Assert.False(File.Exists(old));
+        Assert.True(store.NeedsDailyPair(designer,work));
+        Assert.Throws<ArgumentException>(() => store.RecordDeparture(designer));
+        Assert.Null(store.TodayAttendanceFor(designer)!.DepartureAt);
+        var endId = Guid.NewGuid();
+        work.Shots.Add(new(DateTimeOffset.Now,id,true,"End",endId));
+        store.SaveProgress(designer,work,[4,5,6]);
+        Assert.False(store.NeedsDailyPair(designer,work));
+        Assert.Throws<ArgumentException>(() => store.ReviewProgress(designer,designer.PersonId,date,id,imageId,endId));
         store.RecordDeparture(designer,DateTimeOffset.Now.AddMinutes(1));
         Assert.False(store.CanTrack(designer,date));
         Assert.Throws<ArgumentException>(()=>store.SaveProgress(designer,work));
@@ -71,6 +80,20 @@ public class ProgressTests : TemporaryStoreTest
         Assert.Single(store.ReadProgress(manager,designer.PersonId,date).Activity);
         Assert.Equal(new byte[]{1,2,3},store.ReadProgressImage(manager,designer.PersonId,date,imageId));
         Assert.Empty(store.ReadProgress(manager,designer.PersonId,date.AddDays(-1)).Activity);
+        Assert.True(store.CanReviewProgress(manager));
+        Assert.Throws<ArgumentException>(() => store.ReviewProgress(manager,designer.PersonId,date,id,imageId,Guid.NewGuid()));
+        store.EndSession();
+        store.BeginSession(rashidi);
+        store.ReviewProgress(rashidi,designer.PersonId,date,id,imageId,endId);
+        store.EndSession();
+        store.BeginSession(manager);
+        var reviewed = store.ReadProgress(manager,designer.PersonId,date);
+        Assert.Equal(rashidi.PersonId, reviewed.Pair(id).Review?.Reviewer);
+        Assert.Throws<ArgumentException>(() => store.ReviewProgress(manager,designer.PersonId,date,id,imageId,endId));
+        reviewed.Shots.Add(new(DateTimeOffset.Now,id,true,"Replacement",Guid.NewGuid()));
+        Assert.Null(reviewed.Pair(id).Review);
+        reviewed.Shots.Add(new(DateTimeOffset.Now,id,false,"New start",Guid.NewGuid()));
+        Assert.Null(reviewed.Pair(id).End);
         store.EndSession();
         store.BeginSession(designer);
         Assert.False(store.CanViewProgress(designer));

@@ -77,6 +77,14 @@ internal sealed partial class DemoStore
                 ? open : null);
     }
 
+    internal AttendanceRecord[] MissingDeparturePrompts(DemoAccount actor, DateTime now)
+    {
+        if (actor.PersonId is DemoAccount.AdminId or "person-rashidi" or "person-hossny" ||
+            !(actor.IsSuperAdmin || actor.Can(P.Attendance))) return [];
+        return Attendance.Where(r => r.PersonId == actor.PersonId && r.Missing(now))
+            .OrderBy(r => r.Date).ToArray();
+    }
+
     internal AttendanceRecord[] PendingReviews(DemoAccount actor) => actor.Can(P.ReviewDepartures)
         ? Attendance.Where(r => r.PersonId != actor.PersonId && r.ProposedExit != null && r.DepartureAt == null
             && AllAccounts.Any(a => a.PersonId == r.PersonId)).OrderBy(r => r.Date).ToArray() : [];
@@ -165,6 +173,9 @@ internal sealed partial class DemoStore
         if (now < arrival)
             throw new ArgumentException("Departure cannot be earlier than arrival. Check the computer clock.");
 
+        if (CanTrack(actor, list[idx].Date) && NeedsDailyPair(actor, ReadProgress(actor, actor.PersonId, list[idx].Date)))
+            throw new ArgumentException("Share start and end images for the same project before departure.");
+
         var updated = list[idx] with { DepartureAt = now };
         list[idx] = updated;
         SaveAttendance(list);
@@ -181,6 +192,9 @@ internal sealed partial class DemoStore
     };
 
     internal static readonly TimeSpan RegularDay = TimeSpan.FromHours(8);
+
+    internal static TimeSpan? DailyOvertime(TimeSpan? worked) =>
+        worked is null ? null : worked > RegularDay ? worked - RegularDay : TimeSpan.Zero;
 
     internal AttendanceReport BuildAttendanceReport(DateOnly month, TimeOnly shiftStart, IReadOnlySet<DayOfWeek> workdays)
     {
@@ -206,7 +220,7 @@ internal sealed partial class DemoStore
                 bool dayOff = scheduled && leave.Contains(date);
                 var late = scheduled && !dayOff ? record?.LateDuration(shiftStart) : null;
                 TimeSpan? worked = record?.DepartureAt - record?.ArrivalAt;
-                TimeSpan? overtime = worked is null ? null : worked > RegularDay ? worked - RegularDay : TimeSpan.Zero;
+                var overtime = DailyOvertime(worked);
                 return new AttendanceReportDay(personId, personName, date, record?.ArrivalAt, record?.DepartureAt,
                     scheduled, dayOff, late, worked, overtime, record?.Status(now));
             }).ToArray();

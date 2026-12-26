@@ -55,14 +55,7 @@ public sealed class DemoStoreIntegrationTests : TemporaryStoreTest
             Assert.NotNull(project.DeliveredOn);
             Assert.Equal(2, project.FinalSubmissions?.Length);
             Assert.Equal("Approved", project.FinalReviewLabel);
-            var feeNotice = Assert.Single(project.Notices ?? [], n => n.Kind == ProjectNoticeKind.FeesReady);
-            var accountant = TestAccounts.Find("accountant@studiohub.example")!;
-            var admin = TestAccounts.Find("admin@studiohub.example")! with { FinanceViewer = true };
-            Assert.True(admin.Can(Permission.Finance | Permission.Notifications));
-            Assert.Single(reloaded.NotificationsFor(accountant), n => n.NoticeId == feeNotice.Id);
-            Assert.DoesNotContain(reloaded.NotificationsFor(admin), n => n.NoticeId == feeNotice.Id);
-            Assert.DoesNotContain(reloaded.NotificationsFor(admin with { CustomPermissions = accountant.EffectivePermissions }),
-                n => n.NoticeId == feeNotice.Id);
+            Assert.DoesNotContain(project.Notices ?? [], n => n.Kind == ProjectNoticeKind.FeesReady);
         }
     }
 

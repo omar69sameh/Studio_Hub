@@ -36,7 +36,7 @@ public class AgendaMoveTests : TemporaryStoreTest
         store.SetBoardLane(admin, checkpoint, DemoStore.CompletedLane);
         Assert.Null(Read().DeliveredOn);
         Assert.Equal("Assigned", Read().Status);
-        store.SetBoardLane(admin, deadline, DemoStore.VariationsLane);
+        store.SetBoardLane(admin, deadline, DemoStore.VariationsLane, terms: new(500, "EGP"));
         Assert.Equal(DemoStore.CompletedLane, DemoStore.BoardLane(Read(), checkpoint, today));
         store.SubmitFinal(id, "Mariam", [new("layout.txt", [65])]);
         store.SetBoardLane(admin, deadline, DemoStore.CompletedLane, true);
@@ -44,7 +44,7 @@ public class AgendaMoveTests : TemporaryStoreTest
         Assert.False(store.CanReviewSubmission(admin, Read(), Read().FinalSubmissions!.Single()));
         store.SetBoardLane(admin, deadline, DemoStore.ProjectsLane);
         store.DecideFinal(id, 1, ReviewDecision.Approved, "");
-        Assert.Equal("Delivered", Read().Status);
+        Assert.Equal("Completed", Read().Status);
         Assert.Throws<ArgumentException>(() => store.SetBoardLane(admin, deadline, DemoStore.ProjectsLane));
     }
 

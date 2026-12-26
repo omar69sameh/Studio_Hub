@@ -164,6 +164,8 @@ internal sealed partial class DemoStore
         if (!CanDeleteProjects) throw new ArgumentException("Only an admin with project access can delete or restore projects.");
         var project = (deleted ? Projects : DeletedProjects()).SingleOrDefault(p => p.Id == id)
             ?? throw new ArgumentException("This project is no longer available.");
+        if (deleted && project.ActiveBatch != null)
+            throw new ArgumentException("Void the agency invoice before deleting a billed project.");
         MoveProject(project with { DeletedAt = deleted ? DateTimeOffset.UtcNow : null }, restore: !deleted);
         Audit($"{(deleted ? "Deleted" : "Restored")} project · {id} · {project.Title}", sessionId);
     }

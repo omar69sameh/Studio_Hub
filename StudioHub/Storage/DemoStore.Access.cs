@@ -7,7 +7,7 @@ namespace StudioHub;
 
 internal sealed record MemberAccess(DemoAccount Account, string Salt, string PasswordHash, bool Removed = false, bool MustChangePassword = false, int EmployeeNumber = 0, bool Suspended = false);
 internal sealed record TeamLeader(string PersonId, string[] MemberIds);
-internal sealed record TeamAccess(MemberAccess[] Members, TeamLeader[] Leaders);
+internal sealed record TeamAccess(MemberAccess[] Members, TeamLeader[] Leaders, bool StudioReportsMigrated = false);
 
 internal sealed partial class DemoStore
 {
@@ -47,6 +47,15 @@ internal sealed partial class DemoStore
         {
             access = JsonSerializer.Deserialize<TeamAccess>(File.ReadAllText(AccessPath), JsonOptions)
                 ?? throw new InvalidDataException("The account file is empty.");
+            // Upgrade the existing studio accountant once. Later developer overrides remain authoritative.
+            if (!access.StudioReportsMigrated)
+            {
+                SaveAccess(access with { Members = access.Members.Select(m =>
+                    !m.Removed && m.Account is { Role: DemoRole.Accountant, PersonId: "person-hossny", CustomPermissions: P permissions }
+                        && permissions.HasFlag(P.FinanceReports)
+                        ? m with { Account = m.Account with { CustomPermissions = permissions | P.Reports } }
+                        : m).ToArray() });
+            }
             if (access.Members.Any(m => m.Account.PersonId == DemoAccount.LegacyDeveloperId ||
                 m.Account.PersonId == DemoAccount.DeveloperId && m.Account.Role == DemoRole.Admin))
             {
@@ -68,7 +77,7 @@ internal sealed partial class DemoStore
         var numbers = access.Members.Concat(updated.Members).Where(item => item.EmployeeNumber > 0)
             .GroupBy(item => item.Account.PersonId).ToDictionary(group => group.Key, group => group.First().EmployeeNumber);
         int next = numbers.Values.DefaultIfEmpty().Max();
-        updated = updated with { Members = updated.Members.Select(item =>
+        updated = updated with { StudioReportsMigrated = true, Members = updated.Members.Select(item =>
         {
             if (!numbers.TryGetValue(item.Account.PersonId, out int number))
                 numbers[item.Account.PersonId] = number = ++next;

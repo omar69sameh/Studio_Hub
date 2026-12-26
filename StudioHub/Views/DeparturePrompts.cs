@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Threading;
 
 namespace StudioHub;
@@ -39,9 +40,7 @@ internal sealed class DeparturePrompts
         owner.Closed += (_, _) => timer.Stop();
     }
 
-    private AttendanceRecord[] Own() => account.IsSuperAdmin || account.Can(P.Attendance)
-        ? store.Attendance.Where(r => r.PersonId == account.PersonId && r.Missing(DateTime.Now)).OrderBy(r => r.Date).ToArray()
-        : [];
+    private AttendanceRecord[] Own() => store.MissingDeparturePrompts(account, DateTime.Now);
 
     private void Refresh()
     {
@@ -91,9 +90,22 @@ internal sealed class DeparturePrompts
             if (entries.Length == 1) panel.Children.Add(new TextBlock { Text = Label(entries[0]), TextWrapping = TextWrapping.Wrap });
             var detail = new TextBlock { Style = (Style)owner.FindResource("MutedText"), Margin = new Thickness(0,6,0,12) };
             panel.Children.Add(detail);
-            var time = new TextBox();
-            panel.Children.Add(new Label { Target = time, Content = approve ? "Departure · edit if needed" : "Departure time" });
-            panel.Children.Add(time);
+            var fields = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+            panel.Children.Add(fields);
+            ComboBox Picker(string title, string id)
+            {
+                var column = new StackPanel { Margin = new Thickness(0,0,8,0) };
+                var picker = new ComboBox { MaxDropDownHeight = 300 };
+                AutomationProperties.SetAutomationId(picker, id);
+                AutomationProperties.SetName(picker, title);
+                column.Children.Add(new Label { Target = picker, Content = title });
+                column.Children.Add(picker);
+                fields.Children.Add(column);
+                return picker;
+            }
+            var hour = Picker("Hour", "DepartureHour");
+            var minute = Picker("Minute", "DepartureMinute");
+            minute.ItemsSource = Enumerable.Range(0,60).Select(m => m.ToString("00",CultureInfo.InvariantCulture)).ToArray();
             var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,14) };
             panel.Children.Add(hint);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -102,32 +114,48 @@ internal sealed class DeparturePrompts
             actions.Children.Add(new Button { Content = approve ? "Close" : "Later", IsCancel = true, Margin = new Thickness(0,0,8,0) });
             actions.Children.Add(submit);
             panel.Children.Add(actions);
-            time.TextChanged += (_, _) =>
+            TimeOnly? SelectedTime() => hour.SelectedIndex > 0 && minute.SelectedIndex >= 0
+                ? new TimeOnly((entries[choices.SelectedIndex].ArrivalAt!.Value.Hour + hour.SelectedIndex - 1) % 24, minute.SelectedIndex)
+                : null;
+
+            void UpdateHint()
             {
                 var entry = entries[choices.SelectedIndex];
-                if (TimeOnly.TryParse(time.Text, CultureInfo.InvariantCulture, out var parsed) &&
-                    parsed.Hour < 7 && parsed < TimeOnly.FromDateTime(entry.ArrivalAt!.Value.DateTime))
-                    hint.Text = "After midnight · " + entry.Date.AddDays(1).ToString("ddd, d MMM", CultureInfo.InvariantCulture);
-                else hint.Text = approve ? "Approve the time shown or change it first." : "For example, 6:30 PM";
-            };
+                var selected = SelectedTime();
+                submit.IsEnabled = selected.HasValue;
+                if (selected is not { } exit)
+                {
+                    hint.Text = "Choose the hour you left.";
+                    return;
+                }
+                var nextDay = exit.Hour < 7 && exit < TimeOnly.FromDateTime(entry.ArrivalAt!.Value.DateTime);
+                var date = nextDay ? entry.Date.AddDays(1) : entry.Date;
+                hint.Text = (nextDay ? "After midnight · " : "") +
+                    date.ToString("ddd, d MMM", CultureInfo.InvariantCulture) + " at " +
+                    exit.ToString("h:mm tt", CultureInfo.InvariantCulture);
+            }
+
             void Select()
             {
                 var row = entries[choices.SelectedIndex];
                 detail.Text = $"Arrived at {row.ArrivalLabel}";
-                time.Text = row.ProposedExit?.ToString("h:mm tt", CultureInfo.InvariantCulture) ?? "";
-                if (!approve) hint.Text = "For example, 6:30 PM";
+                var first = row.ArrivalAt!.Value.Hour;
+                // Match the correction rule: hours before 7 AM can belong to the following day.
+                hour.ItemsSource = Enumerable.Range(first, 24 - first + Math.Min(first,7))
+                    .Select(h => new TimeOnly(h % 24,0).ToString("h tt", CultureInfo.InvariantCulture))
+                    .Prepend("Select hour").ToArray();
+                minute.SelectedIndex = row.ProposedExit?.Minute ?? 0;
+                hour.SelectedIndex = row.ProposedExit is { } proposed ? (proposed.Hour - first + 24) % 24 + 1 : 0;
+                UpdateHint();
             }
+            hour.SelectionChanged += (_, _) => UpdateHint();
+            minute.SelectionChanged += (_, _) => UpdateHint();
             choices.SelectionChanged += (_, _) => Select();
             Select();
-            dialog.ContentRendered += (_, _) => { time.Focus(); time.SelectAll(); };
+            dialog.ContentRendered += (_, _) => hour.Focus();
             submit.Click += (_, _) =>
             {
-                if (!TimeOnly.TryParseExact(time.Text.Trim(), ["h:mm tt", "hh:mm tt", "h tt", "h:mmtt", "HH:mm", "H:mm"],
-                    CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var exit))
-                {
-                    hint.Text = "Enter a time like 6:30 PM.";
-                    return;
-                }
+                if (SelectedTime() is not { } exit) return;
                 try
                 {
                     store.CorrectDeparture(account, entries[choices.SelectedIndex], exit, approve);

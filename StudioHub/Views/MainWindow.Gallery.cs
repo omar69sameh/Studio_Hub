@@ -48,7 +48,10 @@ public partial class MainWindow
         var query = ProjectSearch.Text.Trim();
         bool Pass(ComboBox box, string label) => box.SelectedIndex <= 0 ||
             string.Equals(box.SelectedItem as string, label, StringComparison.OrdinalIgnoreCase);
-        matches = catalog.Where(p => Pass(StatusFilter, HomeStatus(p)) && Pass(AgencyFilter, p.ClientLabel)
+        var today = DemoStore.CairoToday();
+        var visible = catalog.Where(p => p.InDefaultProjectView(today)).ToArray();
+        var source = query.Length == 0 ? visible : catalog;
+        matches = source.Where(p => Pass(StatusFilter, HomeStatus(p)) && Pass(AgencyFilter, p.ClientLabel)
             && Pass(DesignerFilter, p.LeadLabel) && (query.Length == 0 ||
             $"{p.Title} {p.Id} {p.ClientLabel} {p.LeadLabel} {p.Region}".Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToArray();
         if (reveal && selected != null && matches.All(p => p.Id != selected) && catalog.Any(p => p.Id == selected))
@@ -57,11 +60,13 @@ public partial class MainWindow
             ProjectSearch.Clear();
             StatusFilter.SelectedIndex = AgencyFilter.SelectedIndex = DesignerFilter.SelectedIndex = 0;
             updatingFilters = false;
-            matches = catalog;
+            // Direct links (including Ctrl+K) may open a hidden delivery without restoring the entire archive.
+            matches = visible.Any(p => p.Id == selected) ? visible : catalog.Where(p => p.Id == selected).ToArray();
+            source = matches;
         }
         ProjectsGrid.ItemsSource = matches;
         ProjectsGrid.SelectedItem = matches.FirstOrDefault(p => p.Id == selected) ?? matches.FirstOrDefault();
-        ProjectsTotals.Text = matches.Length == catalog.Length ? ProjectTotals(catalog) : $"{matches.Length} of {catalog.Length} projects";
+        ProjectsTotals.Text = matches.Length == source.Length ? ProjectTotals(matches) : $"{matches.Length} of {source.Length} projects";
         DrawGallery();
     }
 

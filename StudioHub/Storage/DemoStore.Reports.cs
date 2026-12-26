@@ -184,7 +184,7 @@ internal sealed partial class DemoStore
 
     private static string HistoricalStatus(Project project, IEnumerable<CapacityAssignment> assignments, DateOnly cutoff) =>
         project.StageHistory?.LastOrDefault(change => change.Day <= cutoff)?.Lane == CompletedLane ? CompletedLane
-        : project.DeliveredOn <= cutoff ? "Delivered"
+        : project.DeliveredOn <= cutoff ? project.AgendaStage == null ? "Delivered" : CompletedLane
         : project.StageHistory?.LastOrDefault(change => change.Day <= cutoff)?.Lane is string lane ? Project.StageLabel(lane)
         : assignments.Any(row => row.Stage == TeamRole.Design && row.AssignedOn <= cutoff && (row.RemovedOn is null || row.RemovedOn > cutoff)) ? "Assigned"
         : assignments.Any(row => row.Stage == TeamRole.Creative && row.AssignedOn <= cutoff && (row.RemovedOn is null || row.RemovedOn > cutoff)) ? "Creative"
@@ -401,6 +401,8 @@ internal sealed partial class DemoStore
                     && (entry.Void is null || entry.Void.Date > cutoff)).ToArray();
                 decimal paid = applied.Sum(entry => entry.Cash);
                 decimal credits = applied.Sum(entry => entry.Credit);
+                if (invoice.Share != null)
+                    (_, paid, credits) = project.FinanceTotalsThrough(cutoff);
                 bool voided = invoice.Void?.Date <= cutoff;
                 yield return new(project, invoice.Date, "Invoice", invoice.Number, currency, voided ? null : invoice.Amount,
                     voided ? null : paid, voided ? null : credits, voided ? null : invoice.Amount - paid - credits,

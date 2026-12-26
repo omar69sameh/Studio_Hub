@@ -25,7 +25,18 @@ public partial class MainWindow
         var departureTime = DateTimeOffset.Now;
         progress?.Stop();
         if (account.Role == DemoRole.Designer && store.LocalPolicy() != null && store.ClockRecord(account,DateTime.Now) is { } shift && store.CanTrack(account,shift.Date))
-            ProgressView.Safe(this,()=>OpenProgressPanel(true));
+        {
+            var day = store.ReadProgress(account, account.PersonId, shift.Date);
+            if (!store.NeedsDailyPair(account, day))
+                ProgressView.Safe(this,()=>OpenProgressPanel(true));
+            else
+            {
+                OpenProgressPanel(true);
+                if (store.NeedsDailyPair(account, store.ReadProgress(account, account.PersonId, shift.Date)))
+                    return "Departure cancelled. Your shift is still open.";
+                departureTime = DateTimeOffset.Now;
+            }
+        }
         var record = store.RecordDeparture(account, departureTime);
         RefreshAttendanceStatus();
         return $"Departure recorded at {record.DepartureLabel} (local time).";

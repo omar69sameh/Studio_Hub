@@ -7,12 +7,19 @@ namespace StudioHub;
 public partial class App : Application
 {
     private DemoStore? store;
+    private PracticeSession? practice;
+    internal static bool Practicing => Current is App { practice: not null };
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         try
         {
+            if (e.Args is ["--practice"])
+            {
+                practice = new PracticeSession();
+                practice.Prepare();
+            }
             store = new DemoStore(DemoStore.DefaultPath);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
@@ -57,7 +64,7 @@ public partial class App : Application
         ShowLogin();
     }
 
-    private void ShowLogin() => SwitchTo(() => new LoginWindow(store!, OpenWorkspace));
+    private void ShowLogin() => SwitchTo(() => new LoginWindow(store!, OpenWorkspace, practice));
 
     private void OpenWorkspace(DemoAccount account)
     {
@@ -85,6 +92,7 @@ public partial class App : Application
     {
         Window? previous = MainWindow;
         Window next = createWindow();
+        if (practice != null) next.Title += "  |  TEST SESSION - temporary data";
         MainWindow = next;
         next.Show();
         previous?.Close();
@@ -94,6 +102,11 @@ public partial class App : Application
     {
         store?.EndSession();
         store?.Dispose();
+        try { practice?.Dispose(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"Temporary test files could not be removed. {ex.Message}", "Briefcase test session");
+        }
         base.OnExit(e);
     }
 }

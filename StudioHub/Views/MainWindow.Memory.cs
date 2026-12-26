@@ -348,6 +348,7 @@ public partial class MainWindow
         if (ProjectsGrid.SelectedItem is not Project project || BriefHistoryList.SelectedItem is not BriefVersion version)
             return "";
         var confirmed = store.ConfirmBriefVersion(project.Id, version.Id, account);
+        arabicPreparation.Prepare(store.Projects.First(p=>p.Id==project.Id));
         projectSummaryDrafts.Remove(project.Id);
         currentProjectSummary = null;
         RefreshAssignmentProjects(project.Id);

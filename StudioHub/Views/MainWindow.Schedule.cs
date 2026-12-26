@@ -287,9 +287,18 @@ public partial class MainWindow
     private void StartWorkspaceAlerts()
     {
         var announced = new HashSet<(string, Guid?, int?, DateTimeOffset)>();
+        var lastDay = DemoStore.CairoToday();
         void Check()
         {
             if (packageOperationRunning) return;
+            var today = DemoStore.CairoToday();
+            if (today != lastDay)
+            {
+                lastDay = today;
+                if (MyDayNav.IsChecked == true) LoadMyDay();
+                if (ProjectsNav.IsChecked == true && BrowserTools.Visibility == Visibility.Visible)
+                    ApplyCatalog((ProjectsGrid.SelectedItem as Project)?.Id, false);
+            }
             if (account.Can(P.Checkups)) store.EnsureCheckupReminders(account.Name);
             var notices = store.NotificationsFor(account);
             bool fresh = false;

@@ -98,17 +98,23 @@ public sealed partial record Project(
     ProjectHold[]? Holds = null,
     Guid? ContractId = null,
     string? FinalReviewerId = null, bool ArchivedDemo = false, Dictionary<string, string>? BoardPositions = null,
-    ProjectStageChange[]? StageHistory = null, bool BriefSummaryProvisional = false, DateTimeOffset? DeletedAt = null)
+    ProjectStageChange[]? StageHistory = null, bool BriefSummaryProvisional = false, DateTimeOffset? DeletedAt = null, ProposalApproval? Approval = null)
 {
+    [JsonInclude] internal PreparedArabic? ArabicBrief { get; init; }
+    [JsonInclude] internal PreparedArabic? ArabicHighlights { get; init; }
     [JsonIgnore] public string CurrentBriefTitle => LatestConfirmedBriefVersion is { } version
         ? $"Current brief v{version.Version} · Confirmed" : "Current brief";
     [JsonIgnore]
     public BriefVersion? LatestConfirmedBriefVersion =>
         BriefVersions?.Where(v => v.Status == BriefVersionStatus.Confirmed).MaxBy(v => v.Version);
 
+    // The delivery day is day one. Keep history available for search, reports and billing.
+    internal bool InDefaultProjectView(DateOnly today) =>
+        DeliveredOn is not DateOnly delivered || today.DayNumber - delivered.DayNumber < 7;
+
     [JsonIgnore] public string? AgendaStage => StageHistory?.LastOrDefault()?.Lane;
     [JsonIgnore] public bool CompletedByAdmin => AgendaStage == DemoStore.CompletedLane && DeliveredOn != null;
-    public string Status => CompletedByAdmin ? DemoStore.CompletedLane : DeliveredOn is not null ? "Delivered"
+    public string Status => DeliveredOn != null && AgendaStage != null ? DemoStore.CompletedLane : DeliveredOn is not null ? "Delivered"
         : AgendaStage is { } lane ? StageLabel(lane)
         : EffectiveRoute == ProductionRoute.CreativeFirst && !DesignReleased ? "Creative"
         : Lead is null ? "Received" : "Assigned";
@@ -117,7 +123,7 @@ public sealed partial record Project(
     public string LeadLabel => string.IsNullOrWhiteSpace(Lead) ? "Unassigned" : Lead;
     [JsonIgnore] public string LeadInitial => NameBadge.Initial(Lead);
     [JsonIgnore] public string LeadTint => NameBadge.Tint(Lead);
-    public string DueLabel => FormatDate(Due);
+    public string DueLabel => Due == null && AgendaStage == DemoStore.HoldLane ? "No deadline" : FormatDate(Due);
     public string InitialDeadlineLabel => FormatDate(InitialDeadline ?? Due);
     public DateOnly? SubmittedOn => FinalSubmissions?.LastOrDefault()?.SubmittedOn;
     public string SubmittedOnLabel => FormatDate(SubmittedOn);
@@ -229,12 +235,12 @@ internal sealed partial class DemoStore : IDisposable
         }
     }
 
-    internal sealed record IntakeAssignment(string Lead, DateOnly Due, string? Reviewer);
+    internal sealed record IntakeAssignment(string Lead, DateOnly? Due, string? Reviewer);
 
     internal Project Create(string title, string client, string region, bool? isFreelance, string brief, string missingDetails,
         IReadOnlyList<BriefAttachment> attachments, string? summary, DateOnly? suggestedDeadline, bool summaryPending = false,
         BriefAnalysis? analysis = null, Guid? contractId = null, string actorId = DemoAccount.AdminId,
-        IntakeAssignment? assignment = null, bool provisionalSummary = false)
+        IntakeAssignment? assignment = null, bool provisionalSummary = false, IntakeStage? stage = null)
     {
         RequireSession(P.Intake);
         if (assignment != null) RequireSession(P.Assign);
@@ -260,10 +266,33 @@ internal sealed partial class DemoStore : IDisposable
             BriefSummary: string.IsNullOrWhiteSpace(summary) ? null : summary.Trim(), SuggestedDeadline: suggestedDeadline,
             BriefSummaryPending: summaryPending, Analysis: analysis, ContractId: contractId,
             BriefSummaryProvisional: provisionalSummary && summaryPending);
+        if (stage != null)
+        {
+            var actor = Accounts.FirstOrDefault(a => a.PersonId == actorId) ?? throw new ArgumentException("Sign in again.");
+            if (sessionId != null && actorId != sessionId) throw new ArgumentException("Sign in again.");
+            if (stage.Lane != HoldLane && assignment == null)
+                throw new ArgumentException("Choose a designer for this project.");
+            if (stage.Lane == HoldLane) actor.Require(P.Holds);
+            else if (stage.Lane == CompletedLane)
+            {
+                actor.Require(P.ReviewFinal);
+                actor.Require(P.Assign);
+                if (actor.Role != DemoRole.Admin)
+                    throw new ArgumentException("Only an admin can record completed work.");
+                project = project with { DeliveredOn = project.Received };
+            }
+            else if (!InProgress(stage.Lane)) throw new ArgumentException("Choose a starting status.");
+            var due = assignment?.Due ?? stage.Due;
+            project = project with { Due = due, InitialDeadline = due,
+                StageHistory = [new(stage.Lane, actorId, DateTimeOffset.UtcNow, project.Received)] };
+
+        }
         project = EnsureInitialBriefVersion(project, actorId);
-        project = ApplyAgencyRouting(project, actorId);
+        if (project.DeliveredOn == null) project = ApplyAgencyRouting(project, actorId);
         if (assignment != null)
-            project = BuildAssignment(project, assignment.Lead, [], assignment.Due, null, null, actorId, assignment.Reviewer);
+            project = BuildAssignment(project, assignment.Lead, [], assignment.Due ?? project.Due, null, null, actorId, assignment.Reviewer);
+        if (stage != null && InProgress(stage.Lane))
+            project = StartProduction(project, Accounts.Single(a => a.PersonId == actorId), stage.Terms);
         Save([project, .. Projects]);
         return project;
     }
@@ -299,6 +328,18 @@ internal sealed partial class DemoStore : IDisposable
     internal static bool CanResumeSummary(Project project, DemoAccount actor) =>
         project.BriefSummaryPending && (actor.Can(P.Brief) || actor.Can(P.Intake) ||
             actor.Can(P.Work) && project.IsDesignAvailableTo(actor.Name) && project.LatestConfirmedBriefVersion is not { Version: > 1 });
+
+    internal void SavePreparedArabic(string id,string source,PreparedArabic? full,PreparedArabic? highlights)
+    {
+        var project=Projects.FirstOrDefault(p=>p.Id==id);
+        if (project==null || project.BriefSummary!=source || project.BriefSummaryPending ||
+            project.BriefSummaryProvisional || project.DeletedAt!=null) return;
+        if (full!=null && full.Key!=ArabicPreparation.Key(source)) return;
+        if (highlights!=null && (OllamaBriefSummary.DesignerHighlights(project) is not {} current ||
+            highlights.Key!=ArabicPreparation.Key(current))) return;
+        var updated=project with { ArabicBrief=full??project.ArabicBrief, ArabicHighlights=highlights??project.ArabicHighlights };
+        if (updated!=project) Replace(updated);
+    }
 
     internal void SaveBriefAnalysis(string projectId, BriefDraft draft, bool publishSummary)
     {
@@ -354,7 +395,7 @@ internal sealed partial class DemoStore : IDisposable
     {
         if (lead is null || lead != project.Lead && !IsActiveDesigner(lead))
             throw new ArgumentException("Select a lead designer.");
-        if (due is null)
+        if (due is null && project.AgendaStage != HoldLane && project.DeliveredOn == null)
             throw new ArgumentException("Set a deadline.");
 
         reviewerId ??= project.FinalReviewerId;
@@ -389,9 +430,9 @@ internal sealed partial class DemoStore : IDisposable
         if (project.Lead != lead || project.Due != due || !(project.Contributors ?? []).SequenceEqual(team))
             updated = updated with { DesignAssignmentHistory = [.. project.DesignAssignmentHistory ?? [],
                 new DesignAssignmentChange(now, actorId, DesignPersonId(lead),
-                    team.Select(DesignPersonId).ToArray(), due.Value)] };
+                    team.Select(DesignPersonId).ToArray(), due)] };
 
-        foreach (var designer in updated.DesignReleased ? team.Prepend(lead) : [])
+        foreach (var designer in updated.DesignReleased && updated.DeliveredOn == null ? team.Prepend(lead) : [])
         {
             if (!project.IsAssignedTo(designer))
                 notices.Add(new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.Assigned, designer,
@@ -428,6 +469,8 @@ internal sealed partial class DemoStore : IDisposable
             throw new ArgumentException("Enter the total fee before entering the paid amount.");
         if (fee is not null && (currency.Length != 3 || currency.Any(ch => ch is < 'A' or > 'Z')))
             throw new ArgumentException("Enter a three-letter currency code for the fee, such as EGP.");
+        if (project.Approval != null && (fee != project.Approval.Fee || currency != project.Approval.Currency))
+            throw new ArgumentException("The admin approved this proposal. Change its fee in project details.");
         if (project.Finance is { } ledger)
         {
             if (currency != ledger.Currency || paidAmount != null || fee == null || !project.CanSetAgreedFee)
@@ -470,6 +513,8 @@ internal sealed partial class DemoStore : IDisposable
         var project = Projects.FirstOrDefault(item => item.Id == projectId)
             ?? throw new ArgumentException("Select a project.");
         if (project.CompletedByAdmin) throw new ArgumentException("Reopen the project before reviewing files.");
+        if (decision == ReviewDecision.Approved && string.IsNullOrWhiteSpace(project.Lead))
+            throw new ArgumentException("Assign the designer who finished this project before approval.");
         if (sessionId != null && !Accounts.Any(a => a.PersonId == sessionId && CanDecideFinal(a, project)))
             throw new ArgumentException("Only the designated reviewer can decide this submission.");
         if (!project.DesignReleased)
@@ -495,14 +540,6 @@ internal sealed partial class DemoStore : IDisposable
         if (decision == ReviewDecision.Approved)
         {
             updated = updated with { DeliveredOn = today, InitialDeadline = project.InitialDeadline ?? project.Due };
-            if (project.DeliveredOn is null)
-            {
-                string message = project.RemainingAmount == 0
-                    ? "Final delivery approved. This project is paid in full."
-                    : "Final delivery approved. Review the balance and start fee collection.";
-                updated = updated with { Notices = [.. project.Notices ?? [], new ProjectNotice(Guid.NewGuid(), ProjectNoticeKind.FeesReady,
-                    null, message, decidedAt, Version: version)] };
-            }
         }
         Replace(updated);
     }
@@ -543,8 +580,7 @@ internal sealed partial class DemoStore : IDisposable
             (notice.CheckpointId != null || notice.ClientFeedbackId != null || notice.Kind == ProjectNoticeKind.CheckupReviewed))
             return false;
         if (notice.Kind == ProjectNoticeKind.FeesReady)
-            return account.Role == DemoRole.Accountant && account.Can(P.Finance) && project.DeliveredOn is not null &&
-                !(project.CompletedByAdmin && notice.Version is null);
+            return account.Role == DemoRole.Accountant && account.Can(P.Finance) && project.Approval?.NoticeId == notice.Id;
         if (notice.MeetingId is Guid meetingId)
             return notice.RecipientPersonId == account.PersonId
                 && project.Meetings?.Any(meeting => meeting.Id == meetingId && CanOpenMeeting(meeting, account)) == true;
@@ -636,11 +672,13 @@ internal sealed partial class DemoStore : IDisposable
     private void Save(IReadOnlyList<Project> projects, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
     {
         var previous = Projects.ToDictionary(item => item.Id);
+        projects=projects.Select(p=>previous.TryGetValue(p.Id,out var prior) && p.BriefSummary!=prior.BriefSummary
+            ? p with { ArabicBrief=null, ArabicHighlights=null } : p).ToArray();
         var edits = projects.Where(item => !ReferenceEquals(item, previous.GetValueOrDefault(item.Id)))
             .Select(item => (Project: item, Fields: Changes(previous.GetValueOrDefault(item.Id), item))).ToArray();
         WriteData(filePath, projects.Concat(archived).ToArray(), projectJsonOptions);
         Projects = projects;
-        var automated = action is nameof(EnsureCheckupReminders) or nameof(SaveBriefAnalysis);
+        var automated = action is nameof(EnsureCheckupReminders) or nameof(SaveBriefAnalysis) or nameof(SavePreparedArabic);
         foreach (var edit in edits)
             Audit($"{ActionLabel(action)} · {edit.Project.Id} · {edit.Project.Title}", automated ? "system" : null, edit.Fields);
     }

@@ -391,6 +391,7 @@
                         </StackPanel>
                     </DockPanel>
                 <Grid Margin="0,0,8,0">
+                    <StackPanel x:Name="DailyProgressPage" Visibility="Collapsed"/>
                     <ContentControl x:Name="ReportsPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch"/>
                     <StackPanel x:Name="HomePage" Visibility="Collapsed">
                         <Grid Margin="0,0,0,16">
@@ -523,22 +524,24 @@
                             <TextBlock x:Name="IntakeProjectType" Style="{StaticResource MutedText}" Margin="0,4,0,12"
                                        AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                             <TextBlock x:Name="BriefFacts" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,10"/>
-                            <StackPanel x:Name="QuickTeam" Visibility="Collapsed">
-                                <TextBlock Text="Assign now  ·  optional" Style="{StaticResource SectionTitle}"/>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <Label Content="Designer" Target="{Binding ElementName=QuickLead}"/>
-                                        <ComboBox x:Name="QuickLead" DisplayMemberPath="Name" SelectedValuePath="Id"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <Label Content="Final reviewer" Target="{Binding ElementName=QuickReviewer}"/>
-                                        <ComboBox x:Name="QuickReviewer" DisplayMemberPath="Name" SelectedValuePath="Id"/>
-                                    </StackPanel>
+                            <StackPanel x:Name="IntakeStagePanel">
+                                <Label Content="Project status" Target="{Binding ElementName=IntakeStatus}"/>
+                                <ComboBox x:Name="IntakeStatus"/>
+                                <Grid x:Name="IntakeApproval">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel><Label Content="Approved fee *" Target="{Binding ElementName=IntakeFee}"/>
+                                        <TextBox x:Name="IntakeFee"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><Label Content="Currency" Target="{Binding ElementName=IntakeCurrency}"/>
+                                        <TextBox x:Name="IntakeCurrency" MaxLength="3"/></StackPanel>
                                 </Grid>
-                                <Label Content="Design deadline" Target="{Binding ElementName=QuickDue}"/>
+                                <Label x:Name="IntakeDateLabel" Content="Design deadline" Target="{Binding ElementName=QuickDue}"/>
                                 <local:CalendarDatePicker x:Name="QuickDue"/>
                                 <Button x:Name="QuickSuggestion" Style="{StaticResource Mint}" Click="UseQuickDate" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                            </StackPanel>
+                            <StackPanel x:Name="QuickTeam" Visibility="Collapsed">
+                                <TextBlock x:Name="QuickTeamHeading" Text="Design team" Style="{StaticResource SectionTitle}"/>
+                                <Label x:Name="QuickLeadLabel" Content="Designer *" Target="{Binding ElementName=QuickLead}"/>
+                                <ComboBox x:Name="QuickLead" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                             </StackPanel>
                             </StackPanel>
                         </Border>
@@ -593,8 +596,6 @@
                                             Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                                 </StackPanel>
                             </Grid>
-                            <Label Content="Final reviewer" Target="{Binding ElementName=ReviewerBox}"/>
-                            <ComboBox x:Name="ReviewerBox" DisplayMemberPath="Name" SelectedValuePath="Id" Margin="0,0,0,12"/>
                             <Expander x:Name="AssignmentContributors" Header="Contributors" Margin="0,0,0,10">
                                 <ListBox x:Name="ContributorBox" SelectionMode="Multiple" DisplayMemberPath="Name" MinHeight="76" Margin="0,7,0,0"
                                          AutomationProperties.Name="Optional design contributors"/>
@@ -1273,6 +1274,7 @@
                                                         <Button x:Name="ProjectContractButton" Content="Change contract" Visibility="Collapsed" Click="LinkProjectContract" Style="{StaticResource Quiet}" HorizontalAlignment="Left"/>
                                                         <Button x:Name="GateOpenProjectMeetings10" Content="Project _meetings" Click="OpenProjectMeetings" HorizontalAlignment="Left" Margin="0,8,8,0"/>
                                                         <Button x:Name="EditDeadlineButton" Content="Edit assignment or _deadline" Click="EditSelectedAssignment" HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="False" Padding="8,7"/>
+                                                        <Button x:Name="ProposalButton" Visibility="Collapsed" Style="{StaticResource Mint}" Click="EditProposal" Margin="8,8,0,0"/>
                                                         <Button x:Name="DeleteProjectButton" Content="Delete project" Visibility="Collapsed" Click="DeleteProject"
                                                                 Style="{StaticResource Quiet}" Foreground="#A63535" Margin="8,8,0,0"/>
                                                     </WrapPanel>
@@ -1929,6 +1931,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
+                                            <Button x:Name="MonthlyInvoiceButton" Visibility="Collapsed" Content="Monthly invoice…" Click="OpenMonthlyInvoice" Style="{StaticResource Mint}" Margin="0,0,8,0"/>
                                             <Button x:Name="GateExportAttendanceWorkbook16" Content="Attendance _Excel…" Click="ExportAttendanceWorkbook"
                                                     Margin="0,0,8,0"/>
                                             <Button x:Name="GateExportAccountingCsv17" Content="_Download CSV…" Click="ExportAccountingCsv"

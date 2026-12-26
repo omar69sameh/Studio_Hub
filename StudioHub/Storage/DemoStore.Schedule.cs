@@ -16,9 +16,9 @@ public sealed record CheckpointRow(ScheduledCheckup Checkpoint, string Status)
 public sealed record MyDayItem(string ProjectId, string ProjectTitle, string Task, DateOnly Due,
     string When, Guid? CheckpointId = null, Guid? MeetingId = null, Guid? MeetingActionId = null, TimeOnly? Time = null,
     string PersonName = "", string Agency = "", string Activity = "Task", string? PersonId = null,
-    int? CreativeVersion = null, int? FinalVersion = null, int? CheckupVersion = null, string[]? AttendeeNames = null)
+    int? CreativeVersion = null, int? FinalVersion = null, int? CheckupVersion = null, string[]? AttendeeNames = null, bool Undated = false)
 {
-    public string DueLabel => Project.FormatDate(Due) + (Time is TimeOnly time ? $" · {time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} Cairo" : "");
+    public string DueLabel => Undated ? "No deadline" : Project.FormatDate(Due) + (Time is TimeOnly time ? $" · {time.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} Cairo" : "");
     internal string BoardKey => $"{Activity}/{MeetingId}/{MeetingActionId}/{CheckpointId}/{CreativeVersion}/{FinalVersion}/{CheckupVersion}";
     internal IEnumerable<string> FilterPeople => AttendeeNames is { Length: > 0 } ? AttendeeNames : [PersonName];
 }
@@ -32,7 +32,9 @@ internal sealed partial class DemoStore
 
     internal static string BoardLane(Project project, MyDayItem item, DateOnly today)
     {
+        if (item.Activity == "Deadline" && project.DeliveredOn != null) return CompletedLane;
         if (item.Activity == "Deadline" && project.AgendaStage is { } stage) return stage;
+        if (item.Activity == "Deadline" && project.Due == null) return HoldLane;
         if (project.BoardPositions?.TryGetValue(item.BoardKey, out var saved) == true &&
             (item.Activity != "Deadline" || saved != CompletedLane)) return saved;
         if (project.Holds?.Any(h => h.From <= today && today <= h.Through) == true) return HoldLane;
@@ -47,7 +49,7 @@ internal sealed partial class DemoStore
          item.CreativeVersion.HasValue && actor.Can(P.ReviewCreative) ||
          item.CheckupVersion.HasValue && actor.Can(P.ReviewCheckups));
 
-    internal string? SetBoardLane(DemoAccount actor, MyDayItem item, string? lane, bool confirmCompletion = false)
+    internal string? SetBoardLane(DemoAccount actor, MyDayItem item, string? lane, bool confirmCompletion = false, ProposalTerms? terms = null, DateOnly? deadline = null, string? designer = null)
     {
         if (lane is not (null or ProjectsLane or VariationsLane or HoldLane or CompletedLane) ||
             !CanMoveCard(actor, item) || sessionId != null && sessionId != actor.PersonId)
@@ -60,7 +62,7 @@ internal sealed partial class DemoStore
         var positions = new Dictionary<string,string>(project.BoardPositions ?? []);
         if (item.Activity == "Deadline")
         {
-            var prior = project.AgendaStage;
+            var prior = project.AgendaStage ?? (project.Due == null ? HoldLane : null);
             if (lane == CompletedLane || project.CompletedByAdmin)
             {
                 if (actor.Role != DemoRole.Admin || !actor.Can(P.ReviewFinal))
@@ -72,6 +74,24 @@ internal sealed partial class DemoStore
                 throw new ArgumentException("Project hold access is required.");
             if (project.DeliveredOn != null && !project.CompletedByAdmin)
                 throw new ArgumentException("Approved deliveries cannot be reopened from the board.");
+            if (project.CompletedByAdmin && project.ActiveBatch != null)
+                throw new ArgumentException("Void the agency invoice before reopening this delivery.");
+            if (InProgress(lane) || lane == CompletedLane)
+            {
+                var lead = project.Lead ?? designer;
+                if (string.IsNullOrWhiteSpace(lead))
+                    throw new ArgumentException("Choose a designer before starting or completing this project.");
+                var due = project.Due ?? (InProgress(lane) ? deadline : null);
+                if (InProgress(lane) && due == null)
+                    throw new ArgumentException("Set a deadline before starting this project.");
+                if (project.Lead == null || due != project.Due)
+                {
+                    if (lane == CompletedLane) project = project with { DeliveredOn = today };
+                    project = BuildAssignment(project, lead, (project.Contributors ?? []).Where(c => c != lead),
+                        due, null, null, actor.PersonId, null);
+                }
+                if (InProgress(lane)) project = StartProduction(project, actor, terms);
+            }
             positions.Remove(item.BoardKey);
             var stamp = DateTimeOffset.UtcNow;
             var updated = project with
@@ -81,9 +101,6 @@ internal sealed partial class DemoStore
                 DeliveredOn = lane == CompletedLane ? today : null,
                 InitialDeadline = lane == CompletedLane ? project.InitialDeadline ?? project.Due : project.InitialDeadline
             };
-            // Board completion records delivery only. Clear legacy board alerts on reopen.
-            if (project.CompletedByAdmin)
-                updated = updated with { Notices = project.Notices?.Where(n => n.Kind != ProjectNoticeKind.FeesReady || n.Version != null).ToArray() };
             Replace(updated, lane == CompletedLane ? "Admin completion without final approval" :
                 project.CompletedByAdmin ? "Reopened project" : "Changed project status");
             return prior;
@@ -218,6 +235,15 @@ internal sealed partial class DemoStore
         return OrderAgenda(items);
     }
 
+    private MyDayItem ProjectCard(Project p, DateOnly today)
+    {
+        DateOnly? date = p.Due ?? p.DeliveredOn;
+        return new MyDayItem(p.Id, p.Title, p.DeliveredOn != null ? "Completed" : date == null ? "Project" : "Final deadline",
+            date ?? DateOnly.MaxValue, date.HasValue ? DueBucket(date.Value, today) : "No deadline",
+            PersonName: p.LeadLabel, Agency: p.ClientLabel, Activity: "Deadline",
+            PersonId: p.Lead == null ? null : DesignPersonId(p.Lead), Undated: date == null);
+    }
+
     internal MyDayItem[] StudioAgenda(DateOnly today, string? personFilter = null, string? projectFilter = null,
         string? agencyFilter = null, string? activityFilter = null, DemoAccount? viewer = null, bool includeBoardCompletions = false)
     {
@@ -244,12 +270,8 @@ internal sealed partial class DemoStore
                     CreativeVersion: pendingCreative.Version));
             }
 
-            if (project.Lead is string lead && project.Due is DateOnly deadline)
-            {
-                items.Add(new MyDayItem(project.Id, project.Title, "Final deadline", deadline,
-                    DueBucket(deadline, today), PersonName: lead, Agency: project.ClientLabel,
-                    Activity: "Deadline", PersonId: DesignPersonId(lead)));
-            }
+            if (project.Due.HasValue || project.AgendaStage != null || includeBoardCompletions)
+                items.Add(ProjectCard(project, today));
 
             foreach (var checkpoint in project.Checkpoints ?? [])
             {
@@ -299,13 +321,8 @@ internal sealed partial class DemoStore
 
         if (includeBoardCompletions)
         {
-            foreach (var p in Projects.Where(p => p.CompletedByAdmin && p.Due.HasValue))
-            {
-                var deadline = p.Due!.Value;
-                items.Add(new MyDayItem(p.Id, p.Title, "Final deadline", deadline, DueBucket(deadline, today),
-                    PersonName: p.LeadLabel, Agency: p.ClientLabel, Activity: "Deadline",
-                    PersonId: p.Lead == null ? null : DesignPersonId(p.Lead)));
-            }
+            foreach (var p in Projects.Where(p => p.DeliveredOn != null && p.InDefaultProjectView(today)))
+                items.Add(ProjectCard(p, today));
         }
         var filtered = items.Where(item =>
             (string.IsNullOrWhiteSpace(personFilter) || item.FilterPeople.Contains(personFilter, StringComparer.OrdinalIgnoreCase))

@@ -243,7 +243,7 @@ public partial class DeveloperWindow
 
         panel = Card("Daily progress · studio PCs");
         var local = store.LocalPolicy();
-        Note(panel, $"{Environment.MachineName} · {(local == null ? "Off" : "Enrolled")} · Only this Windows profile and workspace. Never enroll a personal laptop.");
+        Note(panel, App.Practicing ? "Test session only. This laptop stays unenrolled outside this workspace." : $"{Environment.MachineName} · {(local == null ? "Off" : "Enrolled")} · Only this Windows profile and workspace. Never enroll a personal laptop.");
         var enabled = new CheckBox { Content="Enable on this studio PC", IsChecked=local != null, Margin=new Thickness(0,10,0,6) };
         panel.Children.Add(enabled);
         var devRead = new CheckBox { Content="Allow developer to view progress and export reports", IsChecked=local?.DeveloperView==true };
@@ -254,7 +254,7 @@ public partial class DeveloperWindow
         Note(panel, "Tracking starts automatically at designer sign-in and stops at departure. Designers can pause it. Managers and direct leaders can view their team. Exports have separate retention.");
         Command(panel,"Save PC settings",()=>{
             bool active = enabled.IsChecked==true;
-            if (active && MessageBox.Show(this,$"Confirm {Environment.MachineName} is a studio-owned workstation and staff have been informed. Enable daily progress for this Windows profile?",
+            if (active && !App.Practicing && MessageBox.Show(this,$"Confirm {Environment.MachineName} is a studio-owned workstation and staff have been informed. Enable daily progress for this Windows profile?",
                 "Enroll studio PC",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return "No changes.";
             int.TryParse(idle.Text,out int mins);
             int.TryParse(days.Text,out int retention);
