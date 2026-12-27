@@ -1,0 +1,89 @@
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "4"}
+x-runtime: &runtime
+  image: mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
+  user: "1654:1654"
+  working_dir: /app
+  volumes:
+    - ./app:/app:ro
+    - ./files:/srv/files
+    - ./channel:/srv/channel:ro
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  environment:
+    BRIEFCASE_CONTAINER: "1"
+    DOTNET_EnableDiagnostics: "0"
+    DOTNET_PROCESSOR_COUNT: "2"
+  secrets: [db_password]
+  logging: *logging
+  depends_on:
+    db:
+      condition: service_healthy
+services:
+  db:
+    image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: briefcase
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./create-user.sql:/docker-entrypoint-initdb.d/10-briefcase.sql:ro
+    secrets: [pg_admin, db_password]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d briefcase"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  api:
+    <<: *runtime
+    command: ["dotnet","Briefcase.Server.dll","--serve"]
+    restart: unless-stopped
+    stop_grace_period: 35s
+    ports:
+      - "127.0.0.1:${BRIEFCASE_PORT:-5187}:5187"
+    healthcheck:
+      test: ["CMD","dotnet","Briefcase.Server.dll","--health"]
+      interval: 20s
+      timeout: 8s
+      start_period: 20s
+      retries: 3
+  backup:
+    user: "1654:1654"
+    image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    entrypoint: ["/bin/sh","/scripts/backup.sh"]
+    command: ["schedule"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./backup.sh:/scripts/backup.sh:ro
+      - ./backups:/backups
+      - ./files:/files:ro
+    secrets: [db_password]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL","test -n \"$$(find /backups -name 'briefcase-*.sha256' -mmin -1560 -print -quit)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 2
+volumes:
+  database:
+secrets:
+  pg_admin:
+    file: ./private/pg_admin
+  db_password:
+    file: ./private/db_password
+networks:
+  default:
+    driver: bridge

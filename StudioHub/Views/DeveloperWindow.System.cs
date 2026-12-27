@@ -16,9 +16,16 @@ public partial class DeveloperWindow
     private void OpenPage(object sender, RoutedEventArgs e)
         => Go((RadioButton)sender);
 
-    private void Go(RadioButton nav)
+    private void Go(RadioButton nav,bool showDashboard=true)
     {
         store.RequireDeveloper(account);
+        if (nav==OverviewNav && browser!=null && showDashboard)
+        {
+            Classic.Visibility=Visibility.Collapsed;
+            DashboardHost.Visibility=Visibility.Visible;
+            browser.CoreWebView2?.PostWebMessageAsJson("{\"resume\":true}");
+            return;
+        }
         nav.IsChecked = true;
         if (nav == ActivityNav || nav == AccountsButton)
         {
@@ -63,7 +70,7 @@ public partial class DeveloperWindow
         Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("Accent"),
         FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,0,10) };
 
-    private static readonly string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "Unknown";
+    private static readonly string version = typeof(App).Assembly.GetName().Version?.ToString() ?? "Unknown";
     private static string Stamp(DateTime utc) => DemoStore.InCairo(new DateTimeOffset(utc)).ToString("d MMM yyyy · h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
     private TextBlock Note(StackPanel panel, string text)
     {
@@ -378,8 +385,8 @@ public partial class DeveloperWindow
         if (duplicates.Length==0) Note(panel, "No repeated client and project names.");
         foreach(var group in duplicates)
             Note(panel, $"Possible duplicate · {group.First().Client} · {group.First().Title} · {string.Join(", ",group.Select(p=>p.Id))}");
-        var usage = store.Projects.Select(p=>new { Project=p, Bytes=p.Attachments.Sum(a=>a.Content.LongLength)
-            + (p.FinalSubmissions??[]).SelectMany(f=>f.Files).Sum(a=>a.Content.LongLength)
+        var usage = store.Projects.Select(p=>new { Project=p, Bytes=p.Attachments.Sum(a=>a.Length)
+            + (p.FinalSubmissions??[]).SelectMany(f=>f.Files).Sum(a=>a.Length)
             + (p.Checkups??[]).Select(c=>new FileInfo(store.PackagePath(c.PackageId))).Where(f=>f.Exists).Sum(f=>f.Length) });
         panel.Children.Add(new Expander {Header="Brief, final and checkpoint file sizes",
             Content=new TextBlock {Text=string.Join(Environment.NewLine,usage.OrderByDescending(x=>x.Bytes)
@@ -390,6 +397,10 @@ public partial class DeveloperWindow
     {
         var panel = Card("Installed version","LinkLilac");
         Note(panel, $"Briefcase {version} · Windows desktop");
+#if BRIEFCASE_PILOT
+        Note(panel,"ClickOnce checks for updates when you open Briefcase. Save your work and reopen the app to check for a new release.");
+        Note(panel,"This installation uses the local update feed on this PC.");
+#else
         Note(panel, "Updates are installed manually. Briefcase creates a local backup before starting the installer.");
         panel = Card("Application updates");
         Note(panel, "Select an MSI and verify it with the checksum supplied by the publisher.");
@@ -424,13 +435,16 @@ public partial class DeveloperWindow
             });
             return "";
         });
+#endif
         panel = Card("Release history");
         Note(panel, "Current · Glass navigation, project boards, support reports and recovery tools.");
         panel = Card("Builds opened here");
         foreach (var line in store.RecentBuilds(account))
             Note(panel, line.Length > 32 ? line[..^24] : line);
+#if !BRIEFCASE_PILOT
         Note(panel, "Installer selections are logged separately from confirmed installations.");
         Command(panel,"View activity",()=> { Go(ActivityNav); ActivitySearch.Text = "installer"; return ""; });
+#endif
     }
 
     private void ManageAccess(Window owner, string? selectedId = null)

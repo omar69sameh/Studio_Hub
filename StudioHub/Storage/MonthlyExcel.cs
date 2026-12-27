@@ -106,7 +106,33 @@ internal sealed partial class DemoStore
                 sheets.Add(sheet);
             }
         }
-        if (sheets.Count == 0) throw new ArgumentException("No team records match these filters.");
+        SaveSheets(path,sheets,team);
+
+        static string ShortDate(string date) => DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture)
+            .ToString("d MMM", CultureInfo.InvariantCulture);
+    }
+
+    internal static void ExportShared(string path,Briefcase.Central.MonthRow[] projects,bool team)
+    {
+        var sheets=new List<MonthlySheet>();
+        foreach(var group in projects.GroupBy(x=>team?x.Designer??"Unassigned":x.Agency,StringComparer.OrdinalIgnoreCase))
+        {
+            var sheet=new MonthlySheet(group.Key,team?"Team-1":"Pipeline-1",[]);
+            foreach(var p in group.OrderBy(x=>x.Received))
+            {
+                if(team)
+                    sheet.Rows.Add([sheet.Rows.Count==0?group.Key:null,p.Title,p.Agency,
+                        p.Delivered is {} d?$"{p.Received:d MMM} – {d:d MMM}":$"From {p.Received:d MMM}",p.Notes?.Feedback,p.Notes?.Team]);
+                else sheet.Rows.Add([p.Title,p.Received,p.Deadline,p.Submitted,p.Notes?.Feedback,p.Rounds,p.Notes?.Agency]);
+            }
+            sheets.Add(sheet);
+        }
+        SaveSheets(path,sheets,team);
+    }
+
+    private static void SaveSheets(string path,List<MonthlySheet> sheets,bool team)
+    {
+        if (sheets.Count == 0) throw new ArgumentException("No records match these filters.");
         string staged = path + $".{Guid.NewGuid():N}.tmp";
         try
         {
@@ -116,8 +142,6 @@ internal sealed partial class DemoStore
         }
         finally { File.Delete(staged); }
 
-        static string ShortDate(string date) => DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture)
-            .ToString("d MMM", CultureInfo.InvariantCulture);
     }
 
     private static void WriteExcel(ZipArchive zip, List<MonthlySheet> sheets, string kind)

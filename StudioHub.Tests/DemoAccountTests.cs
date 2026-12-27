@@ -8,7 +8,7 @@ public sealed class DemoAccountTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("studiohub-accounts-").FullName;
     private string DataPath => Path.Combine(directory, "projects.json");
-    private const string Initial = "TDB_123@";
+    private static string Initial => DemoStore.LocalSeed.Password;
 
     [Fact]
     public void OldProfilesCannotCreateAttendanceOrAssignmentsAndEmployeeIdsSurvivePasswordChanges()

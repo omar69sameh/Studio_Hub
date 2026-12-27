@@ -1,0 +1,5 @@
+# Restore only into an empty recovery directory.
+services:
+  backup:
+    volumes:
+      - ./files:/files

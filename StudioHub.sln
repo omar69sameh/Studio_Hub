@@ -9,6 +9,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StudioHub.Tests", "StudioHu
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StudioHub.UiTests", "StudioHub.UiTests\StudioHub.UiTests.csproj", "{A1B2C3D4-E5F6-47A8-B9C0-333333333333}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Briefcase.Server", "Briefcase.Server\Briefcase.Server.csproj", "{A998A9C3-F1C8-4F63-8023-F2BB3C8D80F8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Briefcase.Server.Tests", "Briefcase.Server.Tests\Briefcase.Server.Tests.csproj", "{AF2DFCA9-C26D-4030-8EFD-1B76C2AACFCD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,5 +31,16 @@ Global
 		{A1B2C3D4-E5F6-47A8-B9C0-333333333333}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B2C3D4-E5F6-47A8-B9C0-333333333333}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1B2C3D4-E5F6-47A8-B9C0-333333333333}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A998A9C3-F1C8-4F63-8023-F2BB3C8D80F8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A998A9C3-F1C8-4F63-8023-F2BB3C8D80F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A998A9C3-F1C8-4F63-8023-F2BB3C8D80F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A998A9C3-F1C8-4F63-8023-F2BB3C8D80F8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AF2DFCA9-C26D-4030-8EFD-1B76C2AACFCD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AF2DFCA9-C26D-4030-8EFD-1B76C2AACFCD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AF2DFCA9-C26D-4030-8EFD-1B76C2AACFCD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AF2DFCA9-C26D-4030-8EFD-1B76C2AACFCD}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
 	EndGlobalSection
 EndGlobal

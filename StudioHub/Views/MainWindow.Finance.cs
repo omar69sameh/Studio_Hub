@@ -130,7 +130,7 @@ public partial class MainWindow
             var file = Selected().Attachment ?? throw new ArgumentException("This record has no attachment.");
             var picker = new SaveFileDialog { FileName = Path.GetFileName(file.Name) };
             if (picker.ShowDialog(window) == true)
-                File.WriteAllBytes(picker.FileName, file.Content);
+                file.SaveCopy(picker.FileName,true);
         });
         Refresh();
         window.ShowDialog();

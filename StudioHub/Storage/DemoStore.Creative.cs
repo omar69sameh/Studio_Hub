@@ -125,7 +125,7 @@ internal sealed partial class DemoStore
 
         var versions = project.CreativeDirections ?? [];
         Guid packageId = Guid.NewGuid();
-        return SaveSubmissionPackage(packageId, sources, () =>
+        return SaveSubmissionPackage(project.Id,packageId, sources, () =>
         {
             var now = DateTimeOffset.UtcNow;
             int version = (versions.LastOrDefault()?.Version ?? 0) + 1;

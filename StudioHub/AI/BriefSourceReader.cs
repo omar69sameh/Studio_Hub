@@ -37,6 +37,11 @@ internal static class BriefSourceReader
     private static IEnumerable<BriefSource> ReadAttachment(BriefAttachment attachment, BriefSourceLocation location,
         ICollection<string> warnings, CancellationToken token, bool includePictures, ICollection<BriefReadIssue>? issues, bool selectivePdfVision = false)
     {
+        if (!attachment.Previewable)
+        {
+            Warn(attachment.Name,location,"Large file saved. Review it manually or attach a smaller preview for analysis.",warnings,issues);
+            yield break;
+        }
         if (!Path.GetExtension(attachment.Name).Equals(".zip", StringComparison.OrdinalIgnoreCase))
         {
             foreach (var source in ReadFile(attachment.Name, attachment.Content, location, warnings, token, includePictures, issues, selectivePdfVision))

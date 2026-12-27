@@ -41,6 +41,11 @@ public partial class DeveloperWindow : Window
         ChangesOnly.Unchecked += (_,_) => Filter();
         RefreshActivity();
         Go(OverviewNav);
+        if (!App.Practicing)
+        {
+            Loaded += StartDashboard;
+            Closed += (_,_) => { dashboardLifetime.Cancel(); browser?.Dispose(); browser=null; dashboardLifetime.Dispose(); };
+        }
     }
 
     private void ScrollGrid(object sender, System.Windows.Input.MouseWheelEventArgs e)

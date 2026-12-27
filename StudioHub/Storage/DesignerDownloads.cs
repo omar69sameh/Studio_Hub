@@ -9,7 +9,11 @@ internal sealed partial class DemoStore
         ["data", "models", "3max file", "D5", "cat (technical drawings, site-floorplan)", "renders(images)", "videos"];
 
     internal static string DesignerRoot(DemoAccount designer) =>
+#if BRIEFCASE_PILOT && !BRIEFCASE_STUDIO
+        Path.Combine(Path.GetDirectoryName(DefaultPath)!, "Downloads", SafePart(designer.Name));
+#else
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Studio Hub", SafePart(designer.Name));
+#endif
 
     private static string SafePart(string text)
     {
@@ -50,7 +54,7 @@ internal sealed partial class DemoStore
                         string path = Path.Combine(directory, name);
                         for (int i = 2; File.Exists(path); i++)
                             path = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
-                        File.WriteAllBytes(path, file.Content);
+                        file.SaveCopy(path);
                     }
                 }
 

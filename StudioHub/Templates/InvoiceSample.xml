@@ -1,0 +1,2753 @@
+﻿<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<?mso-application progid="Word.Document"?>
+<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">
+  <pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml" pkg:padding="512">
+    <pkg:xmlData>
+      <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        
+        
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml" />
+        
+      </Relationships>
+    </pkg:xmlData>
+  </pkg:part>
+  <pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml">
+    <pkg:xmlData>
+      <w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" xmlns:cx2="http://schemas.microsoft.com/office/drawing/2015/10/21/chartex" xmlns:cx3="http://schemas.microsoft.com/office/drawing/2016/5/9/chartex" xmlns:cx4="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex" xmlns:cx5="http://schemas.microsoft.com/office/drawing/2016/5/11/chartex" xmlns:cx6="http://schemas.microsoft.com/office/drawing/2016/5/12/chartex" xmlns:cx7="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex" xmlns:cx8="http://schemas.microsoft.com/office/drawing/2016/5/14/chartex" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:oel="http://schemas.microsoft.com/office/2019/extlst" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14">
+        <w:body>
+          <w:p w14:paraId="11873E24" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:before="103" />
+              <w:rPr>
+                <w:rFonts w:ascii="Times New Roman" />
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E25" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:rFonts w:ascii="Times New Roman" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:sectPr w:rsidR="00ED7875">
+                <w:type w:val="continuous" />
+                <w:pgSz w:w="11910" w:h="16840" />
+                <w:pgMar w:top="780" w:right="425" w:bottom="280" w:left="566" w:header="720" w:footer="720" w:gutter="0" />
+                <w:cols w:space="720" />
+              </w:sectPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E26" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:pStyle w:val="Title" />
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:noProof />
+              </w:rPr>
+              
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:noProof />
+              </w:rPr>
+              
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:color w:val="121212" />
+                <w:spacing w:val="-6" />
+                <w:w w:val="90" />
+              </w:rPr>
+              <w:t>Invoice</w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E27" w14:textId="4C03740C" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:spacing w:before="156" />
+              <w:ind w:left="152" />
+              <w:rPr>
+                <w:b />
+                <w:sz w:val="25" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+                <w:sz w:val="25" />
+              </w:rPr>
+              <w:t>Billed</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:color w:val="121212" />
+                <w:spacing w:val="-14" />
+                <w:sz w:val="25" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+                <w:sz w:val="25" />
+              </w:rPr>
+              <w:t>to:</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:color w:val="121212" />
+                <w:spacing w:val="-13" />
+                <w:sz w:val="25" />
+              </w:rPr>
+              <w:t xml:space="preserve"> {{client}}</w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E2E" w14:textId="4B9E5F84" w:rsidR="00ED7875" w:rsidRPr="00487AD2" w:rsidRDefault="00D34D8F" w:rsidP="00487AD2">
+            <w:pPr>
+              <w:rPr>
+                <w:b />
+                <w:sz w:val="24" />
+              </w:rPr>
+              <w:sectPr w:rsidR="00ED7875" w:rsidRPr="00487AD2">
+                <w:type w:val="continuous" />
+                <w:pgSz w:w="11910" w:h="16840" />
+                <w:pgMar w:top="780" w:right="425" w:bottom="280" w:left="566" w:header="720" w:footer="720" w:gutter="0" />
+                <w:cols w:num="2" w:space="720" w:equalWidth="0">
+                  <w:col w:w="6376" w:space="1964" />
+                  <w:col w:w="2579" />
+                </w:cols>
+              </w:sectPr>
+            </w:pPr>
+            <w:r>
+              <w:br w:type="column" />
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t>Date</w:t>
+            </w:r>
+            <w:r w:rsidR="00D35254">
+              <w:rPr>
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t xml:space="preserve"> {{date}}</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t>
+              </w:t>
+            </w:r>
+            <w:r w:rsidR="00914037">
+              <w:rPr>
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t>
+              </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t>
+              </w:t>
+            </w:r>
+            <w:r>
+              <w:br />
+              <w:t>No.</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-8" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:t>{{number}}</w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E30" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:before="118" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E31" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:line="20" w:lineRule="exact" />
+              <w:ind w:left="219" />
+              <w:rPr>
+                <w:sz w:val="2" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:noProof />
+                <w:sz w:val="2" />
+              </w:rPr>
+              
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E32" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="2CD7AAF7" w14:textId="77777777" w:rsidR="00EE4DC4" w:rsidRDefault="00EE4DC4">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E37" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:before="148" w:after="1" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:tbl>
+            <w:tblPr>
+              <w:tblW w:w="0" w:type="auto" />
+              <w:tblInd w:w="163" w:type="dxa" />
+              <w:tblLayout w:type="fixed" />
+              <w:tblCellMar>
+                <w:left w:w="0" w:type="dxa" />
+                <w:right w:w="0" w:type="dxa" />
+              </w:tblCellMar>
+              <w:tblLook w:val="01E0" w:firstRow="1" w:lastRow="1" w:firstColumn="1" w:lastColumn="1" w:noHBand="0" w:noVBand="0" />
+            </w:tblPr>
+            <w:tblGrid>
+              <w:gridCol w:w="5057" />
+              <w:gridCol w:w="2374" />
+              <w:gridCol w:w="3325" />
+            </w:tblGrid>
+            <w:tr w:rsidR="00ED7875" w14:paraId="11873E3B" w14:textId="77777777" w:rsidTr="00634C60">
+              <w:trPr>
+                <w:trHeight w:val="616" />
+              </w:trPr>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5057" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E38" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="151" />
+                    <w:ind w:left="3" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:spacing w:val="-2" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t>Description</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="2374" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E39" w14:textId="00BB25B7" w:rsidR="00ED7875" w:rsidRDefault="00BF77A7" w:rsidP="00BF77A7">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="151" />
+                    <w:ind w:right="13" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:spacing w:val="-5" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t xml:space="preserve">                       </w:t>
+                  </w:r>
+                  <w:r w:rsidR="00D34D8F">
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:spacing w:val="-5" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t>QTY</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="3325" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E3A" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="151" />
+                    <w:jc w:val="right" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:spacing w:val="-2" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t>Amount</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+            </w:tr>
+            <w:tr w:rsidR="00ED7875" w14:paraId="11873E3F" w14:textId="77777777" w:rsidTr="00634C60">
+              <w:trPr>
+                <w:trHeight w:val="498" />
+              </w:trPr>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5057" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E3C" w14:textId="4888B3F6" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="141" />
+                    <w:ind w:left="3" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>{{title}}</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="2374" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E3D" w14:textId="21760ACA" w:rsidR="00ED7875" w:rsidRDefault="00ED7875" w:rsidP="00BF77A7">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="298" w:lineRule="exact" />
+                    <w:ind w:left="2017" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:b />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>1</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="3325" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E3E" w14:textId="695CA014" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="298" w:lineRule="exact" />
+                    <w:jc w:val="right" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>{{fee}}</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+            </w:tr>
+            <w:tr w:rsidR="00AA0C0E" w14:paraId="1D6BC837" w14:textId="77777777" w:rsidTr="00634C60">
+              <w:trPr>
+                <w:trHeight w:val="498" />
+              </w:trPr>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5057" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="18C9A215" w14:textId="3E0515D3" w:rsidR="00AA0C0E" w:rsidRDefault="00AA0C0E">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="141" />
+                    <w:ind w:left="3" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>{{paidLabel}}</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="2374" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="0A5BCBAF" w14:textId="47B320FB" w:rsidR="00AA0C0E" w:rsidRDefault="00AA0C0E" w:rsidP="00BF77A7">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="298" w:lineRule="exact" />
+                    <w:ind w:left="2017" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:b />
+                      <w:spacing w:val="-10" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="3325" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="7EA1BA0F" w14:textId="3F6CB045" w:rsidR="00AA0C0E" w:rsidRDefault="00AA0C0E">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="298" w:lineRule="exact" />
+                    <w:jc w:val="right" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:spacing w:val="-2" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>{{paid}}</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+            </w:tr>
+            <w:tr w:rsidR="00AE56EA" w14:paraId="5A7A507D" w14:textId="77777777" w:rsidTr="00634C60">
+              <w:trPr>
+                <w:trHeight w:val="498" />
+              </w:trPr>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5057" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="0E069155" w14:textId="13705B7A" w:rsidR="00AE56EA" w:rsidRPr="002E3326" w:rsidRDefault="00AE56EA">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="141" />
+                    <w:ind w:left="3" />
+                    <w:rPr>
+                      <w:rFonts w:cs="Arial" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>{{creditLabel}}</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="2374" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="2D021663" w14:textId="30E67056" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="00361AA2">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="298" w:lineRule="exact" />
+                    <w:ind w:left="2017" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:b />
+                      <w:spacing w:val="-10" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="3325" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                    <w:bottom w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="4421A9C2" w14:textId="642314EB" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="000D709C">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="298" w:lineRule="exact" />
+                    <w:jc w:val="right" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:spacing w:val="-2" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:t>{{credits}}</w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+            </w:tr>
+            <w:tr w:rsidR="00A86646" w14:paraId="11873E42" w14:textId="77777777" w:rsidTr="00634C60">
+              <w:trPr>
+                <w:trHeight w:val="1282" />
+              </w:trPr>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5057" w:type="dxa" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E40" w14:textId="77777777" w:rsidR="00A86646" w:rsidRDefault="00A86646" w:rsidP="00A86646">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5699" w:type="dxa" />
+                  <w:gridSpan w:val="2" />
+                  <w:tcBorders>
+                    <w:top w:val="single" w:sz="6" w:space="0" w:color="121212" />
+                  </w:tcBorders>
+                </w:tcPr>
+                <w:p w14:paraId="11873E41" w14:textId="58720EB1" w:rsidR="00A86646" w:rsidRDefault="00A86646" w:rsidP="00A86646">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="231" />
+                    <w:jc w:val="right" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:spacing w:val="-2" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t>Subtotal   {{fee}}</w:t>
+                  </w:r>
+                  <w:r w:rsidR="00BB0B00">
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t xml:space="preserve">    </w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+            </w:tr>
+            <w:tr w:rsidR="00A86646" w14:paraId="11873E46" w14:textId="77777777" w:rsidTr="00634C60">
+              <w:trPr>
+                <w:trHeight w:val="462" />
+              </w:trPr>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5057" w:type="dxa" />
+                </w:tcPr>
+                <w:p w14:paraId="11873E43" w14:textId="77777777" w:rsidR="00A86646" w:rsidRDefault="00A86646" w:rsidP="00A86646">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Times New Roman" />
+                      <w:sz w:val="26" />
+                    </w:rPr>
+                  </w:pPr>
+                </w:p>
+              </w:tc>
+              <w:tc>
+                <w:tcPr>
+                  <w:tcW w:w="5699" w:type="dxa" />
+                  <w:gridSpan w:val="2" />
+                </w:tcPr>
+                <w:p w14:paraId="11873E44" w14:textId="77777777" w:rsidR="00A86646" w:rsidRDefault="00A86646" w:rsidP="00A86646">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:line="20" w:lineRule="exact" />
+                    <w:ind w:left="2706" />
+                    <w:rPr>
+                      <w:rFonts w:ascii="Calibri" />
+                      <w:sz w:val="2" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:rPr>
+                      <w:rFonts w:ascii="Calibri" />
+                      <w:noProof />
+                      <w:sz w:val="2" />
+                    </w:rPr>
+                    
+                  </w:r>
+                  <w:r>
+                    <w:rPr>
+                      <w:rFonts w:ascii="Calibri" />
+                      <w:noProof />
+                      <w:sz w:val="2" />
+                    </w:rPr>
+                    
+                  </w:r>
+                </w:p>
+                <w:p w14:paraId="11873E45" w14:textId="2AAA7F0F" w:rsidR="00A86646" w:rsidRDefault="00A86646" w:rsidP="00A86646">
+                  <w:pPr>
+                    <w:pStyle w:val="TableParagraph" />
+                    <w:spacing w:before="116" />
+                    <w:jc w:val="right" />
+                    <w:rPr>
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                  </w:pPr>
+                  <w:r>
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:spacing w:val="-2" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t>Total   {{total}}</w:t>
+                  </w:r>
+                  <w:r w:rsidR="00BB0B00">
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t xml:space="preserve">      </w:t>
+                  </w:r>
+                  <w:r w:rsidR="00DA2DC1">
+                    <w:rPr>
+                      <w:color w:val="121212" />
+                      <w:sz w:val="24" />
+                    </w:rPr>
+                    <w:t xml:space="preserve"> </w:t>
+                  </w:r>
+                </w:p>
+              </w:tc>
+            </w:tr>
+          </w:tbl>
+          <w:p w14:paraId="11873E49" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="05CF38F0" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="0AE6F0BE" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="40E6E3DB" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="00AE56EA">
+            <w:pPr>
+              <w:ind w:left="139" />
+              <w:rPr>
+                <w:b />
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:b />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>Terms</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:b />
+                <w:spacing w:val="-4" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:b />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>&amp;</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:b />
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:proofErr w:type="gramStart" />
+            <w:r>
+              <w:rPr>
+                <w:b />
+                <w:spacing w:val="-2" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>condition:-</w:t>
+            </w:r>
+            <w:proofErr w:type="gramEnd" />
+          </w:p>
+          <w:p w14:paraId="74C029F6" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="00AE56EA">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:b />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="0B16C7AB" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="00AE56EA">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:before="1" />
+              <w:rPr>
+                <w:b />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="03F6A3FF" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="00AE56EA">
+            <w:pPr>
+              <w:pStyle w:val="ListParagraph" />
+              <w:numPr>
+                <w:ilvl w:val="0" />
+                <w:numId w:val="2" />
+              </w:numPr>
+              <w:tabs>
+                <w:tab w:val="left" w:pos="653" />
+              </w:tabs>
+              <w:ind w:right="150" w:hanging="359" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>A</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>50%</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>advance</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>payment</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>of</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>the</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>total</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>invoice</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>amount</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>is</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>required</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>before</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-5" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>commencing</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>any</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>work,</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>The remaining 50% is due immediately upon delivery of project.</w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="27FE1BF2" w14:textId="77777777" w:rsidR="00AE56EA" w:rsidRDefault="00AE56EA" w:rsidP="00AE56EA">
+            <w:pPr>
+              <w:pStyle w:val="ListParagraph" />
+              <w:numPr>
+                <w:ilvl w:val="0" />
+                <w:numId w:val="2" />
+              </w:numPr>
+              <w:tabs>
+                <w:tab w:val="left" w:pos="653" />
+              </w:tabs>
+              <w:spacing w:before="241" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>If</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-8" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>the</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>project</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>is</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>approved,</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-8" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>the</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>same</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>fees</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-8" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>apply,</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-6" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>including</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>renderings</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>and</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-7" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t xml:space="preserve"> </w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:spacing w:val="-2" />
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:t>walkthrough.</w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E4A" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E4B" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E4C" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:before="95" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E4D" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="20" />
+              </w:rPr>
+              <w:sectPr w:rsidR="00ED7875">
+                <w:type w:val="continuous" />
+                <w:pgSz w:w="11910" w:h="16840" />
+                <w:pgMar w:top="780" w:right="425" w:bottom="280" w:left="566" w:header="720" w:footer="720" w:gutter="0" />
+                <w:cols w:space="720" />
+              </w:sectPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E51" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:spacing w:before="76" />
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E52" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:ind w:left="161" />
+              <w:rPr>
+                <w:rFonts w:ascii="Verdana" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Verdana" />
+                <w:noProof />
+              </w:rPr>
+              
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Verdana" />
+                <w:color w:val="121212" />
+                <w:w w:val="90" />
+              </w:rPr>
+              <w:t>SAMPLE ONLY - NOT FOR PAYMENT</w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Verdana" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+                <w:w w:val="90" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Verdana" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E53" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:spacing w:before="5" />
+              <w:rPr>
+                <w:sz w:val="24" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E54" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:ind w:left="171" />
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="2" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="24" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="2" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="24" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E55" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:br w:type="column" />
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E56" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="22" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E57" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:rPr>
+                <w:sz w:val="22" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E58" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00ED7875">
+            <w:pPr>
+              <w:pStyle w:val="BodyText" />
+              <w:spacing w:before="59" />
+              <w:rPr>
+                <w:sz w:val="22" />
+              </w:rPr>
+            </w:pPr>
+          </w:p>
+          <w:p w14:paraId="11873E59" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:ind w:left="156" />
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-1" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-5" />
+                <w:w w:val="110" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E5A" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:spacing w:before="106" w:line="267" w:lineRule="exact" />
+              <w:ind w:left="156" />
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="15" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-14" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+                <w:w w:val="105" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E5B" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:spacing w:before="1" w:line="237" w:lineRule="auto" />
+              <w:ind w:left="156" w:right="927" />
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:color w:val="121212" />
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+          </w:p>
+          <w:p w14:paraId="11873E5C" w14:textId="77777777" w:rsidR="00ED7875" w:rsidRDefault="00D34D8F">
+            <w:pPr>
+              <w:spacing w:line="267" w:lineRule="exact" />
+              <w:ind w:left="163" />
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+              </w:rPr>
+            </w:pPr>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:spacing w:val="-9" />
+              </w:rPr>
+              <w:t xml:space="preserve"></w:t>
+            </w:r>
+            <w:r>
+              <w:rPr>
+                <w:rFonts w:ascii="Calibri" />
+                <w:b />
+                <w:spacing w:val="-2" />
+              </w:rPr>
+              <w:t></w:t>
+            </w:r>
+          </w:p>
+          <w:sectPr w:rsidR="00ED7875">
+            <w:type w:val="continuous" />
+            <w:pgSz w:w="11910" w:h="16840" />
+            <w:pgMar w:top="780" w:right="425" w:bottom="280" w:left="566" w:header="720" w:footer="720" w:gutter="0" />
+            <w:cols w:num="2" w:space="720" w:equalWidth="0">
+              <w:col w:w="4330" w:space="1832" />
+              <w:col w:w="4757" />
+            </w:cols>
+          </w:sectPr>
+        </w:body>
+      </w:document>
+    </pkg:xmlData>
+  </pkg:part>
+  <pkg:part pkg:name="/word/_rels/document.xml.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml" pkg:padding="256">
+    <pkg:xmlData>
+      <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        
+        
+        
+        
+        <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml" />
+        
+        
+        
+        
+        
+        <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml" />
+        
+        
+        <Relationship Id="rId29" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml" />
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml" />
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/webSettings" Target="webSettings.xml" />
+        
+        
+        
+        
+        <Relationship Id="rId30" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml" />
+      </Relationships>
+    </pkg:xmlData>
+  </pkg:part>
+  
+  <pkg:part pkg:name="/word/theme/theme1.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.theme+xml">
+    <pkg:xmlData>
+      <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme">
+        <a:themeElements>
+          <a:clrScheme name="Office">
+            <a:dk1>
+              <a:sysClr val="windowText" lastClr="000000" />
+            </a:dk1>
+            <a:lt1>
+              <a:sysClr val="window" lastClr="FFFFFF" />
+            </a:lt1>
+            <a:dk2>
+              <a:srgbClr val="1F497D" />
+            </a:dk2>
+            <a:lt2>
+              <a:srgbClr val="EEECE1" />
+            </a:lt2>
+            <a:accent1>
+              <a:srgbClr val="4F81BD" />
+            </a:accent1>
+            <a:accent2>
+              <a:srgbClr val="C0504D" />
+            </a:accent2>
+            <a:accent3>
+              <a:srgbClr val="9BBB59" />
+            </a:accent3>
+            <a:accent4>
+              <a:srgbClr val="8064A2" />
+            </a:accent4>
+            <a:accent5>
+              <a:srgbClr val="4BACC6" />
+            </a:accent5>
+            <a:accent6>
+              <a:srgbClr val="F79646" />
+            </a:accent6>
+            <a:hlink>
+              <a:srgbClr val="0000FF" />
+            </a:hlink>
+            <a:folHlink>
+              <a:srgbClr val="800080" />
+            </a:folHlink>
+          </a:clrScheme>
+          <a:fontScheme name="Office">
+            <a:majorFont>
+              <a:latin typeface="Cambria" />
+              <a:ea typeface="" />
+              <a:cs typeface="" />
+              <a:font script="Jpan" typeface="ＭＳ ゴシック" />
+              <a:font script="Hang" typeface="맑은 고딕" />
+              <a:font script="Hans" typeface="宋体" />
+              <a:font script="Hant" typeface="新細明體" />
+              <a:font script="Arab" typeface="Times New Roman" />
+              <a:font script="Hebr" typeface="Times New Roman" />
+              <a:font script="Thai" typeface="Angsana New" />
+              <a:font script="Ethi" typeface="Nyala" />
+              <a:font script="Beng" typeface="Vrinda" />
+              <a:font script="Gujr" typeface="Shruti" />
+              <a:font script="Khmr" typeface="MoolBoran" />
+              <a:font script="Knda" typeface="Tunga" />
+              <a:font script="Guru" typeface="Raavi" />
+              <a:font script="Cans" typeface="Euphemia" />
+              <a:font script="Cher" typeface="Plantagenet Cherokee" />
+              <a:font script="Yiii" typeface="Microsoft Yi Baiti" />
+              <a:font script="Tibt" typeface="Microsoft Himalaya" />
+              <a:font script="Thaa" typeface="MV Boli" />
+              <a:font script="Deva" typeface="Mangal" />
+              <a:font script="Telu" typeface="Gautami" />
+              <a:font script="Taml" typeface="Latha" />
+              <a:font script="Syrc" typeface="Estrangelo Edessa" />
+              <a:font script="Orya" typeface="Kalinga" />
+              <a:font script="Mlym" typeface="Kartika" />
+              <a:font script="Laoo" typeface="DokChampa" />
+              <a:font script="Sinh" typeface="Iskoola Pota" />
+              <a:font script="Mong" typeface="Mongolian Baiti" />
+              <a:font script="Viet" typeface="Times New Roman" />
+              <a:font script="Uigh" typeface="Microsoft Uighur" />
+            </a:majorFont>
+            <a:minorFont>
+              <a:latin typeface="Calibri" />
+              <a:ea typeface="" />
+              <a:cs typeface="" />
+              <a:font script="Jpan" typeface="ＭＳ 明朝" />
+              <a:font script="Hang" typeface="맑은 고딕" />
+              <a:font script="Hans" typeface="宋体" />
+              <a:font script="Hant" typeface="新細明體" />
+              <a:font script="Arab" typeface="Arial" />
+              <a:font script="Hebr" typeface="Arial" />
+              <a:font script="Thai" typeface="Cordia New" />
+              <a:font script="Ethi" typeface="Nyala" />
+              <a:font script="Beng" typeface="Vrinda" />
+              <a:font script="Gujr" typeface="Shruti" />
+              <a:font script="Khmr" typeface="DaunPenh" />
+              <a:font script="Knda" typeface="Tunga" />
+              <a:font script="Guru" typeface="Raavi" />
+              <a:font script="Cans" typeface="Euphemia" />
+              <a:font script="Cher" typeface="Plantagenet Cherokee" />
+              <a:font script="Yiii" typeface="Microsoft Yi Baiti" />
+              <a:font script="Tibt" typeface="Microsoft Himalaya" />
+              <a:font script="Thaa" typeface="MV Boli" />
+              <a:font script="Deva" typeface="Mangal" />
+              <a:font script="Telu" typeface="Gautami" />
+              <a:font script="Taml" typeface="Latha" />
+              <a:font script="Syrc" typeface="Estrangelo Edessa" />
+              <a:font script="Orya" typeface="Kalinga" />
+              <a:font script="Mlym" typeface="Kartika" />
+              <a:font script="Laoo" typeface="DokChampa" />
+              <a:font script="Sinh" typeface="Iskoola Pota" />
+              <a:font script="Mong" typeface="Mongolian Baiti" />
+              <a:font script="Viet" typeface="Arial" />
+              <a:font script="Uigh" typeface="Microsoft Uighur" />
+            </a:minorFont>
+          </a:fontScheme>
+          <a:fmtScheme name="Office">
+            <a:fillStyleLst>
+              <a:solidFill>
+                <a:schemeClr val="phClr" />
+              </a:solidFill>
+              <a:gradFill rotWithShape="1">
+                <a:gsLst>
+                  <a:gs pos="0">
+                    <a:schemeClr val="phClr">
+                      <a:tint val="50000" />
+                      <a:satMod val="300000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="35000">
+                    <a:schemeClr val="phClr">
+                      <a:tint val="37000" />
+                      <a:satMod val="300000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="100000">
+                    <a:schemeClr val="phClr">
+                      <a:tint val="15000" />
+                      <a:satMod val="350000" />
+                    </a:schemeClr>
+                  </a:gs>
+                </a:gsLst>
+                <a:lin ang="16200000" scaled="1" />
+              </a:gradFill>
+              <a:gradFill rotWithShape="1">
+                <a:gsLst>
+                  <a:gs pos="0">
+                    <a:schemeClr val="phClr">
+                      <a:shade val="51000" />
+                      <a:satMod val="130000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="80000">
+                    <a:schemeClr val="phClr">
+                      <a:shade val="93000" />
+                      <a:satMod val="130000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="100000">
+                    <a:schemeClr val="phClr">
+                      <a:shade val="94000" />
+                      <a:satMod val="135000" />
+                    </a:schemeClr>
+                  </a:gs>
+                </a:gsLst>
+                <a:lin ang="16200000" scaled="0" />
+              </a:gradFill>
+            </a:fillStyleLst>
+            <a:lnStyleLst>
+              <a:ln w="9525" cap="flat" cmpd="sng" algn="ctr">
+                <a:solidFill>
+                  <a:schemeClr val="phClr">
+                    <a:shade val="95000" />
+                    <a:satMod val="105000" />
+                  </a:schemeClr>
+                </a:solidFill>
+                <a:prstDash val="solid" />
+              </a:ln>
+              <a:ln w="25400" cap="flat" cmpd="sng" algn="ctr">
+                <a:solidFill>
+                  <a:schemeClr val="phClr" />
+                </a:solidFill>
+                <a:prstDash val="solid" />
+              </a:ln>
+              <a:ln w="38100" cap="flat" cmpd="sng" algn="ctr">
+                <a:solidFill>
+                  <a:schemeClr val="phClr" />
+                </a:solidFill>
+                <a:prstDash val="solid" />
+              </a:ln>
+            </a:lnStyleLst>
+            <a:effectStyleLst>
+              <a:effectStyle>
+                <a:effectLst>
+                  <a:outerShdw blurRad="40000" dist="20000" dir="5400000" rotWithShape="0">
+                    <a:srgbClr val="000000">
+                      <a:alpha val="38000" />
+                    </a:srgbClr>
+                  </a:outerShdw>
+                </a:effectLst>
+              </a:effectStyle>
+              <a:effectStyle>
+                <a:effectLst>
+                  <a:outerShdw blurRad="40000" dist="23000" dir="5400000" rotWithShape="0">
+                    <a:srgbClr val="000000">
+                      <a:alpha val="35000" />
+                    </a:srgbClr>
+                  </a:outerShdw>
+                </a:effectLst>
+              </a:effectStyle>
+              <a:effectStyle>
+                <a:effectLst>
+                  <a:outerShdw blurRad="40000" dist="23000" dir="5400000" rotWithShape="0">
+                    <a:srgbClr val="000000">
+                      <a:alpha val="35000" />
+                    </a:srgbClr>
+                  </a:outerShdw>
+                </a:effectLst>
+                <a:scene3d>
+                  <a:camera prst="orthographicFront">
+                    <a:rot lat="0" lon="0" rev="0" />
+                  </a:camera>
+                  <a:lightRig rig="threePt" dir="t">
+                    <a:rot lat="0" lon="0" rev="1200000" />
+                  </a:lightRig>
+                </a:scene3d>
+                <a:sp3d>
+                  <a:bevelT w="63500" h="25400" />
+                </a:sp3d>
+              </a:effectStyle>
+            </a:effectStyleLst>
+            <a:bgFillStyleLst>
+              <a:solidFill>
+                <a:schemeClr val="phClr" />
+              </a:solidFill>
+              <a:gradFill rotWithShape="1">
+                <a:gsLst>
+                  <a:gs pos="0">
+                    <a:schemeClr val="phClr">
+                      <a:tint val="40000" />
+                      <a:satMod val="350000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="40000">
+                    <a:schemeClr val="phClr">
+                      <a:tint val="45000" />
+                      <a:shade val="99000" />
+                      <a:satMod val="350000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="100000">
+                    <a:schemeClr val="phClr">
+                      <a:shade val="20000" />
+                      <a:satMod val="255000" />
+                    </a:schemeClr>
+                  </a:gs>
+                </a:gsLst>
+                <a:path path="circle">
+                  <a:fillToRect l="50000" t="-80000" r="50000" b="180000" />
+                </a:path>
+              </a:gradFill>
+              <a:gradFill rotWithShape="1">
+                <a:gsLst>
+                  <a:gs pos="0">
+                    <a:schemeClr val="phClr">
+                      <a:tint val="80000" />
+                      <a:satMod val="300000" />
+                    </a:schemeClr>
+                  </a:gs>
+                  <a:gs pos="100000">
+                    <a:schemeClr val="phClr">
+                      <a:shade val="30000" />
+                      <a:satMod val="200000" />
+                    </a:schemeClr>
+                  </a:gs>
+                </a:gsLst>
+                <a:path path="circle">
+                  <a:fillToRect l="50000" t="50000" r="50000" b="50000" />
+                </a:path>
+              </a:gradFill>
+            </a:bgFillStyleLst>
+          </a:fmtScheme>
+        </a:themeElements>
+        <a:objectDefaults />
+        <a:extraClrSchemeLst />
+      </a:theme>
+    </pkg:xmlData>
+  </pkg:part>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <pkg:part pkg:name="/word/settings.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml">
+    <pkg:xmlData>
+      <w:settings xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" xmlns:sl="http://schemas.openxmlformats.org/schemaLibrary/2006/main" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du">
+        <w:proofState w:spelling="clean" w:grammar="clean" />
+        <w:defaultTabStop w:val="720" />
+        <w:drawingGridHorizontalSpacing w:val="110" />
+        <w:displayHorizontalDrawingGridEvery w:val="2" />
+        <w:characterSpacingControl w:val="doNotCompress" />
+        <w:compat>
+          <w:ulTrailSpace />
+          <w:shapeLayoutLikeWW8 />
+          <w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="14" />
+          <w:compatSetting w:name="useWord2013TrackBottomHyphenation" w:uri="http://schemas.microsoft.com/office/word" w:val="1" />
+        </w:compat>
+        <w:rsids>
+          <w:rsidRoot w:val="00ED7875" />
+          <w:rsid w:val="00022CF4" />
+          <w:rsid w:val="000A16D0" />
+          <w:rsid w:val="000D709C" />
+          <w:rsid w:val="0012376A" />
+          <w:rsid w:val="0022737A" />
+          <w:rsid w:val="002E3326" />
+          <w:rsid w:val="00361AA2" />
+          <w:rsid w:val="00375511" />
+          <w:rsid w:val="003D597E" />
+          <w:rsid w:val="00436530" />
+          <w:rsid w:val="00454184" />
+          <w:rsid w:val="0045527B" />
+          <w:rsid w:val="00465B12" />
+          <w:rsid w:val="004864FF" />
+          <w:rsid w:val="00487AD2" />
+          <w:rsid w:val="004B1D7A" />
+          <w:rsid w:val="004E6028" />
+          <w:rsid w:val="00511E36" />
+          <w:rsid w:val="00552522" />
+          <w:rsid w:val="005B6480" />
+          <w:rsid w:val="00620E84" />
+          <w:rsid w:val="00623586" />
+          <w:rsid w:val="00631720" />
+          <w:rsid w:val="00634C60" />
+          <w:rsid w:val="0068067D" />
+          <w:rsid w:val="008176A9" />
+          <w:rsid w:val="008A2E0B" />
+          <w:rsid w:val="008B6709" />
+          <w:rsid w:val="00914037" />
+          <w:rsid w:val="00922C69" />
+          <w:rsid w:val="00927906" />
+          <w:rsid w:val="009D2F6D" />
+          <w:rsid w:val="009D4965" />
+          <w:rsid w:val="00A86646" />
+          <w:rsid w:val="00AA0C0E" />
+          <w:rsid w:val="00AE56EA" />
+          <w:rsid w:val="00BB0B00" />
+          <w:rsid w:val="00BE0023" />
+          <w:rsid w:val="00BF77A7" />
+          <w:rsid w:val="00C01C8E" />
+          <w:rsid w:val="00C04DCA" />
+          <w:rsid w:val="00CE0A00" />
+          <w:rsid w:val="00D34D8F" />
+          <w:rsid w:val="00D35254" />
+          <w:rsid w:val="00D81A1F" />
+          <w:rsid w:val="00DA2DC1" />
+          <w:rsid w:val="00E12746" />
+          <w:rsid w:val="00E154E8" />
+          <w:rsid w:val="00E50755" />
+          <w:rsid w:val="00E6254F" />
+          <w:rsid w:val="00E750E0" />
+          <w:rsid w:val="00E9069E" />
+          <w:rsid w:val="00E97E1D" />
+          <w:rsid w:val="00ED7875" />
+          <w:rsid w:val="00EE4DC4" />
+          <w:rsid w:val="00EE6C5F" />
+          <w:rsid w:val="00FE086E" />
+        </w:rsids>
+        <m:mathPr>
+          <m:mathFont m:val="Cambria Math" />
+          <m:brkBin m:val="before" />
+          <m:brkBinSub m:val="--" />
+          <m:smallFrac m:val="0" />
+          <m:dispDef />
+          <m:lMargin m:val="0" />
+          <m:rMargin m:val="0" />
+          <m:defJc m:val="centerGroup" />
+          <m:wrapIndent m:val="1440" />
+          <m:intLim m:val="subSup" />
+          <m:naryLim m:val="undOvr" />
+        </m:mathPr>
+        <w:themeFontLang w:val="en-US" w:bidi="ar-SA" />
+        <w:clrSchemeMapping w:bg1="light1" w:t1="dark1" w:bg2="light2" w:t2="dark2" w:accent1="accent1" w:accent2="accent2" w:accent3="accent3" w:accent4="accent4" w:accent5="accent5" w:accent6="accent6" w:hyperlink="hyperlink" w:followedHyperlink="followedHyperlink" />
+        <w:shapeDefaults>
+          <o:shapedefaults v:ext="edit" spidmax="1026" />
+          <o:shapelayout v:ext="edit">
+            <o:idmap v:ext="edit" data="1" />
+          </o:shapelayout>
+        </w:shapeDefaults>
+        <w:decimalSymbol w:val="." />
+        <w:listSeparator w:val="," />
+        <w14:docId w14:val="11873E24" />
+        <w15:docId w15:val="{52D51C10-5B3F-45FD-891B-D77BDC348F99}" />
+      </w:settings>
+    </pkg:xmlData>
+  </pkg:part>
+  <pkg:part pkg:name="/word/styles.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml">
+    <pkg:xmlData>
+      <w:styles xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du">
+        <w:docDefaults>
+          <w:rPrDefault>
+            <w:rPr>
+              <w:rFonts w:asciiTheme="minorHAnsi" w:eastAsiaTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi" />
+              <w:sz w:val="22" />
+              <w:szCs w:val="22" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:rPrDefault>
+          <w:pPrDefault>
+            <w:pPr>
+              <w:widowControl w:val="0" />
+              <w:autoSpaceDE w:val="0" />
+              <w:autoSpaceDN w:val="0" />
+            </w:pPr>
+          </w:pPrDefault>
+        </w:docDefaults>
+        <w:latentStyles w:defLockedState="0" w:defUIPriority="99" w:defSemiHidden="0" w:defUnhideWhenUsed="0" w:defQFormat="0" w:count="376">
+          <w:lsdException w:name="Normal" w:uiPriority="0" w:qFormat="1" />
+          <w:lsdException w:name="heading 1" w:uiPriority="9" w:qFormat="1" />
+          <w:lsdException w:name="heading 2" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 3" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 4" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 5" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 6" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 7" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 8" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="heading 9" w:semiHidden="1" w:uiPriority="9" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="index 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 6" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 7" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 8" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index 9" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 1" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 2" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 3" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 4" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 5" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 6" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 7" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 8" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toc 9" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Normal Indent" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="footnote text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="annotation text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="header" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="footer" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="index heading" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="caption" w:semiHidden="1" w:uiPriority="35" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="table of figures" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="envelope address" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="envelope return" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="footnote reference" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="annotation reference" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="line number" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="page number" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="endnote reference" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="endnote text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="table of authorities" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="macro" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="toa heading" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Bullet" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Number" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Bullet 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Bullet 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Bullet 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Bullet 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Number 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Number 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Number 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Number 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Title" w:uiPriority="10" w:qFormat="1" />
+          <w:lsdException w:name="Closing" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Signature" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Default Paragraph Font" w:semiHidden="1" w:uiPriority="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text Indent" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Continue" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Continue 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Continue 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Continue 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="List Continue 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Message Header" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Subtitle" w:uiPriority="11" w:qFormat="1" />
+          <w:lsdException w:name="Salutation" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Date" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text First Indent" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text First Indent 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Note Heading" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text Indent 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Body Text Indent 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Block Text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Hyperlink" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="FollowedHyperlink" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Strong" w:uiPriority="22" w:qFormat="1" />
+          <w:lsdException w:name="Emphasis" w:uiPriority="20" w:qFormat="1" />
+          <w:lsdException w:name="Document Map" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Plain Text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="E-mail Signature" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Top of Form" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Bottom of Form" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Normal (Web)" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Acronym" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Address" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Cite" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Code" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Definition" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Keyboard" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Preformatted" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Sample" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Typewriter" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="HTML Variable" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Normal Table" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="annotation subject" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="No List" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Outline List 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Outline List 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Outline List 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Simple 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Simple 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Simple 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Classic 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Classic 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Classic 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Classic 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Colorful 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Colorful 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Colorful 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Columns 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Columns 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Columns 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Columns 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Columns 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 6" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 7" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid 8" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 4" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 5" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 6" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 7" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table List 8" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table 3D effects 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table 3D effects 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table 3D effects 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Contemporary" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Elegant" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Professional" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Subtle 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Subtle 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Web 1" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Web 2" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Web 3" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Balloon Text" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Table Grid" w:uiPriority="39" />
+          <w:lsdException w:name="Table Theme" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Placeholder Text" w:semiHidden="1" />
+          <w:lsdException w:name="No Spacing" w:uiPriority="1" w:qFormat="1" />
+          <w:lsdException w:name="Light Shading" w:uiPriority="60" />
+          <w:lsdException w:name="Light List" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1" w:uiPriority="65" />
+          <w:lsdException w:name="Medium List 2" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid" w:uiPriority="73" />
+          <w:lsdException w:name="Light Shading Accent 1" w:uiPriority="60" />
+          <w:lsdException w:name="Light List Accent 1" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid Accent 1" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1 Accent 1" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2 Accent 1" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1 Accent 1" w:uiPriority="65" />
+          <w:lsdException w:name="Revision" w:semiHidden="1" />
+          <w:lsdException w:name="List Paragraph" w:uiPriority="34" w:qFormat="1" />
+          <w:lsdException w:name="Quote" w:uiPriority="29" w:qFormat="1" />
+          <w:lsdException w:name="Intense Quote" w:uiPriority="30" w:qFormat="1" />
+          <w:lsdException w:name="Medium List 2 Accent 1" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1 Accent 1" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2 Accent 1" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3 Accent 1" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List Accent 1" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading Accent 1" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List Accent 1" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid Accent 1" w:uiPriority="73" />
+          <w:lsdException w:name="Light Shading Accent 2" w:uiPriority="60" />
+          <w:lsdException w:name="Light List Accent 2" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid Accent 2" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1 Accent 2" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2 Accent 2" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1 Accent 2" w:uiPriority="65" />
+          <w:lsdException w:name="Medium List 2 Accent 2" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1 Accent 2" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2 Accent 2" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3 Accent 2" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List Accent 2" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading Accent 2" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List Accent 2" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid Accent 2" w:uiPriority="73" />
+          <w:lsdException w:name="Light Shading Accent 3" w:uiPriority="60" />
+          <w:lsdException w:name="Light List Accent 3" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid Accent 3" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1 Accent 3" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2 Accent 3" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1 Accent 3" w:uiPriority="65" />
+          <w:lsdException w:name="Medium List 2 Accent 3" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1 Accent 3" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2 Accent 3" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3 Accent 3" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List Accent 3" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading Accent 3" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List Accent 3" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid Accent 3" w:uiPriority="73" />
+          <w:lsdException w:name="Light Shading Accent 4" w:uiPriority="60" />
+          <w:lsdException w:name="Light List Accent 4" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid Accent 4" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1 Accent 4" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2 Accent 4" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1 Accent 4" w:uiPriority="65" />
+          <w:lsdException w:name="Medium List 2 Accent 4" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1 Accent 4" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2 Accent 4" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3 Accent 4" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List Accent 4" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading Accent 4" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List Accent 4" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid Accent 4" w:uiPriority="73" />
+          <w:lsdException w:name="Light Shading Accent 5" w:uiPriority="60" />
+          <w:lsdException w:name="Light List Accent 5" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid Accent 5" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1 Accent 5" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2 Accent 5" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1 Accent 5" w:uiPriority="65" />
+          <w:lsdException w:name="Medium List 2 Accent 5" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1 Accent 5" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2 Accent 5" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3 Accent 5" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List Accent 5" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading Accent 5" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List Accent 5" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid Accent 5" w:uiPriority="73" />
+          <w:lsdException w:name="Light Shading Accent 6" w:uiPriority="60" />
+          <w:lsdException w:name="Light List Accent 6" w:uiPriority="61" />
+          <w:lsdException w:name="Light Grid Accent 6" w:uiPriority="62" />
+          <w:lsdException w:name="Medium Shading 1 Accent 6" w:uiPriority="63" />
+          <w:lsdException w:name="Medium Shading 2 Accent 6" w:uiPriority="64" />
+          <w:lsdException w:name="Medium List 1 Accent 6" w:uiPriority="65" />
+          <w:lsdException w:name="Medium List 2 Accent 6" w:uiPriority="66" />
+          <w:lsdException w:name="Medium Grid 1 Accent 6" w:uiPriority="67" />
+          <w:lsdException w:name="Medium Grid 2 Accent 6" w:uiPriority="68" />
+          <w:lsdException w:name="Medium Grid 3 Accent 6" w:uiPriority="69" />
+          <w:lsdException w:name="Dark List Accent 6" w:uiPriority="70" />
+          <w:lsdException w:name="Colorful Shading Accent 6" w:uiPriority="71" />
+          <w:lsdException w:name="Colorful List Accent 6" w:uiPriority="72" />
+          <w:lsdException w:name="Colorful Grid Accent 6" w:uiPriority="73" />
+          <w:lsdException w:name="Subtle Emphasis" w:uiPriority="19" w:qFormat="1" />
+          <w:lsdException w:name="Intense Emphasis" w:uiPriority="21" w:qFormat="1" />
+          <w:lsdException w:name="Subtle Reference" w:uiPriority="31" w:qFormat="1" />
+          <w:lsdException w:name="Intense Reference" w:uiPriority="32" w:qFormat="1" />
+          <w:lsdException w:name="Book Title" w:uiPriority="33" w:qFormat="1" />
+          <w:lsdException w:name="Bibliography" w:semiHidden="1" w:uiPriority="37" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="TOC Heading" w:semiHidden="1" w:uiPriority="39" w:unhideWhenUsed="1" w:qFormat="1" />
+          <w:lsdException w:name="Plain Table 1" w:uiPriority="41" />
+          <w:lsdException w:name="Plain Table 2" w:uiPriority="42" />
+          <w:lsdException w:name="Plain Table 3" w:uiPriority="43" />
+          <w:lsdException w:name="Plain Table 4" w:uiPriority="44" />
+          <w:lsdException w:name="Plain Table 5" w:uiPriority="45" />
+          <w:lsdException w:name="Grid Table Light" w:uiPriority="40" />
+          <w:lsdException w:name="Grid Table 1 Light" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful" w:uiPriority="52" />
+          <w:lsdException w:name="Grid Table 1 Light Accent 1" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2 Accent 1" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3 Accent 1" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4 Accent 1" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark Accent 1" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful Accent 1" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful Accent 1" w:uiPriority="52" />
+          <w:lsdException w:name="Grid Table 1 Light Accent 2" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2 Accent 2" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3 Accent 2" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4 Accent 2" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark Accent 2" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful Accent 2" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful Accent 2" w:uiPriority="52" />
+          <w:lsdException w:name="Grid Table 1 Light Accent 3" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2 Accent 3" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3 Accent 3" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4 Accent 3" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark Accent 3" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful Accent 3" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful Accent 3" w:uiPriority="52" />
+          <w:lsdException w:name="Grid Table 1 Light Accent 4" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2 Accent 4" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3 Accent 4" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4 Accent 4" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark Accent 4" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful Accent 4" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful Accent 4" w:uiPriority="52" />
+          <w:lsdException w:name="Grid Table 1 Light Accent 5" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2 Accent 5" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3 Accent 5" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4 Accent 5" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark Accent 5" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful Accent 5" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful Accent 5" w:uiPriority="52" />
+          <w:lsdException w:name="Grid Table 1 Light Accent 6" w:uiPriority="46" />
+          <w:lsdException w:name="Grid Table 2 Accent 6" w:uiPriority="47" />
+          <w:lsdException w:name="Grid Table 3 Accent 6" w:uiPriority="48" />
+          <w:lsdException w:name="Grid Table 4 Accent 6" w:uiPriority="49" />
+          <w:lsdException w:name="Grid Table 5 Dark Accent 6" w:uiPriority="50" />
+          <w:lsdException w:name="Grid Table 6 Colorful Accent 6" w:uiPriority="51" />
+          <w:lsdException w:name="Grid Table 7 Colorful Accent 6" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light Accent 1" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2 Accent 1" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3 Accent 1" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4 Accent 1" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark Accent 1" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful Accent 1" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful Accent 1" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light Accent 2" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2 Accent 2" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3 Accent 2" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4 Accent 2" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark Accent 2" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful Accent 2" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful Accent 2" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light Accent 3" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2 Accent 3" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3 Accent 3" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4 Accent 3" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark Accent 3" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful Accent 3" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful Accent 3" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light Accent 4" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2 Accent 4" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3 Accent 4" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4 Accent 4" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark Accent 4" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful Accent 4" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful Accent 4" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light Accent 5" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2 Accent 5" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3 Accent 5" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4 Accent 5" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark Accent 5" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful Accent 5" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful Accent 5" w:uiPriority="52" />
+          <w:lsdException w:name="List Table 1 Light Accent 6" w:uiPriority="46" />
+          <w:lsdException w:name="List Table 2 Accent 6" w:uiPriority="47" />
+          <w:lsdException w:name="List Table 3 Accent 6" w:uiPriority="48" />
+          <w:lsdException w:name="List Table 4 Accent 6" w:uiPriority="49" />
+          <w:lsdException w:name="List Table 5 Dark Accent 6" w:uiPriority="50" />
+          <w:lsdException w:name="List Table 6 Colorful Accent 6" w:uiPriority="51" />
+          <w:lsdException w:name="List Table 7 Colorful Accent 6" w:uiPriority="52" />
+          <w:lsdException w:name="Mention" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Smart Hyperlink" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Hashtag" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Unresolved Mention" w:semiHidden="1" w:unhideWhenUsed="1" />
+          <w:lsdException w:name="Smart Link" w:semiHidden="1" w:unhideWhenUsed="1" />
+        </w:latentStyles>
+        <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+          <w:name w:val="Normal" />
+          <w:qFormat />
+          <w:rPr>
+            <w:rFonts w:ascii="Verdana" w:eastAsia="Verdana" w:hAnsi="Verdana" w:cs="Verdana" />
+          </w:rPr>
+        </w:style>
+        <w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont">
+          <w:name w:val="Default Paragraph Font" />
+          <w:uiPriority w:val="1" />
+          <w:semiHidden />
+          <w:unhideWhenUsed />
+        </w:style>
+        <w:style w:type="table" w:default="1" w:styleId="TableNormal">
+          <w:name w:val="Normal Table" />
+          <w:uiPriority w:val="99" />
+          <w:semiHidden />
+          <w:unhideWhenUsed />
+          <w:tblPr>
+            <w:tblInd w:w="0" w:type="dxa" />
+            <w:tblCellMar>
+              <w:top w:w="0" w:type="dxa" />
+              <w:left w:w="108" w:type="dxa" />
+              <w:bottom w:w="0" w:type="dxa" />
+              <w:right w:w="108" w:type="dxa" />
+            </w:tblCellMar>
+          </w:tblPr>
+        </w:style>
+        <w:style w:type="numbering" w:default="1" w:styleId="NoList">
+          <w:name w:val="No List" />
+          <w:uiPriority w:val="99" />
+          <w:semiHidden />
+          <w:unhideWhenUsed />
+        </w:style>
+        <w:style w:type="paragraph" w:styleId="BodyText">
+          <w:name w:val="Body Text" />
+          <w:basedOn w:val="Normal" />
+          <w:uiPriority w:val="1" />
+          <w:qFormat />
+          <w:rPr>
+            <w:rFonts w:ascii="Calibri" w:eastAsia="Calibri" w:hAnsi="Calibri" w:cs="Calibri" />
+            <w:sz w:val="24" />
+            <w:szCs w:val="24" />
+          </w:rPr>
+        </w:style>
+        <w:style w:type="paragraph" w:styleId="Title">
+          <w:name w:val="Title" />
+          <w:basedOn w:val="Normal" />
+          <w:uiPriority w:val="10" />
+          <w:qFormat />
+          <w:pPr>
+            <w:spacing w:before="100" />
+            <w:ind w:left="36" />
+          </w:pPr>
+          <w:rPr>
+            <w:sz w:val="194" />
+            <w:szCs w:val="194" />
+          </w:rPr>
+        </w:style>
+        <w:style w:type="paragraph" w:styleId="ListParagraph">
+          <w:name w:val="List Paragraph" />
+          <w:basedOn w:val="Normal" />
+          <w:uiPriority w:val="1" />
+          <w:qFormat />
+          <w:pPr>
+            <w:ind w:left="331" w:hanging="175" />
+          </w:pPr>
+        </w:style>
+        <w:style w:type="paragraph" w:customStyle="1" w:styleId="TableParagraph">
+          <w:name w:val="Table Paragraph" />
+          <w:basedOn w:val="Normal" />
+          <w:uiPriority w:val="1" />
+          <w:qFormat />
+        </w:style>
+      </w:styles>
+    </pkg:xmlData>
+  </pkg:part>
+  <pkg:part pkg:name="/word/webSettings.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml">
+    <pkg:xmlData>
+      <w:webSettings xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du" />
+    </pkg:xmlData>
+  </pkg:part>
+  
+  
+  <pkg:part pkg:name="/word/fontTable.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml">
+    <pkg:xmlData>
+      <w:fonts xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du">
+        <w:font w:name="Verdana">
+          <w:panose1 w:val="020B0604030504040204" />
+          <w:charset w:val="00" />
+          <w:family w:val="swiss" />
+          <w:pitch w:val="variable" />
+          <w:sig w:usb0="A00006FF" w:usb1="4000205B" w:usb2="00000010" w:usb3="00000000" w:csb0="0000019F" w:csb1="00000000" />
+        </w:font>
+        <w:font w:name="Times New Roman">
+          <w:panose1 w:val="02020603050405020304" />
+          <w:charset w:val="00" />
+          <w:family w:val="roman" />
+          <w:pitch w:val="variable" />
+          <w:sig w:usb0="E0002EFF" w:usb1="C000785B" w:usb2="00000009" w:usb3="00000000" w:csb0="000001FF" w:csb1="00000000" />
+        </w:font>
+        <w:font w:name="Symbol">
+          <w:panose1 w:val="05050102010706020507" />
+          <w:charset w:val="02" />
+          <w:family w:val="roman" />
+          <w:pitch w:val="variable" />
+          <w:sig w:usb0="00000000" w:usb1="10000000" w:usb2="00000000" w:usb3="00000000" w:csb0="80000000" w:csb1="00000000" />
+        </w:font>
+        <w:font w:name="Calibri">
+          <w:panose1 w:val="020F0502020204030204" />
+          <w:charset w:val="00" />
+          <w:family w:val="swiss" />
+          <w:pitch w:val="variable" />
+          <w:sig w:usb0="E4002EFF" w:usb1="C200247B" w:usb2="00000009" w:usb3="00000000" w:csb0="000001FF" w:csb1="00000000" />
+        </w:font>
+        <w:font w:name="Arial">
+          <w:panose1 w:val="020B0604020202020204" />
+          <w:charset w:val="00" />
+          <w:family w:val="swiss" />
+          <w:pitch w:val="variable" />
+          <w:sig w:usb0="E0002EFF" w:usb1="C000785B" w:usb2="00000009" w:usb3="00000000" w:csb0="000001FF" w:csb1="00000000" />
+        </w:font>
+        <w:font w:name="Cambria">
+          <w:panose1 w:val="02040503050406030204" />
+          <w:charset w:val="00" />
+          <w:family w:val="roman" />
+          <w:pitch w:val="variable" />
+          <w:sig w:usb0="E00006FF" w:usb1="420024FF" w:usb2="02000000" w:usb3="00000000" w:csb0="0000019F" w:csb1="00000000" />
+        </w:font>
+      </w:fonts>
+    </pkg:xmlData>
+  </pkg:part>
+  
+  <pkg:part pkg:name="/word/numbering.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml">
+    <pkg:xmlData>
+      <w:numbering xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" xmlns:cx2="http://schemas.microsoft.com/office/drawing/2015/10/21/chartex" xmlns:cx3="http://schemas.microsoft.com/office/drawing/2016/5/9/chartex" xmlns:cx4="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex" xmlns:cx5="http://schemas.microsoft.com/office/drawing/2016/5/11/chartex" xmlns:cx6="http://schemas.microsoft.com/office/drawing/2016/5/12/chartex" xmlns:cx7="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex" xmlns:cx8="http://schemas.microsoft.com/office/drawing/2016/5/14/chartex" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:oel="http://schemas.microsoft.com/office/2019/extlst" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14">
+        <w:abstractNum w:abstractNumId="0" w15:restartNumberingAfterBreak="0">
+          <w:nsid w:val="0C677FAF" />
+          <w:multiLevelType w:val="hybridMultilevel" />
+          <w:tmpl w:val="49E417B8" />
+          <w:lvl w:ilvl="0" w:tplc="704EECE2">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="-" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="331" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:ascii="Verdana" w:eastAsia="Verdana" w:hAnsi="Verdana" w:cs="Verdana" w:hint="default" />
+              <w:spacing w:val="0" />
+              <w:w w:val="99" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="1" w:tplc="3CC003E8">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="738" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="2" w:tplc="43DA984E">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="1137" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="3" w:tplc="502C30BE">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="1536" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="4" w:tplc="4AA4E38E">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="1935" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="5" w:tplc="7FB00902">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="2334" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="6" w:tplc="0D4C66D0">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="2733" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="7" w:tplc="A8101F48">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="3132" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="8" w:tplc="7CFA0F06">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="3531" w:hanging="176" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+        </w:abstractNum>
+        <w:abstractNum w:abstractNumId="1" w15:restartNumberingAfterBreak="0">
+          <w:nsid w:val="22990F62" />
+          <w:multiLevelType w:val="hybridMultilevel" />
+          <w:tmpl w:val="85F8E0CC" />
+          <w:lvl w:ilvl="0" w:tplc="962C7DEE">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="653" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:ascii="Symbol" w:eastAsia="Symbol" w:hAnsi="Symbol" w:cs="Symbol" w:hint="default" />
+              <w:b w:val="0" />
+              <w:bCs w:val="0" />
+              <w:i w:val="0" />
+              <w:iCs w:val="0" />
+              <w:spacing w:val="0" />
+              <w:w w:val="100" />
+              <w:sz w:val="20" />
+              <w:szCs w:val="20" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="1" w:tplc="81CCF1BE">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="1671" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="2" w:tplc="A00090DC">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="2683" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="3" w:tplc="CDF26E14">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="3695" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="4" w:tplc="5498AC10">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="4707" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="5" w:tplc="60B8D37E">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="5719" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="6" w:tplc="1D42ED6C">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="6730" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="7" w:tplc="D01C5478">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="7742" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+          <w:lvl w:ilvl="8" w:tplc="0F906D04">
+            <w:numFmt w:val="bullet" />
+            <w:lvlText w:val="•" />
+            <w:lvlJc w:val="left" />
+            <w:pPr>
+              <w:ind w:left="8754" w:hanging="360" />
+            </w:pPr>
+            <w:rPr>
+              <w:rFonts w:hint="default" />
+              <w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA" />
+            </w:rPr>
+          </w:lvl>
+        </w:abstractNum>
+        <w:num w:numId="1" w16cid:durableId="1700012065">
+          <w:abstractNumId w:val="0" />
+        </w:num>
+        <w:num w:numId="2" w16cid:durableId="1318803951">
+          <w:abstractNumId w:val="1" />
+        </w:num>
+      </w:numbering>
+    </pkg:xmlData>
+  </pkg:part>
+</pkg:package>

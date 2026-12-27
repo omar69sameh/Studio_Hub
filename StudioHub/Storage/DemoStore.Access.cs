@@ -15,28 +15,26 @@ internal sealed partial class DemoStore
     private string AccessPath => filePath + ".accounts.json";
     private TeamAccess access = new([], []);
 
-    private static readonly MemberAccess[] InitialMembers =
-    [
-        new(new("bassel@studiohub.example", "Bassel", DemoRole.Designer, "person-bassel"),
-            "ZLh3q+43173z34IzohJV6Q==", "PCAg4BdqpFC+DojXTwDVaU2F4OcjMUuoC/jiOB1mIOA="),
-        new(new("bassem@studiohub.example", "Bassem", DemoRole.Designer, "person-bassem"),
-            "LdimJwtuNSlnbx7DWFN4DQ==", "b66UAjIiyX1SwYYZ1+XQV95Tsx2gWRyI1r+tyE1H8h0="),
-        new(new("ruba@studiohub.example", "Ruba", DemoRole.Designer, "person-ruba"),
-            "JcdhjdNQftHGLPX+Nk7fzA==", "j9UX84iHrnT9aNiN6foRkGMJoSuRghg+q8GGc78BExw="),
-        new(new("aliaa@studiohub.example", "Aliaa", DemoRole.Designer, "person-aliaa"),
-            "7V7WLgM19D9z2vnrLkF+aw==", "nTkL6ylb0wsoCiC9kylcrJjoCCqMYZJZ/Xb8CQ4mNDQ="),
-        new(new("domdom@studiohub.example", "Domdom", DemoRole.Designer, "person-domdom"),
-            "eMH+p/3geH0ipr4XW7x7Iw==", "rkv5s8DnPKpqE94N9s+8k/JBV1IgK+qfyvUUm2UD/Z8="),
-        new(new("harhash@studiohub.example", "Harhash", DemoRole.Creative, "person-harhash"),
-            "2P1gNRSqVmHnEags4ny1kg==", "840IGPO0dM9liN7sem6p/9UkVnf3aHKQPUH+Eg285Z0="),
-        new(new("hossny@studiohub.example", "Hossny", DemoRole.Accountant, "person-hossny"),
-            "wuaWwf3pThMcZQKbNH9CcA==", "DcX3Kqv2sMrGil9XCabBPW3jASjRjpKDetaIKh+GV/Y="),
-        new(new("ziad@studiohub.example", "Ziad", DemoRole.Admin, "person-ziad"),
-            "c8KaNH9v9W3JoKGvX+cc4Q==", "/DbuWbv1bl1hd1KBavJO6y1LPd8rd6pX2zPOgVOEAuk="),
-        new(new("rashidi@studiohub.example", "Rashidi", DemoRole.Admin, "person-rashidi"),
-            "8exCULRc3VbfZj+xW8MMOA==", "STdbN2cfvb9T14CRO4RqLzaIqyorlfZ6sHUJ8sWuai8=")
-    ];
-
+#if !BRIEFCASE_STUDIO
+    // Only new standalone sample workspaces use this process-local credential.
+    internal static class LocalSeed
+    {
+        internal static readonly string Password = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        internal static readonly MemberAccess[] Members =
+        [
+            CreateCredential(new("bassel@studiohub.example", "Bassel", DemoRole.Designer, "person-bassel"), LocalSeed.Password),
+            CreateCredential(new("bassem@studiohub.example", "Bassem", DemoRole.Designer, "person-bassem"), LocalSeed.Password),
+            CreateCredential(new("ruba@studiohub.example", "Ruba", DemoRole.Designer, "person-ruba"), LocalSeed.Password),
+            CreateCredential(new("aliaa@studiohub.example", "Aliaa", DemoRole.Designer, "person-aliaa"), LocalSeed.Password),
+            CreateCredential(new("domdom@studiohub.example", "Domdom", DemoRole.Designer, "person-domdom"), LocalSeed.Password),
+            CreateCredential(new("harhash@studiohub.example", "Harhash", DemoRole.Creative, "person-harhash"), LocalSeed.Password),
+            CreateCredential(new("hossny@studiohub.example", "Hossny", DemoRole.Accountant, "person-hossny"), LocalSeed.Password),
+            CreateCredential(new("ziad@studiohub.example", "Ziad", DemoRole.Admin, "person-ziad"), LocalSeed.Password),
+            CreateCredential(new("rashidi@studiohub.example", "Rashidi", DemoRole.Admin, "person-rashidi"), LocalSeed.Password)
+        ];
+    }
+    internal bool CreatedLocalAccounts { get; private set; }
+#endif
     internal IReadOnlyList<DemoAccount> Accounts => AllAccounts.Where(account => !account.IsSuperAdmin).ToArray();
     private IReadOnlyList<DemoAccount> AllAccounts => access.Members.Where(member => !member.Removed)
         .Select(member => member.Account).OrderBy(member => member.Name).ToArray();
@@ -67,8 +65,13 @@ internal sealed partial class DemoStore
             return;
         }
 
-        SaveAccess(new(InitialMembers,
+#if BRIEFCASE_STUDIO
+        throw new IOException("Studio sign-in is required.");
+#else
+        CreatedLocalAccounts = true;
+        SaveAccess(new(LocalSeed.Members,
             [new("person-bassem", ["person-aliaa"]), new("person-ruba", ["person-domdom"])]));
+#endif
     }
 
     private void SaveAccess(TeamAccess updated)
@@ -107,7 +110,8 @@ internal sealed partial class DemoStore
         if (password.Length > 128) return null;
         var member = access.Members.FirstOrDefault(item => !item.Removed &&
             item.Account.Email.Equals(email.Trim(), StringComparison.OrdinalIgnoreCase));
-        var credential = member ?? InitialMembers[0];
+        var credential = member ?? access.Members.FirstOrDefault();
+        if(credential==null)return null;
         var digest = HashPassword(password, Convert.FromBase64String(credential.Salt));
         bool matches = CryptographicOperations.FixedTimeEquals(digest, Convert.FromBase64String(credential.PasswordHash));
         var result = matches && member?.Suspended == false ? member.Account : null;
@@ -191,6 +195,11 @@ internal sealed partial class DemoStore
 
     internal void ChangePassword(DemoAccount actor, string current, string replacement)
     {
+        if(remote!=null)
+        {
+            Send(c=>c.ChangePassword(current,replacement));
+            return;
+        }
         if (Authenticate(actor.Email, current) != actor)
             throw new ArgumentException("The current password is incorrect.");
         if ((actor.IsSuperAdmin || NeedsPasswordChange(actor)) && (replacement == current || replacement.Length < 12))

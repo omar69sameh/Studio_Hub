@@ -87,7 +87,7 @@ internal sealed record BriefCover(string Source, byte[] Bytes)
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine(ex.Message); }
         }
-        for (int i=0;i<files.Length;i++) Read(files[i].Name,files[i].Content,new(i));
+        for (int i=0;i<files.Length;i++) if(files[i].Previewable) Read(files[i].Name,files[i].Content,new(i));
         return best;
     }
 }

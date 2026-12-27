@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace StudioHub;
 
-internal sealed record ActivityEntry(DateTimeOffset At, string ActorId, string Actor, string Action, FieldChange[]? Changes = null, string? Email = null)
+internal sealed record ActivityEntry(DateTimeOffset At, string ActorId, string Actor, string Action, FieldChange[]? Changes = null, string? Email = null, string? Device = null)
 {
     public string AccountLabel => Email is null ? Actor : $"{Actor} · {Email}";
     public string DetailLabel => Changes is { Length: > 0 } ? Changes.Length == 1 ? "1 field" : $"{Changes.Length} fields" : "Event";
@@ -59,7 +59,7 @@ internal sealed partial class DemoStore
         var now = InCairo(DateTimeOffset.UtcNow);
         var id = actor ?? sessionId ?? "system";
         var entry = new ActivityEntry(now, id, ActivityName(id), message, changes,
-            access.Members.FirstOrDefault(item => item.Account.PersonId == id)?.Account.Email);
+            access.Members.FirstOrDefault(item => item.Account.PersonId == id)?.Account.Email, Environment.MachineName);
         try
         {
             File.AppendAllText(DailyPath(DateOnly.FromDateTime(now.DateTime)), JsonSerializer.Serialize(entry, ActivityJson) + Environment.NewLine);

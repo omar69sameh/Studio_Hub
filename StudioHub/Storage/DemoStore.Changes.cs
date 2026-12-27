@@ -39,6 +39,17 @@ internal sealed partial class DemoStore
                 return;
             }
 
+            if (value is BriefAttachment)
+            {
+                string? Fingerprint(BriefAttachment? file)
+                {
+                    if(file==null)return null;
+                    return $"{file.Length:N0} bytes · SHA-256 {file.Digest()}";
+                }
+                Visit(path+" · Name",(left as BriefAttachment)?.Name,(right as BriefAttachment)?.Name);
+                Visit(path+" · File fingerprint",Fingerprint(left as BriefAttachment),Fingerprint(right as BriefAttachment));
+                return;
+            }
             if (value is IEnumerable)
             {
                 var oldItems = (left as IEnumerable)?.Cast<object?>().ToArray() ?? [];
@@ -82,8 +93,7 @@ internal sealed partial class DemoStore
             {
                 if (!field.CanRead || !field.CanWrite || field.GetIndexParameters().Length != 0 ||
                     field.Name is "Password" or "PasswordHash" or "Salt" or "Token" or "ApiKey") continue;
-                var label = field.Name == "Content" && value is BriefAttachment ? "File fingerprint" :
-                    Regex.Replace(field.Name, "(?<=[a-z])([A-Z])", " $1");
+                var label = Regex.Replace(field.Name, "(?<=[a-z])([A-Z])", " $1");
                 Visit(path.Length == 0 ? label : $"{path} · {label}",
                     left == null ? null : field.GetValue(left), right == null ? null : field.GetValue(right));
             }

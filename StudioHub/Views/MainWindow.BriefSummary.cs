@@ -316,6 +316,7 @@ public partial class MainWindow
         CancellationToken cancellation, Action<string> report, Action<BriefDraft> showResult, IProgress<string>? preview = null, bool refresh = false)
     {
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        bool completed=false;
         string stage = "Reading brief sources on this PC…";
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => Report($"{stage}  ·  {(int)elapsed.Elapsed.TotalSeconds}s");
@@ -331,6 +332,7 @@ public partial class MainWindow
             });
             var draft = await Task.Run(() => briefCache.DraftAsync(brief, attachments, progress, cancellation,
                 preview, refresh: refresh || preview == null), cancellation);
+            completed=true;
             if (!cancellation.IsCancellationRequested)
                 showResult(draft);
         }
@@ -360,6 +362,7 @@ public partial class MainWindow
         finally
         {
             timer.Stop();
+            if(!cancellation.IsCancellationRequested) store.TrackAnalysis(false,completed,elapsed.ElapsedMilliseconds);
         }
 
         void Report(string message)

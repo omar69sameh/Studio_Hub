@@ -11,6 +11,7 @@
         </Style>
     </Window.Resources>
     <Grid>
+      <Grid x:Name="Classic">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <Border Background="{StaticResource Paper}" Padding="18,5">
             <DockPanel>
@@ -135,5 +136,7 @@
                 </Border>
             </DockPanel>
         </Grid>
+      </Grid>
+      <Grid x:Name="DashboardHost" Visibility="Collapsed"/>
     </Grid>
 </Window>

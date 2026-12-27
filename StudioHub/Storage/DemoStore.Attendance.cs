@@ -65,12 +65,13 @@ internal sealed partial class DemoStore
 
     internal AttendanceRecord? TodayAttendanceFor(DemoAccount actor, DateOnly? today = null)
     {
-        var day = today ?? DateOnly.FromDateTime(DateTimeOffset.Now.LocalDateTime);
+        var day = today ?? (Connected ? CairoToday() : DateOnly.FromDateTime(DateTimeOffset.Now.LocalDateTime));
         return Attendance.FirstOrDefault(r => r.PersonId == actor.PersonId && r.Date == day);
     }
 
     internal AttendanceRecord? ClockRecord(DemoAccount actor, DateTime now)
     {
+        if (Connected) now = TimeZoneInfo.ConvertTime(now, Cairo);
         var today = DateOnly.FromDateTime(now);
         return TodayAttendanceFor(actor, today) ??
             (now.Hour < 7 && TodayAttendanceFor(actor, today.AddDays(-1)) is { ArrivalAt: not null, DepartureAt: null } open
@@ -81,6 +82,7 @@ internal sealed partial class DemoStore
     {
         if (actor.PersonId is DemoAccount.AdminId or "person-rashidi" or "person-hossny" ||
             !(actor.IsSuperAdmin || actor.Can(P.Attendance))) return [];
+        if (Connected) now = TimeZoneInfo.ConvertTime(now, Cairo);
         return Attendance.Where(r => r.PersonId == actor.PersonId && r.Missing(now))
             .OrderBy(r => r.Date).ToArray();
     }
@@ -92,7 +94,8 @@ internal sealed partial class DemoStore
     internal void CorrectDeparture(DemoAccount actor, AttendanceRecord original, TimeOnly time, bool approve,
         DateTimeOffset? timestamp = null)
     {
-        var now = (timestamp ?? DateTimeOffset.Now).DateTime;
+        var instant = timestamp ?? DateTimeOffset.Now;
+        var now = (Connected ? InCairo(instant) : instant).DateTime;
         if (approve) actor.Require(P.ReviewDepartures);
         else if (actor.IsSuperAdmin) RequireDeveloper(actor);
         else actor.Require(P.Attendance);
@@ -105,13 +108,20 @@ internal sealed partial class DemoStore
 
         var local = original.Date.ToDateTime(time);
         if (local < arrival.DateTime && time.Hour < 7) local = local.AddDays(1);
-        if (local < arrival.DateTime || local >= original.Cutoff || TimeZoneInfo.Local.IsInvalidTime(local)
+        var zone = Connected ? Cairo : TimeZoneInfo.Local;
+        if (local < arrival.DateTime || local >= original.Cutoff || zone.IsInvalidTime(local)
             || Attendance.Any(r => r.PersonId == original.PersonId && r.Date > original.Date && r.ArrivalAt?.DateTime <= local))
             throw new ArgumentException("Choose a time after arrival and before the next shift or 7 AM.");
-        var exit = new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+        var exit = new DateTimeOffset(local, zone.GetUtcOffset(local));
         if (exit < arrival) throw new ArgumentException("Departure must follow arrival.");
         records[index] = approve ? original with { DepartureAt = exit, ApprovedBy = actor.PersonId }
             : original with { ProposedExit = exit };
+        if(remote!=null)
+        {
+            var login=directory.Single(p=>p.Id==original.PersonId).Login;
+            Send(c=>c.Correct(new(login,original.Date,exit.UtcDateTime,approve)));
+            generation++;
+        }
         SaveAttendance(records);
         const string format = "yyyy-MM-dd h:mm:ss tt";
         Audit($"Departure correction {(approve ? "approved" : "requested")} · {original.PersonName} · {original.DateLabel}",
@@ -134,6 +144,7 @@ internal sealed partial class DemoStore
         if (actor.IsSuperAdmin) RequireDeveloper(actor);
         else actor.Require(P.Attendance);
         var now = AtSecond(timestamp ?? DateTimeOffset.Now);
+        if (Connected) now = InCairo(now);
         var today = DateOnly.FromDateTime(now.DateTime);
         var list = Attendance.ToList();
         int idx = list.FindIndex(r => r.PersonId == actor.PersonId && r.Date == today);
@@ -147,6 +158,14 @@ internal sealed partial class DemoStore
         if (idx >= 0 && list[idx].ArrivalAt is DateTimeOffset existing)
             throw new ArgumentException($"Arrival already recorded today at {existing.ToString("h:mm:ss tt", CultureInfo.InvariantCulture)}.");
 
+        if (Connected)
+        {
+            var shift=Send(c=>c.Clock("arrival")).Single();
+            now=InCairo(shift.Arrival);
+            today=shift.Day;
+            idx=list.FindIndex(r=>r.PersonId==actor.PersonId && r.Date==today);
+            generation++;
+        }
         var updated = idx >= 0
             ? list[idx] with { ArrivalAt = now }
             : new AttendanceRecord(actor.PersonId, actor.Name, today, now, null);
@@ -165,7 +184,7 @@ internal sealed partial class DemoStore
     {
         var (now, _, list, idx) = PrepareClockEntry(actor, timestamp);
 
-        if (idx < 0 && ClockRecord(actor, now.DateTime) is { } previous) idx = list.IndexOf(previous);
+        if (idx < 0 && ClockRecord(actor, Connected ? now.LocalDateTime : now.DateTime) is { } previous) idx = list.IndexOf(previous);
         if (idx < 0 || list[idx].ArrivalAt is not DateTimeOffset arrival)
             throw new ArgumentException("Record your arrival before recording departure.");
         if (list[idx].DepartureAt is DateTimeOffset existing)
@@ -176,6 +195,11 @@ internal sealed partial class DemoStore
         if (CanTrack(actor, list[idx].Date) && NeedsDailyPair(actor, ReadProgress(actor, actor.PersonId, list[idx].Date)))
             throw new ArgumentException("Share start and end images for the same project before departure.");
 
+        if(remote!=null)
+        {
+            now=InCairo(Send(c=>c.Clock("departure")).Single().Departure!.Value);
+            generation++;
+        }
         var updated = list[idx] with { DepartureAt = now };
         list[idx] = updated;
         SaveAttendance(list);

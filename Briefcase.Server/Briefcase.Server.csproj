@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(BriefcaseStudio)'=='true'">
+    <DefineConstants>$(DefineConstants);BRIEFCASE_STUDIO</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="8.0.9" />
+    <Compile Include="../StudioHub/Central/Workspace.cs" Link="Workspace.cs" />
+    <Compile Include="../StudioHub/Central/Transfers.cs" Link="Transfers.cs" />
+    <EmbeddedResource Include="Schema.sql" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../StudioHub/Central/MachineHealth.cs" Link="MachineHealth.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../StudioHub/Domain/DemoAccount.cs" Link="DemoAccount.cs" />
+    <Compile Include="../StudioHub/Domain/Permissions.cs" Link="Permissions.cs" />
+  </ItemGroup>
+</Project>

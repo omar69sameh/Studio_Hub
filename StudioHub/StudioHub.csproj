@@ -8,19 +8,33 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <PublishDir>$(MSBuildProjectDirectory)/Demo/</PublishDir>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Demo/**</DefaultItemExcludes>
+    <PublishDir Condition="'$(PublishProfile)' != 'BriefcasePilot' And '$(PublishProfile)' != 'BriefcaseStudio'">$(MSBuildProjectDirectory)/Demo/</PublishDir>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Demo/**;obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
-  <ItemGroup>
+  <PropertyGroup Condition="'$(BriefcaseStudio)' == 'true'">
+    <DefineConstants>$(DefineConstants);BRIEFCASE_STUDIO;BRIEFCASE_PILOT</DefineConstants>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PublishDir>$(MSBuildProjectDirectory)/bin/StudioRelease/</PublishDir>
+  </PropertyGroup>
+  <Target Name="ExcludeStudioSymbols" AfterTargets="ComputeFilesToPublish" Condition="'$(BriefcaseStudio)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(BriefcaseStudio)' != 'true'">
     <InternalsVisibleTo Include="StudioHub.Tests" />
     <InternalsVisibleTo Include="StudioHub.UiTests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="PDFtoImage" Version="5.4.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3405.78" />
+    <EmbeddedResource Include="Central/Dashboard.*" />
     <Resource Include="Brand/*.png" />
     <Resource Include="Brand/*.ttf" />
-    <EmbeddedResource Include="Templates/*.xml" />
+    <EmbeddedResource Include="Templates/*.xml" Exclude="Templates/InvoiceSample.xml" />
+    <EmbeddedResource Include="Templates/InvoiceSample.xml" Condition="!Exists('Templates/Invoice.xml')" LogicalName="StudioHub.Templates.Invoice.xml" />
     <EmbeddedResource Include="Templates/Notice.wav" />
     <None Update="ThirdPartyNotices/**" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

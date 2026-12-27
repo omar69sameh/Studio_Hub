@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace StudioHub;
 
-public sealed record BriefAttachment(string Name, byte[] Content);
+
 
 [JsonConverter(typeof(JsonStringEnumConverter<ReviewDecision>))]
 public enum ReviewDecision
@@ -254,12 +254,13 @@ internal sealed partial class DemoStore : IDisposable
             throw new ArgumentException("Paste brief text or attach an original file.");
         if (!Regions.Contains(region))
             throw new ArgumentException("Select a region.");
-        if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+        if (!Connected && attachments.Sum(file => file.Length) > AttachmentLimit)
             throw new ArgumentException("The demo supports up to 10 MB of originals per project.");
 
         client = CanonicalAgency(client);
         ValidateContract(contractId, client);
-        int nextNumber = Projects.Concat(archived).Select(project => int.Parse(project.Id.AsSpan(3), CultureInfo.InvariantCulture))
+        int nextNumber = Connected ? (intakeNumber??=Send(c=>c.ReserveProjectNumber())) :
+            Projects.Concat(archived).Select(project => int.Parse(project.Id.AsSpan(3), CultureInfo.InvariantCulture))
             .DefaultIfEmpty(0).Max() + 1;
         var project = new Project($"SH-{nextNumber:000}", title.Trim(), client.Trim(), region, brief.Trim(),
             missingDetails.Trim(), CairoToday(), attachments.ToArray(), IsFreelance: isFreelance,
@@ -294,6 +295,7 @@ internal sealed partial class DemoStore : IDisposable
         if (stage != null && InProgress(stage.Lane))
             project = StartProduction(project, Accounts.Single(a => a.PersonId == actorId), stage.Terms);
         Save([project, .. Projects]);
+        intakeNumber=null;
         return project;
     }
 
@@ -492,7 +494,7 @@ internal sealed partial class DemoStore : IDisposable
         if (project.CompletedByAdmin) throw new ArgumentException("Reopen the project before submitting files.");
         if (files.Count == 0)
             throw new ArgumentException("Add final files or a folder before submitting.");
-        if (files.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+        if (!Connected && files.Sum(file => file.Length) > AttachmentLimit)
             throw new ArgumentException("The demo supports up to 10 MB per submission.");
 
         var versions = project.FinalSubmissions ?? [];
@@ -683,13 +685,15 @@ internal sealed partial class DemoStore : IDisposable
             Audit($"{ActionLabel(action)} · {edit.Project.Id} · {edit.Project.Title}", automated ? "system" : null, edit.Fields);
     }
 
-    private static void WriteData<T>(string path, T value, JsonSerializerOptions? options = null)
+    private void WriteData<T>(string path, T value, JsonSerializerOptions? options = null)
     {
+        if(Connected && path==filePath){PublishData(path,value);return;}
         string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var data = File.Create(tempPath))
                 JsonSerializer.Serialize(data, value, options ?? JsonOptions);
+            PublishData(path,value);
             File.Move(tempPath, path, overwrite: true);
         }
         finally
@@ -725,7 +729,7 @@ internal sealed partial class DemoStore : IDisposable
 
     internal static DateOnly CairoToday() => DateOnly.FromDateTime(InCairo(DateTimeOffset.UtcNow).DateTime);
 
-    public void Dispose() => lockFile.Dispose();
+    public void Dispose(){lockFile.Dispose();DisposeSession();}
 }
 
 public sealed record ReviewNotification(string ProjectId, string ProjectTitle, int? Version, DateTimeOffset CreatedAt,

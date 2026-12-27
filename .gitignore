@@ -15,3 +15,27 @@ TestResults/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Private workspaces, signing material, staging and release outputs
+/StudioHub/Demo/
+/StudioHub/Templates/Invoice.xml
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+*.pubxml.user
+*.accounts.json
+projects.json*
+*.dmp
+*.log
+*.zip
+*.appref-ms
+*.lnk
+/deployment/server/private/
+/deployment/server/files/
+/deployment/server/channel/
+/deployment/server/backups/
+/deployment/server/app/
+

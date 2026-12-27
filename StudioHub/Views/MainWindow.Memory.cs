@@ -57,7 +57,7 @@ public partial class MainWindow
         var paths = ChooseBriefFiles("Choose revised files");
         if (paths.Length == 0) return "";
         var incoming = new ObservableCollection<BriefAttachment>();
-        AttachFiles(incoming, paths);
+        AttachFiles(incoming, paths,store.Connected);
         revisedFiles.Clear();
         foreach (var file in incoming) revisedFiles.Add(file);
         RevisionNames.ItemsSource = revisedFiles;
@@ -303,7 +303,8 @@ public partial class MainWindow
         ConfirmBriefVersionButton.IsEnabled = current.Status == BriefVersionStatus.Proposed;
     }
 
-    private void ProposeBriefChange(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void ProposeBriefChange(object sender, RoutedEventArgs e) =>
+        WithFiles((ProjectsGrid.SelectedItem as Project)?.Id,revisedFiles,() =>
     {
         if (ProjectsGrid.SelectedItem is not Project project)
             return "";

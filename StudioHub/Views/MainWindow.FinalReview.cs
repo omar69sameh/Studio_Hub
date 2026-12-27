@@ -98,12 +98,27 @@ public partial class MainWindow
         dialog.ShowDialog();
     }
 
-    private static void ShowTextExcerpt(BriefAttachment? file, TextBlock target)
+    private static async void ShowTextExcerpt(BriefAttachment? file, TextBlock target)
     {
-        target.Text = file != null && Path.GetExtension(file.Name).ToLowerInvariant() is ".txt" or ".csv"
-            ? System.Text.Encoding.UTF8.GetString(file.Content, 0, Math.Min(600, file.Content.Length)).Trim()
-            : "";
-        target.Visibility = VisibleWhen(target.Text.Length > 0);
+        target.Tag=file;
+        target.Text="";
+        target.Visibility=Visibility.Collapsed;
+        if(file==null || !file.Previewable || Path.GetExtension(file.Name).ToLowerInvariant() is not (".txt" or ".csv"))return;
+        string text;
+        try
+        {
+            text=await Task.Run(()=>{
+                using var input=file.Open();
+                var bytes=new byte[(int)Math.Min(600,input.Length)];
+                input.ReadExactly(bytes);
+                return System.Text.Encoding.UTF8.GetString(bytes).Trim();
+            });
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {text="Preview unavailable. Check your connection and reopen the file.";}
+        if(!ReferenceEquals(target.Tag,file))return;
+        target.Text=text;
+        target.Visibility=VisibleWhen(text.Length>0);
     }
 
     private void ConnectPreview(Window dialog, DockPanel viewer, ComboBox files)
@@ -133,7 +148,7 @@ public partial class MainWindow
                 var result = await Task.Run(() =>
                 {
                     string ext = Path.GetExtension(file.Name).ToLowerInvariant();
-                    if (ext is not (".pdf" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".txt" or ".csv"))
+                    if (!file.Previewable || ext is not (".pdf" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".txt" or ".csv"))
                         throw new InvalidDataException();
                     int count = 1;
                     if (ext == ".pdf")

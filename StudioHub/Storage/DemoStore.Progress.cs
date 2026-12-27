@@ -65,6 +65,8 @@ internal sealed partial class DemoStore
 
     internal StudioPolicy? LocalPolicy()
     {
+        if(remote!=null)return progressEnabled && !ProgressSession.RemoteDesktop ?
+            new StudioPolicy("Studio",5,30,StudioPolicy.Defaults,false):null;
         if (ProgressSession.RemoteDesktop || !File.Exists(PolicyPath)) return null;
         try
         {
@@ -211,6 +213,7 @@ internal sealed partial class DemoStore
             throw new ArgumentException("Refresh daily progress and check the current images.");
         var path = WorkPath(person, date, null) ?? throw new FileNotFoundException();
         day.Reviews.Add(new(start, end, viewer.PersonId, DateTimeOffset.Now));
+        PublishDay(day);
         Seal(path, JsonSerializer.SerializeToUtf8Bytes(day));
         Audit($"Daily progress reviewed · {person} · {date:yyyy-MM-dd} · {project}");
     }
@@ -227,6 +230,9 @@ internal sealed partial class DemoStore
                 throw new ArgumentException("Share a starting image for this project first.");
             Seal(WorkPath(actor.PersonId, record.Day, days, shot.Image)!, image);
         }
+        if(remote!=null && record.Reviews.Count==0)
+            record.Reviews.AddRange(ReadWorkDay(record.Person,record.Day).Reviews);
+        PublishDay(record);
         Seal(WorkPath(actor.PersonId, record.Day, days)!, JsonSerializer.SerializeToUtf8Bytes(record));
     }
 }

@@ -44,6 +44,10 @@ internal sealed class ProgressSession : IDisposable
         this.store = store;
         this.actor = actor;
         this.status = status;
+#if BRIEFCASE_PILOT
+        if(store.Connected && !App.Practicing && !Guid.TryParse(Environment.GetEnvironmentVariable("BRIEFCASE_UI_PROFILE"),out _))
+            isolatedWorkspace=false;
+#endif
         policy = store.LocalPolicy() ?? throw new ArgumentException("PC enrollment required.");
         Log = store.ReadProgress(actor, actor.PersonId, day);
         if (!store.CanTrack(actor, day)) throw new ArgumentException("An active shift is required.");

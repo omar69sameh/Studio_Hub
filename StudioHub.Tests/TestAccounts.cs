@@ -5,7 +5,7 @@ namespace StudioHub;
 
 internal static class TestAccounts
 {
-    internal const string Password = "StudioHub_Test123";
+    internal static readonly string Password = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
     private static readonly DemoAccount[] Members =
     [

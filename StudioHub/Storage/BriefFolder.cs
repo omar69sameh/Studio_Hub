@@ -5,6 +5,7 @@ namespace StudioHub;
 
 internal static class BriefFolder
 {
+    internal static readonly DateTimeOffset EntryTime=new(2000,1,1,0,0,0,TimeSpan.Zero);
     internal static IEnumerable<(string Path, string Name)> FolderFiles(ZipArchive archive, string root, string prefix = "")
     {
         var options = new EnumerationOptions
@@ -18,7 +19,7 @@ internal static class BriefFolder
         {
             var entry = prefix + Path.GetRelativePath(root, path).Replace('\\', '/');
             if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
-                archive.CreateEntry(entry + "/");
+                archive.CreateEntry(entry + "/").LastWriteTime=EntryTime;
             else
                 yield return (path, entry);
         }

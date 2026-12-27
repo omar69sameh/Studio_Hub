@@ -56,7 +56,7 @@ internal sealed partial class DemoStore
             throw new ArgumentException("Enter a short change summary.");
         if (string.IsNullOrWhiteSpace(revisedSummary))
             throw new ArgumentException("Enter the revised brief summary.");
-        if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+        if (!Connected && attachments.Sum(file => file.Length) > AttachmentLimit)
             throw new ArgumentException("The demo supports up to 10 MB of attachments per brief version.");
 
         if (replacesFile != null && (attachments.Count == 0 || project.Attachments.Count(f => f.Name == replacesFile) != 1))
@@ -282,7 +282,7 @@ internal sealed partial class DemoStore
         {
             var old = oldFiles.FirstOrDefault(f => f.Name.Equals(file.Name, StringComparison.OrdinalIgnoreCase));
             if (old == null) sb.AppendLine($"+ File · {file.Name}");
-            else if (!old.Content.AsSpan().SequenceEqual(file.Content)) sb.AppendLine($"Updated file · {file.Name}");
+            else if (old.Digest()!=file.Digest()) sb.AppendLine($"Updated file · {file.Name}");
         }
         foreach (var file in oldFiles.Where(f => !newFiles.Any(n => n.Name.Equals(f.Name, StringComparison.OrdinalIgnoreCase)) &&
                      (current.Status != BriefVersionStatus.Proposed || f.Name == current.ReplacesFile)))

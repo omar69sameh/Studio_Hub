@@ -48,6 +48,12 @@ internal sealed partial class DemoStore
     {
         try
         {
+            if(area!="Brief analysis")
+            {
+                TrackMetric(d=>d,"Application");
+                if(remote!=null)_=SendMetric(remote,new("Application",area switch {
+                    "Projects" or "Accounting" or "Reports" or "Downloads"=>area,_=>"Desktop"}));
+            }
             if (File.Exists(DiagnosticsPath) && new FileInfo(DiagnosticsPath).Length > 1024*1024)
                 File.Move(DiagnosticsPath, DiagnosticsPath + ".previous", true);
             var stamp = InCairo(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd hh:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture);

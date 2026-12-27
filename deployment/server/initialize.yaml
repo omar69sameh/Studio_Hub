@@ -1,0 +1,8 @@
+# One-time override only. Never mount the account file on the long-running API.
+services:
+  api:
+    secrets:
+      - accounts
+secrets:
+  accounts:
+    file: ./private/accounts

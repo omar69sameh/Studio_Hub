@@ -111,7 +111,7 @@ internal sealed partial class DemoStore
     private void WriteBackup(string destination, string actorId)
     {
         var files = new[] { ResolutionPath, CheckPath, BuildsPath, DiagnosticsPath, DiagnosticsPath + ".previous", filePath, AccessPath, TeamPath, AgenciesPath, AttendancePath, ContractsPath,
-            AdviserRulesPath, ReportsPath, ReviewsPath, SettingsPath, LogPath, LogPath + ".previous" };
+            AdviserRulesPath, ReportsPath, ReviewsPath, SettingsPath, MetricsPath, LogPath, LogPath + ".previous" };
         var attachments = Path.Combine(DataFolder, "attachments");
         if (Path.GetFullPath(destination).StartsWith(PackageDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || Path.GetFullPath(destination).StartsWith(attachments + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Choose a folder outside studio attachments.");

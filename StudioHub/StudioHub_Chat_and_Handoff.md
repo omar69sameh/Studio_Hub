@@ -1,4 +1,60 @@
-# Studio Hub project handoff and chat export
+# Briefcase project handoff
+
+## Briefcase release handoff · 27 December 2026 · Phase 8A
+
+This section supersedes the historical instructions below. Continue from the current working tree, including untracked deployment files, server projects and publish profiles. The old source inventory, transfer ZIP and local practice shortcut predate this channel. Do not ship them. Preserve the Demo folder, the existing launcher, project archive and account credentials. No production deployment or account import has taken place.
+
+### What is ready locally
+
+1. Shared desktop sign-in and automatic synchronization use the existing Briefcase screens.
+2. Permanent Linux container and PostgreSQL server package with initialization, health, backup and restore. See deployment/server/README.md. The verified Briefcase-Server.zip SHA-256 is 52A6C81101000A2D9391A0F65451048ACE94D2B961E32A77CA596B0AE7CEA497.
+3. Private server file storage, resumable chunk transfers and integrity checks.
+4. Managed HTTPS service origin, device authorization, protected local device identity, reconnect handling, diagnostics and release checks. See deployment/StudioRelease.md.
+5. Windows x64 signed ClickOnce installer, Briefcase shortcut, install page and mandatory updates at launch. See deployment/StudioChannel.md. Use deployment/Publish-Studio.ps1 for production staging only. Never publish the practice feed or a temporary rehearsal package.
+6. Developer overview connects to server health, PostgreSQL response, approved device versions and sessions, project storage, verified backup timestamps, pending approvals and grouped upload and sync issues. The shared dashboard refreshes every 15 seconds when visible and idle. An older snapshot is flagged after 45 seconds. A missing backup or one over 26 hours old triggers a warning. The container does not report NAS-wide CPU or RAM. Use separate host monitoring for those and for backup replication.
+   For version comparison IT must serve the approved public installer from channel/ next to files/ or mirror the live StudioHub.application there after each publication. The mount is read-only inside the API. This version is informational. Windows ClickOnce handles signatures and actual updates. No release was published. Device versions are last reported at sign-in. The client coalesces failures during an outage and retries reporting during the active session. A closed app may lose unsent signals.
+
+### Phase 8A · Briefcase v1.0.0-rc.1 · Local release freeze
+
+The verified source backup is Briefcase-v1.0.0-rc.1-source.zip on the Desktop. SHA-256 1F4AFE590C5DDF34AA3CA0ADB191A1733E937580DB2E6AE3346363C3A610F3CC. The clean root commit 0f5d77c1cac06220daeb9c0380d0c8acd2abf64b is on the local branch release/briefcase-v1.0.0-rc.1. It contains 245 files, including the desktop, backend, tests, guides and installer scripts. README.md has been updated locally. No remote push, release publication, deployment, or changes to the installed launcher or Demo were made.
+
+- Keep the candidate private. The historical main branch tracks Demo binaries, an original invoice template with banking details, old credentials and a private handoff. Ignoring files does not untrack existing entries. Do not push main, merge unrelated histories, force-push or switch this working directory to the release branch. Use a separate worktree for the clean branch. Confirm the destination, visibility and permission before pushing only the candidate. Review existing remote exposure separately and replace any remaining use of the former shared initial password before rollout.
+- The backup has a sample invoice without payment instructions. Retain an independent protected copy of StudioHub/Templates/Invoice.xml, account export and application backups. Restore the approved template before signing a production build. The ZIP deliberately omits those inputs, private handoffs, Git history, binaries, dependencies, models and keys. This is source recovery, not a machine or data backup. Development fixtures use random credentials. Existing user accounts and passwords were not reset.
+- The archive was extracted and rebuilt offline with cached dependencies. All 245 files matched, build warnings and errors were zero. All 310 automated checks passed, including 261 core, 45 desktop UI, one shared Windows scenario and three backend checks. The local ClickOnce rehearsal verified signed versions 1.0.0.1 and 1.0.0.2 with disposable signing material. It did not publish an installer.
+- The database outage rehearsal uncovered intermittent socket exceptions. The updated service maps that condition to 503 and keeps the health sampler running. The test now waits for API readiness after PostgreSQL recovers and checks the outage for a full monitoring interval. Two fresh Docker rehearsals verified the outage, recovery, damaged backup refusal, restore and sign-in.
+
+### Phase 8 is the last planned phase
+
+| Work | Finish line |
+| --- | --- |
+| 8B · Host check | Read-only compatibility report for IT, then confirm a supported host, storage, network and backup destination. |
+| 8C · Employee setup | Guided PC prerequisites and service configuration with IT approval. Verify one install link and launcher. |
+| 8D · Windows acceptance | Standard-user installation, trust, interrupted update, upgrade, uninstall and reinstall on clean Windows. |
+| 8E · Cutover and operations | Approve roster, permissions and active-project import, preserve the archive, finalize recovery and rollback instructions. Enroll developer first, then verify two physical PCs and independent restore. Obtain approval for rollout. |
+
+8B, 8C and the 8E checklist can be prepared before server access. Actual host acceptance, trusted signing, physical network and device checks and independent recovery still need IT. Finish with controlled rollout and sign-off. No Phase 9 is planned. Defer optional features and Mac support to the backlog unless the studio makes them launch requirements.
+
+
+### Phase 7 local rehearsal · 27 December 2026
+
+**Decision — Local checks passed. Hold staff rollout until the Windows and studio checks below pass.** The release SHA-256 above was checked before using a copy of the Desktop server ZIP. The tests used an isolated source copy, cached dependencies, fresh loopback PostgreSQL clusters, disposable Docker stacks, fictional accounts and temporary Windows app profiles. No studio data, installed launcher, trusted root store or Demo update was needed.
+
+- **Regression evidence.** 310 automated checks passed (261 core, 45 desktop UI, one shared Windows scenario and three backend tests covering workflow, transport and fictional account import). The counts exclude the extra container and ClickOnce rehearsals. The shared scenario uses both native UI automation and shared-client calls. It is not a staff timing study.
+- **Studio handoffs.** Manager, admin, designer, creative, accountant and developer workflows covered assignment, single-download behavior, seven final submission folders, checkpoints, change request, version 2 approval, creative package review, meetings, attendance, leave, reports and invoices. The fee alert reached only Accounting in the tested handoff. English and Arabic summary synchronization used prepared text. No model quality or live client brief evaluation was performed.
+- **Concurrency.** Sixteen project number reservations returned distinct IDs. Concurrent edits yielded one winner. Concurrent issue attempts produced one shared invoice for two projects. The container run enrolled three simulated device identities, verified version reporting, and issued 24 concurrent manager and designer reads. Blocking the active designer device denied its next request while manager and developer access continued. These are local protocol checks, not three physical PCs.
+- **Files and recovery.** The Windows scenario checked a 128 MiB plus 17 byte scene and resumed partial transfers. In a separate packaged-server run a 32 MiB plus 17 byte upload stopped at 12 MiB for an API restart. After fresh sign-in the same ticket resumed at that offset. The downloaded file matched SHA-256, including after restoration. Database interruption, service recreation, refusal of corrupted backup checksums and damaged objects, fresh-volume restore and backup status reset passed. Restored volumes were on the same host.
+- **Updates.** ClickOnce versions 1.0.0.1 and 1.0.0.2 passed manifest, executable and 30-file payload verification. Invalid provider, modified payload and downgrade checks passed. The temporary signing key was removed. No release was published. This verifies packaging only.
+- **Reproduction.** Use deployment/Start-Central.ps1 with -UiTest, -Test and -AccountTest separately, each with -PostgresBin, plus the core and remaining desktop suites. Run deployment/Test-ServerPackage.ps1 and deployment/Test-StudioChannel.ps1 against a copy of the verified ZIP. The additional restart-at-offset and concurrent-device scenarios used temporary rehearsal variants of Test-ServerPackage.ps1, outside the repository.
+
+### Remaining acceptance checks with IT
+
+1. Confirm host capacity, NAS compatibility, trusted HTTPS origin and proxy, signing identity, publisher trust and independent backup storage. The laptop passed Windows x64, .NET Desktop 8, ClickOnce and WebView2 prerequisite checks. SharedService was absent and IT publisher trust could not be checked. Only an Ubuntu VM was registered, and Windows Sandbox was unavailable.
+2. On disposable clean Windows, use a standard user for a trusted install. Approve the new device, upgrade through the same shortcut, interrupt and retry an update, verify device identity and project continuity, then uninstall and reinstall. Do not test in the existing practice profile.
+3. Enroll the developer on site first. Validate manager and designer access on separate PCs, actual device revocation, physical network loss and reconnection, large studio files, on-site and approved remote access, and recovery on independent storage. Confirm studio approval before real work. Keep this handoff updated after every step.
+
+---
+
+## Historical Studio Hub handoff and chat export
 
 **Updated 15 December 2026 (Cairo)**
 

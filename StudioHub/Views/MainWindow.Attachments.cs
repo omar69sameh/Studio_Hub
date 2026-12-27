@@ -40,26 +40,57 @@ public partial class MainWindow
         if (paths.Length == 0) return;
         TryAction(() =>
         {
-            AttachFiles(target(), paths);
+            AttachFiles(target(), paths,store.Connected);
             refresh?.Invoke();
             return label == null ? "" : $"{paths.Length} {label} file(s) added.";
         });
     }
 
-    private static BriefAttachment AddArchive(ObservableCollection<BriefAttachment> files, string path)
+    private async void AttachArchive(ObservableCollection<BriefAttachment> files,string path,Action? refresh=null)
     {
-        var attachment = BriefFolder.Archive(path, RemainingAttachmentBytes(files));
+        if(!store.Connected)
+        {
+            TryAction(()=>{
+                var attachment=AddArchive(files,path);
+                refresh?.Invoke();
+                return $"Added {attachment.Name}.";
+            });
+            return;
+        }
+        await RunPackageOperation("Preparing folder…",()=>store.StageArchive(path),attachment=>{
+            files.Add(attachment);
+            refresh?.Invoke();
+            StatusText.Text=$"Added {attachment.Name}.";
+        });
+    }
+
+    private BriefAttachment AddArchive(ObservableCollection<BriefAttachment> files, string path)
+    {
+        var attachment = store.Connected ? store.StageArchive(path) : BriefFolder.Archive(path, RemainingAttachmentBytes(files));
         files.Add(attachment);
         return attachment;
     }
 
 
-    private static void AttachFiles(ObservableCollection<BriefAttachment> attachments, IEnumerable<string> paths)
+    private static void AttachFiles(ObservableCollection<BriefAttachment> attachments, IEnumerable<string> paths,bool shared=false)
     {
         var selected = new List<BriefAttachment>();
         long remaining = RemainingAttachmentBytes(attachments);
         foreach (string path in paths)
         {
+            if(shared)
+            {
+                var info=new FileInfo(path);
+                long size=info.Length;
+                var stamp=info.LastWriteTimeUtc;
+                if(size>Briefcase.Central.FileSpec.Limit)throw new ArgumentException("Select a file up to 256 GB.");
+                selected.Add(new(info.Name,size,()=>{
+                    info.Refresh();
+                    return info.Exists && info.Length==size && info.LastWriteTimeUtc==stamp ? path :
+                        throw new IOException("Source changed. Attach the file again.");
+                }));
+                continue;
+            }
             using var source = File.OpenRead(path);
             if (source.Length > remaining)
                 throw new ArgumentException("The files exceed the remaining space in the 10 MB attachment limit.");
@@ -75,5 +106,5 @@ public partial class MainWindow
     }
 
     private static long RemainingAttachmentBytes(IEnumerable<BriefAttachment> attachments) =>
-        DemoStore.AttachmentLimit - attachments.Sum(file => (long)file.Content.Length);
+        DemoStore.AttachmentLimit - attachments.Sum(file => file.Length);
 }

@@ -25,6 +25,12 @@ public partial class MainWindow : Window
         this.account = account;
         this.signOut = signOut;
         InitializeComponent();
+        if(store.Connected)
+        {
+            IntakeFileHint.Text=FinalFileHint.Text="Files or a folder · up to 256 GB each · automatic resume";
+            store.FileProgress+=TransferStatus;
+            Closed+=(_,_)=>store.FileProgress-=TransferStatus;
+        }
         foreach (var field in new FrameworkElement[] { BriefSummaryBox, ProjectSummary, DesignerSummary, CreativeConfirmedSummary, BriefRevisedSummaryBox })
             _ = new SummaryLanguage(field,arabicPreparation);
         WorkspaceDialogs.ConnectProfile(this, ProfilePanel, ProfileButton, RefreshAttendanceStatus);
@@ -121,14 +127,26 @@ public partial class MainWindow : Window
             return "";
         });
         Loaded += (_,_) => ProgressView.Safe(this,InitProgress);
+        if(store.Connected)StartSync();
+#if BRIEFCASE_PILOT
+        if(store.Connected && account.Can(P.Notifications))Loaded+=(_,_)=>StartWorkspaceAlerts();
+        // Never register a version-specific ClickOnce executable in the user's Run key.
+        if (!store.Connected && account.Can(P.Downloads) && !App.Practicing)
+            Loaded += (_, _) => TryAction(() =>
+            {
+                int count = store.DownloadAssignments(account, DemoStore.DesignerRoot(account));
+                return count == 0 ? "" : $"Downloaded {count} project(s) to the local workspace.";
+            });
+#else
         if (account.Can(P.Notifications)) Loaded += (_, _) => StartWorkspaceAlerts();
-        if (account.Can(P.Downloads) && Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is null)
+        if (!store.Connected && account.Can(P.Downloads) && Environment.GetEnvironmentVariable("STUDIO_HUB_DEMO_DATA") is null)
             Loaded += (_, _) => TryAction(() =>
             {
                 DesignerStartup.Register(account);
                 int count = store.DownloadAssignments(account, DemoStore.DesignerRoot(account));
                 return count == 0 ? "" : $"Downloaded {count} project(s) to your desktop project folder.";
             });
+#endif
     }
 
     private void ConfigureLayout()
@@ -409,15 +427,9 @@ public partial class MainWindow : Window
     private void AddFolder(object sender, RoutedEventArgs e)
     {
         if (PickFolder("Add a brief folder") is string path)
-            TryAction(() => AttachFolder(path));
+            AddBriefPaths([path]);
     }
 
-    private string AttachFolder(string folderPath)
-    {
-        var attachment = AddArchive(intakeAttachments, folderPath);
-        UpdateIntakeFiles();
-        return $"Added {attachment.Name}.";
-    }
 
     private void RemoveSelectedOriginal(object sender, RoutedEventArgs e)
     {
@@ -437,7 +449,7 @@ public partial class MainWindow : Window
         BriefSourcesChanged(attachmentsChanged: true);
     }
 
-    private void CreateProject(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void CreateProject(object sender, RoutedEventArgs e) => WithFiles(null,intakeAttachments,() =>
     {
         bool summaryPending = intakeSummaryJob is { Cancellation.IsCancellationRequested: false } || intakeAnalysis?.InferenceInterrupted == true;
         var client = ClientName.SelectedItem as IntakeClientChoice ?? throw new ArgumentException("Choose a client or agency.");
@@ -663,16 +675,16 @@ public partial class MainWindow : Window
             SaveAttachment(file, "Save a copy of the original");
     }
 
-    private void SaveAttachment(BriefAttachment file, string title)
+    private async void SaveAttachment(BriefAttachment file, string title)
     {
         var dialog = new SaveFileDialog { FileName = file.Name, Title = title };
         if (dialog.ShowDialog(this) == true)
         {
-            TryAction(() =>
-            {
-                File.WriteAllBytes(dialog.FileName, file.Content);
+            string destination=dialog.FileName;
+            await RunPackageOperation("Saving a copy…",()=> {
+                file.SaveCopy(destination,true);
                 return $"Saved a copy of {file.Name}.";
-            });
+            },message=>StatusText.Text=message);
         }
     }
 
@@ -690,26 +702,25 @@ public partial class MainWindow : Window
     private void AddFinalFiles(object sender, RoutedEventArgs e) =>
         PickAttachments("Add final files", GetFinalDraft, UpdateFinalDraft, "final");
 
-    private void UseDesktopFinal(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void UseDesktopFinal(object sender, RoutedEventArgs e)
     {
-        if (DesignerGrid.SelectedItem is not DesignerRow row) throw new ArgumentException("Select a project.");
+        if (DesignerGrid.SelectedItem is not DesignerRow row){StatusText.Text="Select a project.";return;}
         string folder = Path.Combine(DemoStore.DesktopProjectPath(DemoStore.DesignerRoot(account), row.Project), "final submission");
-        if (!Directory.Exists(folder)) throw new ArgumentException("The desktop folder is unavailable. Select Add files or folder to choose another folder.");
-        return AttachFinalFolder(folder);
-    });
+        if (!Directory.Exists(folder))
+        {
+            StatusText.Text="The desktop folder is unavailable. Select Add files or folder to choose another folder.";
+            return;
+        }
+        AttachFinalFolder(folder);
+    }
 
     private void AddFinalFolder(object sender, RoutedEventArgs e)
     {
         if (PickFolder("Add a final files folder") is string path)
-            TryAction(() => AttachFinalFolder(path));
+            AttachFinalFolder(path);
     }
 
-    private string AttachFinalFolder(string folderPath)
-    {
-        var attachment = AddArchive(GetFinalDraft(), folderPath);
-        UpdateFinalDraft();
-        return $"Added {attachment.Name}.";
-    }
+    private void AttachFinalFolder(string folderPath)=>AttachArchive(GetFinalDraft(),folderPath,UpdateFinalDraft);
 
     private void RemoveFinalFile(object sender, RoutedEventArgs e)
     {
@@ -732,7 +743,7 @@ public partial class MainWindow : Window
         FinalPreflight.Visibility = VisibleWhen(FinalPreflight.Text.Length > 0);
     }
 
-    private void SubmitFinal(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void SubmitFinal(object sender, RoutedEventArgs e) => WithFiles((DesignerGrid.SelectedItem as DesignerRow)?.Id,DesignerGrid.SelectedItem is DesignerRow ? GetFinalDraft() : [],() =>
     {
         var row = DesignerGrid.SelectedItem as DesignerRow ?? throw new ArgumentException("Select an assignment.");
         var submission = store.SubmitFinal(row.Id, account.Name, GetFinalDraft());
@@ -978,6 +989,21 @@ public partial class MainWindow : Window
         if (decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
             return amount;
         throw new ArgumentException($"Enter the {label} as a number, using a decimal point for cents.");
+    }
+
+    private void TransferStatus(string message)
+    {
+        if(packageOperationRunning)Dispatcher.InvokeAsync(()=>{if(packageOperationRunning)StatusText.Text=message;});
+    }
+
+    private async void WithFiles(string? project,IEnumerable<BriefAttachment> files,Func<string> save)
+    {
+        var pending=files.ToArray();
+        if(!store.Connected || pending.Length==0){TryAction(save);return;}
+        await RunPackageOperation("Preparing files…",()=>{
+            store.PrepareFiles(project,pending);
+            return true;
+        },_=>TryAction(save));
     }
 
     private void TryAction(Func<string> action)

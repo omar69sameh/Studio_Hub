@@ -7,7 +7,7 @@ internal static class DrawingComparison
 {
     internal static IEnumerable<string> Compare(BriefAttachment before, BriefAttachment after)
     {
-        if (before.Content.AsSpan().SequenceEqual(after.Content))
+        if (before.Digest()==after.Digest())
             return ["Identical file contents."];
         var notes = new List<string>();
         try

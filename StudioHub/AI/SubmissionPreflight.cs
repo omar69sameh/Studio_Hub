@@ -44,7 +44,7 @@ internal static class SubmissionPreflight
         bool incomplete = false;
         foreach (var file in files)
         {
-            if (file.Content.Length == 0) { incomplete = true; continue; }
+            if (file.Length == 0) { incomplete = true; continue; }
             if (!file.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 types.Add(Path.GetExtension(file.Name));
@@ -53,7 +53,7 @@ internal static class SubmissionPreflight
             try
             {
                 // Read names only. Never unpack a submission or execute its contents.
-                using var zip = new ZipArchive(new MemoryStream(file.Content, writable: false));
+                using var zip = new ZipArchive(file.Open());
                 foreach (var entry in zip.Entries)
                 {
                     if (types.Count >= 2000) { incomplete = true; break; }

@@ -22,6 +22,7 @@ public sealed class MinimizedNotificationTests
             try
             {
                 Environment.SetEnvironmentVariable("STUDIO_HUB_DEMO_DATA", Path.Combine(folder.FullName, "login.json"));
+                TestAccounts.Seed(Path.Combine(folder.FullName, "login.json"));
                 var app = new App();
                 app.InitializeComponent();
                 Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));

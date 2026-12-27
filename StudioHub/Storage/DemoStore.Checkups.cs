@@ -92,7 +92,7 @@ internal sealed partial class DemoStore
 
         int version = (history.LastOrDefault()?.Version ?? 0) + 1;
         var packageId = Guid.NewGuid();
-        return SaveSubmissionPackage(packageId, sources, () =>
+        return SaveSubmissionPackage(project.Id,packageId, sources, () =>
         {
             var now = DateTimeOffset.UtcNow;
             var checkup = new ProjectCheckup(version, designer, DateOnly.FromDateTime(InCairo(now).DateTime), notes.Trim(),
@@ -140,9 +140,19 @@ internal sealed partial class DemoStore
         });
     }
 
-    internal string PackagePath(Guid packageId) => Path.Combine(PackageDirectory, packageId.ToString("N") + ".zip");
+    internal string PackagePath(Guid packageId)
+    {
+        var path=Path.Combine(PackageDirectory,packageId.ToString("N")+".zip");
+        if(remote!=null && !File.Exists(path) && Projects.Any(p=>p.Checkups?.Any(c=>c.PackageId==packageId)==true ||
+            p.CreativeDirections?.Any(c=>c.Id==packageId)==true))
+        {
+            Directory.CreateDirectory(PackageDirectory);
+            Send(c=>c.Download(packageId,path));
+        }
+        return path;
+    }
 
-    private T SaveSubmissionPackage<T>(Guid packageId, IReadOnlyList<CheckupSource> sources, Func<T> commit)
+    private T SaveSubmissionPackage<T>(string project,Guid packageId, IReadOnlyList<CheckupSource> sources, Func<T> commit)
     {
         string destination = PackagePath(packageId);
         string staged = destination + ".tmp";
@@ -152,6 +162,7 @@ internal sealed partial class DemoStore
         {
             WritePackage(staged, sources);
             File.Move(staged, destination);
+            if(remote!=null)Send(c=>c.UploadPackage(project,packageId,destination));
             T submission = commit();
             saved = true;
             return submission;
@@ -184,7 +195,7 @@ internal sealed partial class DemoStore
                 continue;
             }
 
-            archive.CreateEntry(name + "/");
+            archive.CreateEntry(name + "/").LastWriteTime=BriefFolder.EntryTime;
             foreach (var (pathInFolder, entry) in BriefFolder.FolderFiles(archive, source.Path, name + "/"))
             {
                 archive.CreateEntryFromFile(pathInFolder, entry, CompressionLevel.Fastest);

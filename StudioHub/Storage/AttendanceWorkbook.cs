@@ -30,7 +30,7 @@ internal static class AttendanceWorkbook
         }
     }
 
-    private static void WriteParts(ZipArchive archive, AttendanceReport report)
+    private static void StartWorkbook(ZipArchive archive,string first,string second)
     {
         Add(archive, "[Content_Types].xml", new XElement(Types + "Types",
             new XElement(Types + "Default", new XAttribute("Extension", "rels"),
@@ -44,9 +44,32 @@ internal static class AttendanceWorkbook
         Add(archive, "xl/workbook.xml", new XElement(Sheet + "workbook",
             new XAttribute(XNamespace.Xmlns + "r", Office),
             new XElement(Sheet + "bookViews", new XElement(Sheet + "workbookView")),
-            new XElement(Sheet + "sheets", Tab(1, "Monthly summary"), Tab(2, "Daily records"))));
+            new XElement(Sheet + "sheets", Tab(1, first), Tab(2, second))));
         Add(archive, "xl/styles.xml", XElement.Parse(Styles));
 
+    }
+
+    internal static void WriteAudit(Stream stream,Briefcase.Central.AuditRow[] events)
+    {
+        using var archive=new ZipArchive(stream,ZipArchiveMode.Create,true);
+        StartWorkbook(archive,"Activity","Changes");
+        var activity=new List<XElement>{Header("Event","Local time","Account","Device","Category","Action","Subject","Result")};
+        var changes=new List<XElement>{Header("Event","Field","Before","After")};
+        foreach(var e in events)
+        {
+            var key=activity.Count.ToString(Invariant);
+            activity.Add(Row(Text(key),Text(e.At.ToLocalTime().ToString("yyyy-MM-dd h:mm:ss tt",Invariant)),
+                Text(e.Actor),Text(e.Device),Text(e.Kind),Text(e.Action),Text(e.Subject),Text(e.Result)));
+            foreach(var change in e.Changes)
+                changes.Add(Row(Text(key),Text(change[0]),Text(change[1]),Text(change[2])));
+        }
+        Add(archive,"xl/worksheets/sheet1.xml",Worksheet(activity,1,[12,28,22,26,18,32,55,18]));
+        Add(archive,"xl/worksheets/sheet2.xml",Worksheet(changes,1,[12,24,52,52]));
+    }
+
+    private static void WriteParts(ZipArchive archive, AttendanceReport report)
+    {
+        StartWorkbook(archive,"Monthly summary","Daily records");
         var summary = new List<XElement>
         {
             Row(Text($"Attendance · {report.Month.ToString("MMMM yyyy", Invariant)}")),

@@ -451,6 +451,10 @@ public partial class MainWindow
             finally { explain.IsEnabled = true; }
         }
 
+        internal void SyncReport()
+        {
+            if(currentSnapshot==null && review.Visibility!=Visibility.Visible)RefreshReport();
+        }
         private void RefreshReport()
         {
             if (syncing) return;

@@ -33,7 +33,7 @@ internal sealed partial class DemoStore
             throw new ArgumentException("Enter a short title for the change.");
         if (string.IsNullOrWhiteSpace(details))
             throw new ArgumentException("Describe what changed and which information the team should use.");
-        if (attachments.Sum(file => (long)file.Content.Length) > AttachmentLimit)
+        if (!Connected && attachments.Sum(file => file.Length) > AttachmentLimit)
             throw new ArgumentException("The demo supports up to 10 MB of attachments per update.");
 
         var now = DateTimeOffset.UtcNow;

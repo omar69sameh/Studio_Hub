@@ -48,7 +48,15 @@ internal sealed class ArabicPreparation : IDisposable
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
-        return await Task.Run(()=>translate(source,timeout.Token),timeout.Token).ConfigureAwait(false);
+        var elapsed=System.Diagnostics.Stopwatch.StartNew();
+        bool complete=false;
+        try
+        {
+            var result=await Task.Run(()=>translate(source,timeout.Token),timeout.Token).ConfigureAwait(false);
+            complete=!string.IsNullOrWhiteSpace(result);
+            return result;
+        }
+        finally { if(!token.IsCancellationRequested)store?.TrackAnalysis(true,complete,elapsed.ElapsedMilliseconds); }
     }
 
     internal void Prepare(Project project)

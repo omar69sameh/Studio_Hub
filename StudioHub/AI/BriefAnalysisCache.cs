@@ -15,7 +15,7 @@ internal sealed class BriefAnalysisCache
         token.ThrowIfCancellationRequested();
         var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            brief, files = attachments.Select(f => new { f.Name, hash = SHA256.HashData(f.Content) })
+            brief, files = attachments.Select(f => new { f.Name, hash = f.Digest() })
         })));
         lock (drafts)
         {

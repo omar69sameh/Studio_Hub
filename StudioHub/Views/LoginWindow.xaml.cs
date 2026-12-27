@@ -14,7 +14,12 @@ public partial class LoginWindow : Window
         this.store = store;
         this.openWorkspace = openWorkspace;
         InitializeComponent();
+#if BRIEFCASE_PILOT
+        Welcome.Text = "Briefcase";
+        Intro.Text = "This workspace is separate from Demo. Use sample files only.";
+#endif
         if (practice == null) return;
+
         Welcome.Text = "Test session";
         Intro.Text = "Choose an account and sign in. Sign out to switch roles. Closing Briefcase clears this session. Use sample images only. App activity is simulated. No real apps or folders are monitored.";
         TestRole.Visibility = Visibility.Visible;
@@ -29,16 +34,39 @@ public partial class LoginWindow : Window
         System.Windows.Input.FocusManager.SetFocusedElement(this,TestRole);
     }
 
-    private void SignIn(object sender, RoutedEventArgs e)
+    internal Uri? Endpoint { get; init; }
+    internal void StudioLabel()=>Intro.Text="Sign in to your studio workspace.";
+    private async void SignIn(object sender, RoutedEventArgs e)
     {
-        string email = EmailBox.Text.Trim();
-        if (!MailAddress.TryCreate(email, out var address) || address.Address != email)
+        string email=EmailBox.Text.Trim();
+        if(Endpoint==null && (!MailAddress.TryCreate(email,out var address)||address.Address!=email))
         {
-            LoginStatus.Text = "Enter a valid email address.";
-            EmailBox.Focus();
+            LoginStatus.Text="Enter a valid email address.";
             return;
         }
-
+        if(Endpoint!=null)
+        {
+            IsEnabled=false;
+            var password=PasswordBox.Password;
+            PasswordBox.Clear();
+            LoginStatus.Text="Connecting to the studio…";
+            try
+            {
+                await ((App)Application.Current).Connect(this,Endpoint,email.ToLowerInvariant(),password);
+            }
+            catch(System.Net.Http.HttpRequestException ex)
+            {
+                LoginStatus.Text=ex.StatusCode switch {
+                    System.Net.HttpStatusCode.Forbidden=>$"Device approval required. Give the developer code {DeviceCode}.",
+                    System.Net.HttpStatusCode.Unauthorized=>"Check your email and password.",
+                    System.Net.HttpStatusCode.TooManyRequests=>"Wait five minutes before trying again.",
+                    _=>"Could not connect to the studio. Check the connection and try again."};
+            }
+            catch(Exception ex) when(ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or TaskCanceledException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+            {LoginStatus.Text="Could not open your shared workspace. Check your connection and sign in again.";}
+            finally{IsEnabled=true;}
+            return;
+        }
         var account = store.Authenticate(email, PasswordBox.Password);
         if (account is null)
         {
@@ -85,6 +113,7 @@ public partial class LoginWindow : Window
     }
 
     private void EmailChanged(object sender, TextChangedEventArgs e) => ClearStatus();
+    internal string DeviceCode {get;set;}="";
     private void PasswordChanged(object sender, RoutedEventArgs e) => ClearStatus();
 
     private void ClearStatus()

@@ -62,11 +62,7 @@ public partial class MainWindow
         if (UpdateEditor.DataContext is not ProjectUpdateDraft draft)
             return;
         if (PickFolder("Attach an updated reference folder") is string path)
-            TryAction(() =>
-            {
-                AddArchive(draft.Attachments, path);
-                return "";
-            });
+            AttachArchive(draft.Attachments,path);
     }
 
     private void RemoveProjectUpdateFile(object sender, RoutedEventArgs e)
@@ -75,7 +71,8 @@ public partial class MainWindow
             draft.Attachments.Remove(file);
     }
 
-    private void PostProjectUpdate(object sender, RoutedEventArgs e) => TryAction(() =>
+    private void PostProjectUpdate(object sender, RoutedEventArgs e) =>
+        WithFiles((ProjectsGrid.SelectedItem as Project)?.Id,(UpdateEditor.DataContext as ProjectUpdateDraft)?.Attachments??[],() =>
     {
         if (ProjectsGrid.SelectedItem is not Project project || UpdateEditor.DataContext is not ProjectUpdateDraft draft)
             return "";

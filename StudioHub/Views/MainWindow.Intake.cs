@@ -38,26 +38,31 @@ public partial class MainWindow
         if (account.Can(P.Intake) && e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddBriefPaths(paths);
     }
 
-    private void AddBriefPaths(string[] paths)
+    private async void AddBriefPaths(string[] paths)
     {
         if (paths.Length == 0) return;
-        TryAction(() =>
+        var original=intakeAttachments.ToArray();
+        BriefAttachment[] Stage()
         {
-            var staged = new ObservableCollection<BriefAttachment>(intakeAttachments);
+            var staged = new ObservableCollection<BriefAttachment>(original);
             foreach (var path in paths)
             {
                 if (Directory.Exists(path)) AddArchive(staged, path);
-                else AttachFiles(staged, [path]);
+                else AttachFiles(staged, [path],store.Connected);
             }
-            int count = intakeAttachments.Count;
-            foreach (var file in staged.Skip(count))
-                if (!intakeAttachments.Any(old => old.Name == file.Name && old.Content.AsSpan().SequenceEqual(file.Content)))
-                    intakeAttachments.Add(file);
-            if (intakeAttachments.Count == count) return "Already attached.";
+            return staged.Skip(original.Length).Where((file,i)=>!staged.Take(original.Length+i)
+                .Any(old=>old.Name==file.Name && old.Length==file.Length && old.Digest()==file.Digest())).ToArray();
+        }
+        string Add(BriefAttachment[] added)
+        {
+            if(added.Length==0)return "Already attached.";
+            foreach(var file in added)intakeAttachments.Add(file);
             briefFolder = Path.GetDirectoryName(paths[0]);
             UpdateIntakeFiles();
             return "Brief attached. You can assign while it’s being read.";
-        });
+        }
+        if(store.Connected)await RunPackageOperation("Preparing brief…",Stage,files=>TryAction(()=>Add(files)));
+        else TryAction(()=>Add(Stage()));
     }
 
     private void SetupQuickTeam()

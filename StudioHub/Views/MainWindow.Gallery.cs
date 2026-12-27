@@ -202,7 +202,7 @@ public partial class MainWindow
         bool current() => coverJobs.TryGetValue(target, out var latest) && latest == token;
         try
         {
-            foreach (var file in files.Where(f => System.IO.Path.GetExtension(f.Name).ToLowerInvariant()
+            foreach (var file in files.Where(f => f.Previewable && System.IO.Path.GetExtension(f.Name).ToLowerInvariant()
                 is ".jpg" or ".jpeg" or ".png").OrderByDescending(f => f.Name.Contains("render", StringComparison.OrdinalIgnoreCase)))
             {
                 await imageSlots.WaitAsync();

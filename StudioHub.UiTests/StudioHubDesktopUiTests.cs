@@ -6,6 +6,14 @@ namespace StudioHub.UiTests;
 
 public class StudioHubDesktopUiTests
 {
+    private static void OpenWorkspaceOverview(Window window)
+    {
+        foreach(var name in new[]{"Studio tools","Workspace overview"})
+            Retry.WhileNull(()=>window.FindFirstDescendant(c=>c.ByName(name)
+                .And(c.ByControlType(FlaUI.Core.Definitions.ControlType.Button))),TimeSpan.FromSeconds(12)).Result!.AsButton().Invoke();
+        Assert.NotNull(Retry.WhileNull(()=>window.FindFirstDescendant(c=>c.ByName("Around the studio")),TimeSpan.FromSeconds(5)).Result);
+    }
+
     [Fact]
     public void WeekOldDeliveryCanBeOpenedFromBothSearches()
     {
@@ -95,7 +103,9 @@ public class StudioHubDesktopUiTests
         var main = session.WaitForWindow("Briefcase");
         void Check(string nav, string? id)
         {
-            main.FindFirstDescendant(cf=>cf.ByAutomationId(nav))!.AsRadioButton().IsChecked=true;
+            var destination=Retry.WhileNull(()=>main.FindFirstDescendant(cf=>cf.ByAutomationId(nav)),TimeSpan.FromSeconds(8)).Result;
+            Assert.NotNull(destination);
+            destination.AsRadioButton().IsChecked=true;
             foreach (var button in new[]{"GateExportAttendanceWorkbook13","GateExportAttendanceWorkbook16","AttendanceExportNav"})
                 Assert.Equal(id == button,main.FindFirstDescendant(cf=>cf.ByAutomationId(button)) is {IsOffscreen:false});
         }
@@ -299,13 +309,15 @@ public class StudioHubDesktopUiTests
             using var store = TestAccounts.Open(path);
             var id = store.Create("Board test", "BigBuzz", "Egypt", false, "Stand", "", [], "Brief", null).Id;
             store.Assign(id, "Mariam", [], next.AddDays(1));
+            // An unapproved fee opens a separate confirmation dialog on a production move.
+            store.ConfirmFee(id, TestAccounts.Find("admin@studiohub.example"), new(300, "EGP"));
         });
         session.SignIn("admin@studiohub.example");
         var main = session.WaitForWindow("Briefcase");
         AutomationElement Find(string id) => Retry.WhileNull(() => main.FindFirstDescendant(cf=>cf.ByAutomationId(id)),
             TimeSpan.FromSeconds(4)).Result!;
-        AutomationElement Card(DateOnly date) => Retry.WhileNull(() => main.FindAllDescendants(cf=>cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button))
-            .FirstOrDefault(b=>b.Name.StartsWith("Board test, Final deadline,") && b.Name.Contains(Project.FormatDate(date))),TimeSpan.FromSeconds(4)).Result!;
+        AutomationElement Card(DateOnly date, string label = "Final deadline") => Retry.WhileNull(() => main.FindAllDescendants(cf=>cf.ByControlType(FlaUI.Core.Definitions.ControlType.Button))
+            .FirstOrDefault(b=>b.Name.StartsWith($"Board test, {label},") && b.Name.Contains(Project.FormatDate(date))),TimeSpan.FromSeconds(4)).Result!;
         Find("MyDayNav").AsRadioButton().IsChecked = true;
         Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("AgendaWeekMode")));
         var source = Card(next.AddDays(1));
@@ -329,7 +341,7 @@ public class StudioHubDesktopUiTests
         Complete(false);
         Assert.StartsWith("In progress projects", Card(next.AddDays(1)).AutomationId);
         Complete(true);
-        Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1)).AutomationId.StartsWith("Completed"), TimeSpan.FromSeconds(4)).Success);
+        Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1), "Completed").AutomationId.StartsWith("Completed"), TimeSpan.FromSeconds(4)).Success);
         Find("BoardUndo").AsButton().Invoke();
         Assert.True(Retry.WhileFalse(() => Card(next.AddDays(1)).AutomationId.StartsWith("In progress projects"), TimeSpan.FromSeconds(4)).Success);
     }
@@ -653,6 +665,7 @@ public class StudioHubDesktopUiTests
         staff.FindFirstDescendant(cf=>cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
         session.SignIn("dev@example.com","private1234");
         var main=session.WaitForWindow("Briefcase — Developer");
+        OpenWorkspaceOverview(main);
         void Page(string id)=>main.FindFirstDescendant(cf=>cf.ByAutomationId(id))!.AsRadioButton().Click();
         Assert.Null(main.FindFirstDescendant(cf => cf.ByName("Manage accounts")));
         var support = main.FindFirstDescendant(cf => cf.ByAutomationId("OverviewDiagnosticsNav"))!;
@@ -688,6 +701,7 @@ public class StudioHubDesktopUiTests
         });
         session.SignIn("dev@example.com", "private1234");
         var main = session.WaitForWindow("Briefcase — Developer");
+        OpenWorkspaceOverview(main);
         Assert.Null(main.FindFirstDescendant(cf => cf.ByName("Roles and permissions")));
         main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton"))!.AsRadioButton().Click();
         main.FindFirstDescendant(cf => cf.ByName("Roles and permissions"))!.AsButton().Invoke();
@@ -742,6 +756,7 @@ public class StudioHubDesktopUiTests
         }
         prompt.FindFirstDescendant(cf => cf.ByName("Save and sign in"))!.AsButton().Invoke();
         var main = session.WaitForWindow("Briefcase — Developer");
+        OpenWorkspaceOverview(main);
         Assert.Equal(FlaUI.Core.Definitions.WindowVisualState.Maximized, main.Patterns.Window.Pattern.WindowVisualState.Value);
         Assert.NotNull(main.FindFirstDescendant(cf=>cf.ByName("Around the studio")));
         if (Environment.GetEnvironmentVariable("BRIEFCASE_OVERVIEW_CAPTURE") is string path)
@@ -809,7 +824,7 @@ public class StudioHubDesktopUiTests
             var project = store.Create("Gallery", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
             store.Assign(project.Id, "Aliaa", [], DemoStore.CairoToday().AddDays(2));
         });
-        session.SignIn("bassem@studiohub.example", "TDB_123@");
+        session.SignIn("bassem@studiohub.example", DemoStore.LocalSeed.Password);
         var main = session.WaitForWindow("Briefcase");
         main.FindFirstDescendant(cf => cf.ByAutomationId("TeamCheckupsNav"))!.AsButton().Invoke();
         var requests = Retry.WhileNull(() => main.ModalWindows.FirstOrDefault(dialog =>
@@ -820,7 +835,7 @@ public class StudioHubDesktopUiTests
         requests.Close();
         OpenProfile(main);
         main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
-        session.SignIn("aliaa@studiohub.example", "TDB_123@");
+        session.SignIn("aliaa@studiohub.example", DemoStore.LocalSeed.Password);
         main = session.WaitForWindow("Briefcase");
         main.FindFirstDescendant(cf => cf.ByAutomationId("MyCheckupsNav"))!.AsRadioButton().IsChecked = true;
         Assert.NotNull(Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByName("1 to send")),
@@ -862,8 +877,8 @@ public class StudioHubDesktopUiTests
     [Fact]
     public void StudioAccountsCanSignInAndOpenTheirRoleTools()
     {
-        using var session = new StudioHubAppSession(useStudioAccounts: true);
-        session.SignIn("rashidi@studiohub.example", "TDB_123@");
+        using var session = new StudioHubAppSession(true, path => { using var seed = new DemoStore(path); });
+        session.SignIn("rashidi@studiohub.example", DemoStore.LocalSeed.Password);
         var main = session.WaitForWindow("Briefcase");
         main.FindFirstDescendant(cf => cf.ByAutomationId("TeamNav"))!.AsRadioButton().IsChecked = true;
         Assert.NotNull(main.FindFirstDescendant(cf => cf.ByName("Save changes")));
@@ -872,7 +887,7 @@ public class StudioHubDesktopUiTests
         Assert.Null(main.FindFirstDescendant(cf => cf.ByAutomationId("AccountsButton")));
         OpenProfile(main);
         main.FindFirstDescendant(cf => cf.ByAutomationId("SignOutButton"))!.AsButton().Invoke();
-        session.SignIn("bassem@studiohub.example", "TDB_123@");
+        session.SignIn("bassem@studiohub.example", DemoStore.LocalSeed.Password);
         main = session.WaitForWindow("Briefcase");
         var teamCheckups = Retry.WhileNull(() => main.FindFirstDescendant(cf => cf.ByAutomationId("TeamCheckupsNav")),
             TimeSpan.FromSeconds(5)).Result!;
@@ -891,7 +906,7 @@ public class StudioHubDesktopUiTests
             var project = store.Create("Exhibit", "BigBuzz", "Egypt", false, "Brief", "", [], null, null);
             store.Assign(project.Id, "Bassel", [], DemoStore.CairoToday().AddDays(2));
         });
-        session.SignIn("ziad@studiohub.example", "TDB_123@");
+        session.SignIn("ziad@studiohub.example", DemoStore.LocalSeed.Password);
         var main = session.WaitForWindow("Briefcase");
         main.FindFirstDescendant(cf => cf.ByAutomationId("ReportsNav"))!.AsRadioButton().IsChecked = true;
         Window Dialog(Window owner, string title) => Retry.WhileNull(() =>
